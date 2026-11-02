@@ -48,6 +48,7 @@ im-mall-platform/
 ## pnpm 配置分工
 
 - 根 `package.json` 标记仓库为 private，记录项目名和当前 pnpm 版本。
+- `pnpm-workspace.yaml` 设置 `nodeLinker: hoisted`：依赖安装为 npm 式的扁平 node_modules，不使用 `.pnpm` 虚拟仓库的软链接（`node_modules/.pnpm` 中只剩 pnpm 的安装记录）。版本冲突的依赖会嵌套在使用它的包下，例如 `packages/api-client/node_modules/typescript` 是 TS 5，根目录是 TS 7。从软链接结构切换时需删除所有 `node_modules` 后重新安装，否则残留的 `.bin` 入口会指向不存在的路径。
 - `pnpm-workspace.yaml` 包含 `apps/web`、`packages/api-client` 和 `examples/vue-client`；`codegen` 命名 catalog 为代码生成单独锁定 TypeScript 5（TS 7 不提供 openapi-typescript 需要的编译器 API）。
 - `packages/api-client` 用 openapi-typescript 从 FastAPI `/api/openapi.json` 生成类型，前端通过 `@im-mall/api-client` 引用，接口结构不在前后端重复维护。
 - `examples/vue-client` 是教学用 Vue 客户端，可以运行和调用配套 FastAPI 示例；不等同于未来的 `apps/web`。
@@ -74,7 +75,7 @@ packages/
 
 - im-core 不依赖任何 UI 框架和平台 API，是三端共用代码的主体；Vue 与 React 的界面组件不互通，移动端界面单独实现。
 - Turborepo 在 P6 引入，届时有多个前端应用和共享包；在此之前只使用 pnpm 的 --filter 与 -r。
-- 桌面端打包工具和 Expo Metro 对 pnpm 软链接依赖的兼容性，在对应阶段按实际版本验证。
+- workspace 使用 nodeLinker: hoisted（扁平 node_modules），兼容 Electron 打包工具和 Expo Metro。
 
 代码共享分层、认证差异、各端平台能力与验收标准见 [多端规划](../PRD/02-多端规划.md)。
 
