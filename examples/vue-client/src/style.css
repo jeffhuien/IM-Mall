@@ -1,0 +1,218 @@
+@import url("https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&display=swap");
+
+:root {
+  font-family: "DM Sans", "Noto Sans SC", sans-serif;
+  color: #182630;
+  background: #f4f7f8;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+}
+
+button,
+input {
+  font: inherit;
+}
+
+button {
+  border: 0;
+  border-radius: 10px;
+  padding: 11px 16px;
+  color: white;
+  background: #087e8b;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+button:hover {
+  background: #076b76;
+}
+
+.page {
+  width: min(1040px, calc(100% - 36px));
+  margin: 42px auto 72px;
+}
+
+.hero {
+  margin-bottom: 24px;
+}
+
+.hero h1 {
+  margin: 8px 0;
+  font-size: clamp(30px, 5vw, 44px);
+  letter-spacing: -1.5px;
+}
+
+.hero > p:last-child,
+.muted,
+.hint {
+  color: #657681;
+  line-height: 1.6;
+}
+
+.eyebrow {
+  margin: 0 0 8px;
+  color: #087e8b;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1.4px;
+}
+
+.card {
+  padding: 24px;
+  margin: 18px 0;
+  border: 1px solid #e1e8eb;
+  border-radius: 18px;
+  background: white;
+  box-shadow: 0 10px 35px rgb(26 50 62 / 5%);
+}
+
+.section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+h2 {
+  margin: 0;
+  font-size: 21px;
+}
+
+.status {
+  border-radius: 99px;
+  padding: 6px 10px;
+  color: #176e53;
+  background: #e8f5ef;
+  font-size: 12px;
+}
+
+.field {
+  display: grid;
+  gap: 7px;
+  max-width: 300px;
+  margin: 20px 0 12px;
+  color: #52636d;
+  font-size: 13px;
+}
+
+input {
+  width: 100%;
+  border: 1px solid #d9e2e6;
+  border-radius: 10px;
+  padding: 11px 13px;
+  outline: none;
+}
+
+input:focus {
+  border-color: #087e8b;
+  box-shadow: 0 0 0 3px rgb(8 126 139 / 10%);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+}
+
+button.secondary {
+  color: #087e8b;
+  background: #eaf5f6;
+}
+
+.message-list {
+  display: grid;
+  gap: 10px;
+  min-height: 80px;
+  max-height: 300px;
+  overflow: auto;
+  margin: 18px 0;
+}
+
+.message {
+  display: grid;
+  grid-template-columns: 110px 1fr auto;
+  align-items: center;
+  gap: 12px;
+  border-radius: 10px;
+  padding: 11px 13px;
+  background: #f5f8f9;
+}
+
+.message strong {
+  color: #087e8b;
+  font-size: 13px;
+}
+
+.message time {
+  color: #82919a;
+  font-size: 11px;
+}
+
+.composer {
+  display: flex;
+  gap: 9px;
+}
+
+.composer input {
+  flex: 1;
+}
+
+.hint {
+  margin-bottom: 0;
+  font-size: 12px;
+}
+
+.two-columns {
+  display: grid;
+  grid-template-columns: 1.2fr 0.8fr;
+  gap: 18px;
+}
+
+.event-list {
+  display: grid;
+  gap: 7px;
+  padding-left: 18px;
+  overflow-wrap: anywhere;
+  color: #52636d;
+  font-size: 12px;
+}
+
+.mall-card button {
+  margin-top: 8px;
+}
+
+.mall-frame {
+  width: 100%;
+  height: 260px;
+  margin-top: 18px;
+  border: 1px solid #d9e2e6;
+  border-radius: 12px;
+}
+
+@media (max-width: 720px) {
+  .two-columns {
+    grid-template-columns: 1fr;
+  }
+
+  .card {
+    padding: 18px;
+  }
+
+  .message {
+    grid-template-columns: 1fr auto;
+  }
+
+  .message span {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}

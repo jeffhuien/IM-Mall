@@ -1,0 +1,27 @@
+# 第一阶段正式应用的本地依赖：只有宿主 MySQL。
+# Redis / RabbitMQ 不属于第一阶段（见 docs/PRD/P1-在线演示版.md 4.2）；学习用的完整依赖在 examples/compose.yaml。
+# 启动：docker compose -f infra/local/compose.yaml up -d --wait
+name: im-mall-local
+
+services:
+  mysql:
+    image: mysql:9.7
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: im_mall
+      MYSQL_USER: im_mall
+      MYSQL_PASSWORD: local-only
+      MYSQL_ROOT_PASSWORD: local-only-root
+    ports:
+      # 宿主 3307，避免与本机已有 MySQL 的 3306 冲突。
+      - "3307:3306"
+    volumes:
+      - im_mall_mysql:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  im_mall_mysql:

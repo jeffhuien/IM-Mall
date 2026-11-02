@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "im-mall-backend-learning-examples"
+version = "0.1.0"
+description = "Docs-aligned IM and MKSaas backend learning cases"
+requires-python = ">=3.11"
+dependencies = [
+  "fastapi>=0.115,<1",
+  "uvicorn[standard]>=0.34,<1",
+  "sqlalchemy[asyncio]>=2.0,<3",
+  "aiosqlite>=0.21,<1",
+  "asyncpg>=0.30,<1",
+  "alembic>=1.14,<2",
+  "pydantic-settings>=2.8,<3",
+  "python-dotenv>=1.0,<2",
+  "httpx>=0.28,<1",
+  "redis>=5.2,<7",
+  "aio-pika>=9.5,<10",
+  "python-socketio>=5.12,<6",
+  "apscheduler>=3.11,<4",
+]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["app*"]

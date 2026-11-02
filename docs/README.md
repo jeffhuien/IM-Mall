@@ -1,0 +1,26 @@
+# 文档目录
+
+| 目录 | 内容 | 什么时候看 |
+|---|---|---|
+| [PRD/](PRD/README.md) | 项目简介、阶段路线与中间件选型、多端规划、各阶段业务 PRD | 了解项目做什么、开发某个阶段之前 |
+| [engineering/](engineering/Monorepo目录与集成边界.md) | 仓库结构、工具分工、外部集成边界等工程文档 | 新增目录、包或外部集成时 |
+| [learning/](learning/README.md) | 后端学习章节、基础知识与配套案例索引 | 学习某个技术点时 |
+| [archive/](archive/IM商城项目完整计划-旧版.md) | 已被取代的旧文档，只保留不再更新 | 对照历史决策时 |
+
+正式应用的范围与技术决策以 PRD/ 为准；learning/ 中的示例用于讲解概念，与 PRD 冲突时以 PRD 为准。
+
+## 架构摘要
+
+- **后端：** FastAPI 模块化单体，Python 依赖由 uv 管理。
+- **数据：** MySQL + SQLAlchemy Async（aiomysql）+ Alembic；会话内递增 seq 保证消息顺序与断线补齐。
+- **认证：** FastAPI 签发的 OAuth 2.0 风格令牌（JWT access token + 可轮换 refresh token），三端统一使用 Bearer token。
+- **实时通信：** REST + Socket.IO（python-socketio + socket.io-client）；SSE 用于单向通知（P3）。
+- **中间件：** Redis（P2，跨实例广播、在线状态、限流、令牌吊销）；RabbitMQ + aio-pika worker（P3，Outbox、离线通知、重试与死信）；MinIO（P3，图片与文件）；Prometheus + Grafana（P4）。
+- **客户端：** Web 为 Vue 3 + TypeScript；后续增加 Electron + Vue 3 桌面端和 React Native（Expo）移动端，共用框架无关的 packages/im-core。
+- **商城：** 外部 MKSaas 通过 iframe 嵌入；用户同步和 SSO 按 MKSaas 实际提供的接口实现，宿主不直接连接其数据库。
+
+## 文档约定
+
+- 目录名使用英文，文件名使用中文。
+- 文档之间使用相对路径链接；移动文档时同步更新所有引用。
+- 被取代的文档移入 archive/，并在文件开头注明取代它的文档，不直接删除。

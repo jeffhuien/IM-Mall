@@ -1,0 +1,18 @@
+packages:
+  - apps/web
+  - packages/api-client
+  - examples/vue-client
+catalog:
+  "@vitejs/plugin-vue": ^6.0.10
+  openapi-typescript: ^7.13.0
+  oxfmt: ^0.75.0
+  oxlint: ^1.90.0
+  socket.io-client: ^4.8.1
+  typescript: ^7.0.2
+  vite: ^8.3.4
+  vue: ^3.5.44
+  vue-router: ^5.4.0
+catalogs:
+  codegen:
+    # openapi-typescript 依赖 TypeScript 的 JS 编译器 API，TS 7（Go 原生版）不提供，代码生成单独使用 TS 5。
+    typescript: ^5.9.3
