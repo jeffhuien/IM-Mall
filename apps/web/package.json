@@ -6,16 +6,33 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "build": "vite build",
-    "preview": "vite preview --host 127.0.0.1"
+    "preview": "vite preview --host 127.0.0.1",
+    "typecheck": "vue-tsc",
+    "test": "vitest"
   },
   "dependencies": {
+    "@element-plus/icons-vue": "catalog:",
     "@im-mall/api-client": "workspace:*",
+    "@vueuse/core": "catalog:",
+    "element-plus": "catalog:",
     "vue": "catalog:",
     "vue-router": "catalog:"
   },
   "devDependencies": {
+    "@iconify-json/carbon": "catalog:",
+    "@iconify/types": "catalog:",
+    "@types/node": "catalog:",
     "@vitejs/plugin-vue": "catalog:",
+    "@vitejs/plugin-vue-jsx": "catalog:",
+    "@vue/test-utils": "catalog:",
+    "jsdom": "catalog:",
+    "sass": "catalog:",
     "typescript": "catalog:",
-    "vite": "catalog:"
+    "unocss": "catalog:",
+    "unplugin-auto-import": "catalog:",
+    "unplugin-vue-components": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:",
+    "vue-tsc": "catalog:"
   }
 }

@@ -10,7 +10,7 @@
     "es2022": true
   },
   "rules": {
-    "import/no-unassigned-import": ["warn", { "allow": ["**/*.css"] }]
+    "import/no-unassigned-import": ["warn", { "allow": ["**/*.css", "**/*.scss"] }]
   },
   "ignorePatterns": ["**/dist/**", "**/schema.d.ts"]
 }

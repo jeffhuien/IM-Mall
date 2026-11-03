@@ -16,7 +16,7 @@
 - **认证：** FastAPI 签发的 OAuth 2.0 风格令牌（JWT access token + 可轮换 refresh token），三端统一使用 Bearer token。
 - **实时通信：** REST + Socket.IO（python-socketio + socket.io-client）；SSE 用于单向通知（P3）。
 - **中间件：** Redis（P2，跨实例广播、在线状态、限流、令牌吊销）；RabbitMQ + aio-pika worker（P3，Outbox、离线通知、重试与死信）；MinIO（P3，图片与文件）；Prometheus + Grafana（P4）。
-- **客户端：** Web 为 Vue 3 + TypeScript；后续增加 Electron + Vue 3 桌面端和 React Native（Expo）移动端，共用框架无关的 packages/im-core。
+- **客户端：** Web 为 Vue 3 + TypeScript，基于 Vitesse Lite 模板，UI 使用 Element Plus（通用控件）+ UnoCSS（布局与 IM 核心界面）；后续增加 Electron + Vue 3 桌面端和 React Native（Expo）移动端，共用框架无关的 packages/im-core。
 - **商城：** 外部 MKSaas 通过 iframe 嵌入；用户同步和 SSO 按 MKSaas 实际提供的接口实现，宿主不直接连接其数据库。
 
 ## 文档约定

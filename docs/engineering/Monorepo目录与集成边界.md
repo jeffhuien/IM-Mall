@@ -48,8 +48,10 @@ im-mall-platform/
 ## pnpm 配置分工
 
 - 根 `package.json` 标记仓库为 private，记录项目名和当前 pnpm 版本。
-- `pnpm-workspace.yaml` 设置 `nodeLinker: hoisted`：依赖安装为 npm 式的扁平 node_modules，不使用 `.pnpm` 虚拟仓库的软链接（`node_modules/.pnpm` 中只剩 pnpm 的安装记录）。版本冲突的依赖会嵌套在使用它的包下，例如 `packages/api-client/node_modules/typescript` 是 TS 5，根目录是 TS 7。从软链接结构切换时需删除所有 `node_modules` 后重新安装，否则残留的 `.bin` 入口会指向不存在的路径。
-- `pnpm-workspace.yaml` 包含 `apps/web`、`packages/api-client` 和 `examples/vue-client`；`codegen` 命名 catalog 为代码生成单独锁定 TypeScript 5（TS 7 不提供 openapi-typescript 需要的编译器 API）。
+- `pnpm-workspace.yaml` 设置 `nodeLinker: hoisted`：依赖安装为 npm 式的扁平 node_modules，不使用 `.pnpm` 虚拟仓库的软链接（`node_modules/.pnpm` 中只剩 pnpm 的安装记录）。版本冲突的依赖会嵌套在使用它的包下，例如 `packages/api-client/node_modules/typescript` 是 TS 5，根目录是 TS 6。从软链接结构切换时需删除所有 `node_modules` 后重新安装，否则残留的 `.bin` 入口会指向不存在的路径。
+- `pnpm-workspace.yaml` 包含 `apps/web`、`packages/api-client` 和 `examples/vue-client`；默认 catalog 的 TypeScript 为 6（vue-tsc 依赖 JS 编译器 API，TS 7 不提供），`codegen` 命名 catalog 为代码生成单独锁定 TypeScript 5（openapi-typescript 要求 ^5）。
+- `pnpm-workspace.yaml` 还沿用 Vitesse Lite 模板的两项设置：`trustPolicy: no-downgrade`（依赖新版本的发布可信度低于历史版本时安装失败，已核实的误报写入 `trustPolicyExclude` 并注明原因）和 `shellEmulator: true`（脚本跨平台一致）。
+- `apps/web` 基于 Vitesse Lite 模板合并而来：保留文件路由、自动引入、UnoCSS 预设、vitest 与 vue-tsc；模板自带的 `pnpm-workspace.yaml`（`packages: []`，只用于存放 catalog 和设置）已拆解并入根目录，不在子包中保留，否则 pnpm 会把子包识别为独立的 workspace 根。ESLint、Git 钩子和 unplugin-vue-macros 未引入，代码规范沿用 oxlint 与 oxfmt。
 - `packages/api-client` 用 openapi-typescript 从 FastAPI `/api/openapi.json` 生成类型，前端通过 `@im-mall/api-client` 引用，接口结构不在前后端重复维护。
 - `examples/vue-client` 是教学用 Vue 客户端，可以运行和调用配套 FastAPI 示例；不等同于未来的 `apps/web`。
 - `apps/web` 有自己的 `package.json`，已加入 workspace；前端 lint/格式化使用 oxc 系列（oxlint、oxfmt），配置在仓库根目录。

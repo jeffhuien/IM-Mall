@@ -7,9 +7,11 @@
   "scripts": {
     "dev:web": "pnpm --filter @im-mall/web dev",
     "build:web": "pnpm --filter @im-mall/web build",
+    "typecheck:web": "pnpm --filter @im-mall/web typecheck",
+    "test:web": "pnpm --filter @im-mall/web test --run",
     "gen:api-client": "pnpm --filter @im-mall/api-client generate",
-    "lint": "oxlint apps/web/src packages/api-client/src",
-    "lint:fix": "oxlint --fix apps/web/src packages/api-client/src",
+    "lint": "oxlint apps/web/src apps/web/test packages/api-client/src",
+    "lint:fix": "oxlint --fix apps/web/src apps/web/test packages/api-client/src",
     "fmt": "oxfmt apps/web packages/api-client",
     "fmt:check": "oxfmt --check apps/web packages/api-client"
   },

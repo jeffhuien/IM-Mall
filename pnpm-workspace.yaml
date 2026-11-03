@@ -2,21 +2,61 @@
 # 兼容 Electron 打包工具与 React Native/Metro；该设置对整个 workspace 生效。
 nodeLinker: hoisted
 
+# 依赖的新版本发布可信度低于其历史版本（如失去来源证明）时安装失败，防范供应链攻击（来自 Vitesse Lite 模板）。
+trustPolicy: no-downgrade
+# 已核实的误报：semver@6.3.1 是维护者手动发布的 6.x 安全修复回移版本（CVE-2022-25883），
+# 因发布时间晚于带来源证明的 7.5.x 而被判为信任降级。被 Babel（@vitejs/plugin-vue-jsx 依赖）使用。
+trustPolicyExclude:
+  - semver@6.3.1
+# package.json 脚本用 pnpm 内置的跨平台 shell 执行，Windows 与 Linux 行为一致。
+shellEmulator: true
+
 packages:
   - apps/web
   - packages/api-client
   - examples/vue-client
+
 catalog:
+  "@element-plus/icons-vue": ^2.3.2
+  "@iconify/types": ^2.0.0
+  "@iconify-json/carbon": ^1.2.29
+  "@types/node": ^26.6.6
   "@vitejs/plugin-vue": ^6.0.10
+  "@vitejs/plugin-vue-jsx": ^5.1.6
+  "@vue/test-utils": ^2.5.1
+  "@vueuse/core": ^15.0.0
+  element-plus: ^2.14.7
+  jsdom: ^30.1.3
   openapi-typescript: ^7.13.0
   oxfmt: ^0.75.0
   oxlint: ^1.90.0
+  sass: ^1.107.1
   socket.io-client: ^4.8.1
-  typescript: ^7.0.2
+  # vue-tsc 依赖 TypeScript 的 JS 编译器 API，TS 7（Go 原生版）不提供，因此默认使用 TS 6。
+  typescript: ^6.0.3
+  unocss: ^66.12.0
+  unplugin-auto-import: ^21.1.0
+  unplugin-vue-components: ^32.1.0
   vite: ^8.3.4
+  vitest: ^5.1.0
   vue: ^3.5.44
   vue-router: ^5.4.0
+  vue-tsc: ^3.3.14
+
 catalogs:
   codegen:
-    # openapi-typescript 依赖 TypeScript 的 JS 编译器 API，TS 7（Go 原生版）不提供，代码生成单独使用 TS 5。
+    # openapi-typescript 的 peerDependencies 要求 TypeScript ^5，代码生成单独使用 TS 5。
     typescript: ^5.9.3
+
+# 升级依赖时不自动升到 TS 7，原因见 catalog 中 typescript 的注释。
+update:
+  ignoreDeps:
+    - typescript@7
+
+# 依赖的安装脚本须显式允许或拒绝。@parcel/watcher（sass 的可选依赖）已有预编译二进制，无需从源码构建。
+allowBuilds:
+  "@parcel/watcher": false
+minimumReleaseAgeExclude:
+  - "@vitest/mocker@5.1.0"
+  - "@vitest/spy@5.1.0"
+  - vitest@5.1.0

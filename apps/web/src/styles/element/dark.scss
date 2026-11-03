@@ -1,0 +1,4 @@
+// Element Plus 暗色模式的 CSS 变量（html.dark 下生效）。从 SCSS 源码编译，而不是引入预编译的
+// element-plus/theme-chalk/dark/css-vars.css：预编译文件把主色等写死为默认值，读不到 index.scss 中的覆盖。
+// index.scss 由 vite.config.ts 的 additionalData 注入到本文件开头，暗色主色与各级深浅色据此生成。
+@use "element-plus/theme-chalk/src/dark/css-vars.scss" as *;

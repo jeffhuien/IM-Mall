@@ -21,9 +21,13 @@ apps/server/               FastAPI 模块化单体
   app/modules/             领域模块：auth、users、conversations、messages、realtime、integrations、operations
   alembic/                 数据库迁移
   tests/                   pytest
-apps/web/                  Vue 3 + TypeScript + Vite
+apps/web/                  Vue 3 + TypeScript + Vite，基于 Vitesse Lite 模板
+  src/pages/               文件路由：此目录下的 .vue 文件即页面，路由类型生成到 src/typed-router.d.ts
+  src/composables/         组合式函数，导出内容自动引入（vue、@vueuse/core、vue-router 的 API 同样自动引入）
   src/api/http.ts          唯一 REST 出口：同源 /api、携带 Cookie、解析统一错误
-  src/router/  src/views/  路由与页面
+  src/styles/              全局样式；element/ 下为 Element Plus 主题变量覆盖（SCSS）
+  test/                    vitest 测试
+  uno.config.ts            UnoCSS 配置（Wind4、属性化写法、图标）
 packages/api-client/       从 FastAPI OpenAPI 生成的共享类型（src/schema.d.ts 为生成文件）
 infra/local/compose.yaml   本地 MySQL（第一阶段唯一基础设施依赖）
 ~~~
@@ -94,6 +98,8 @@ infra/local/compose.yaml   本地 MySQL（第一阶段唯一基础设施依赖�
 | pnpm fmt / pnpm fmt:check | 根目录 | oxfmt 格式化 |
 | pnpm gen:api-client | 根目录 | API 运行时，从 /api/openapi.json 重新生成共享类型 |
 | pnpm build:web | 根目录 | 构建前端 |
+| pnpm typecheck:web | 根目录 | vue-tsc 类型检查 |
+| pnpm test:web | 根目录 | vitest 测试（单次运行；在 apps/web 下执行 pnpm test 为监听模式） |
 
 ## 约定
 
@@ -101,4 +107,4 @@ infra/local/compose.yaml   本地 MySQL（第一阶段唯一基础设施依赖�
 - 错误响应统一为 {"error": {"code", "message"}}，不返回内部堆栈。
 - 身份只来自服务端签发的会话；正式应用不使用 examples 中的 X-Demo-User 头。
 - 日志只记录业务 ID、阶段和耗时，不记录密码、令牌、SSO 票据或完整消息正文。
-- 前端使用 TypeScript 7；packages/api-client 的代码生成依赖 TS 5 的编译器 API，通过 pnpm 命名 catalog（codegen）单独锁定。
+- 前端使用 TypeScript 6：vue-tsc 依赖 TypeScript 的 JS 编译器 API，TS 7（Go 原生版）不提供。packages/api-client 的代码生成要求 TS 5，通过 pnpm 命名 catalog（codegen）单独锁定。
