@@ -9,27 +9,31 @@
 - 学习资料：[docs/learning/README.md](docs/learning/README.md)
 - 按 docs 知识点组织的 IM + MKSaas 案例：[examples/README.md](examples/README.md)
 
-正式应用在 apps/server（FastAPI，uv 管理）和 apps/web（Vue 3，pnpm workspace 成员）。目前只完成项目基座：配置校验、日志与请求 ID、统一错误结构、数据库会话、Alembic、健康检查、前端路由与请求封装；登录、会话、消息、实时通信和商城入口等业务尚未实现。examples/ 仍是独立学习案例，不作为正式应用模板。
+正式应用在 apps/server（FastAPI，uv 管理）和 apps/web（Vue 3，pnpm workspace 成员）。已完成项目基座（配置校验、日志与请求 ID、统一响应结构与错误码、数据库会话、Alembic、健康检查、前端路由）和演示登录与认证（[技术方案](docs/design/P1-01-演示登录与认证.md)）；会话、消息、实时通信和商城入口等业务尚未实现。examples/ 仍是独立学习案例，不作为正式应用模板。
 
 ## 目录
 
 ~~~text
 apps/server/               FastAPI 模块化单体
-  app/core/                配置（pydantic-settings）、日志、统一错误结构
+  app/core/                配置（pydantic-settings）、日志、统一响应结构（responses.py）、错误码（error_codes.py）
   app/db/                  DeclarativeBase、异步引擎/会话、模型注册（供 Alembic）
-  app/api/                 公共依赖与 /api 路由汇总
+  app/api/                 公共依赖与 /api、/api/v1 路由汇总
   app/modules/             领域模块：auth、users、conversations、messages、realtime、integrations、operations
+  app/scripts/             命令行脚本，如演示账号种子 seed_demo_users
   alembic/                 数据库迁移
   tests/                   pytest
 apps/web/                  Vue 3 + TypeScript + Vite，基于 Vitesse Lite 模板
   src/pages/               文件路由：此目录下的 .vue 文件即页面，路由类型生成到 src/typed-router.d.ts
   src/composables/         组合式函数，导出内容自动引入（vue、@vueuse/core、vue-router 的 API 同样自动引入）
-  src/api/http.ts          唯一 REST 出口：同源 /api、携带 Cookie、解析统一错误
+  src/api/client.ts        登录态 auth 与 REST 出口 http / request 的单例（基于 axios，实现在 packages/im-core）
+  src/platform/            平台相关实现，如基于 sessionStorage 的 TokenStore
   src/styles/              全局样式；element/ 下为 Element Plus 主题变量覆盖（SCSS）
   test/                    vitest 测试
   uno.config.ts            UnoCSS 配置（Wind4、属性化写法、图标）
 packages/api-client/       从 FastAPI OpenAPI 生成的共享类型（src/schema.d.ts 为生成文件）
+packages/im-core/          各端共享、与平台无关的客户端核心：AuthSession（令牌管理、单飞刷新）与基于 axios 的 HttpClient（附加令牌、401 刷新重试、解开统一响应结构）
 infra/local/compose.yaml   本地 MySQL（第一阶段唯一基础设施依赖）
+infra/local/mysql-init/    容器首次初始化时执行的 SQL（创建测试库 im_mall_test）
 ~~~
 
 ## 本地运行
@@ -52,19 +56,29 @@ infra/local/compose.yaml   本地 MySQL（第一阶段唯一基础设施依赖�
      GRANT ALL PRIVILEGES ON im_mall.* TO 'im_mall'@'%';
      ~~~
 
+   后端测试使用独立的 im_mall_test 库。仓库编排在数据卷**首次**初始化时自动创建它（infra/local/mysql-init/）；已有数据卷或使用已有 MySQL 时，手动执行一次：
+
+   ~~~sql
+   CREATE DATABASE IF NOT EXISTS im_mall_test CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
+   GRANT ALL PRIVILEGES ON im_mall_test.* TO 'im_mall'@'%';
+   ~~~
+
    Docker 跑在 WSL 时，在 WSL 中进入仓库目录（如 /mnt/g/后端学习/im-mall-platform）执行命令；Windows 侧通过 127.0.0.1 加端口访问。WSL 空闲时会自动关闭、数据库随之停止，重新进入 WSL 后设置了 restart 策略的容器会自动启动。
 
 2. 启动 API：
 
    ~~~bash
    cd apps/server
-   cp .env.example .env        # 按说明替换 SESSION_SECRET
+   cp .env.example .env        # 按说明替换 JWT_SECRET
    uv sync
    uv run alembic upgrade head
+   uv run python -m app.scripts.seed_demo_users   # 创建/重置演示账号，可重复执行
    uv run uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
    ~~~
 
-   接口文档：http://127.0.0.1:8000/api/docs（production 环境关闭）。
+   接口文档：http://127.0.0.1:8000/api/docs（production 环境关闭），调试需要鉴权的接口时，先调用 `POST /api/v1/auth/login` 登录，再把返回的 accessToken 粘贴到右上角 Authorize。
+
+   **P1 只能单进程运行**：uvicorn 不要加 `--workers`。登录失败次数限制保存在进程内存中，多进程会让限制被放大（P2 迁移到 Redis 后解除）。
 
 3. 启动 Web（仓库根目录）：
 
@@ -73,16 +87,32 @@ infra/local/compose.yaml   本地 MySQL（第一阶段唯一基础设施依赖�
    pnpm dev:web               # http://127.0.0.1:5173，/api（含 /api/socket.io）代理到 8000
    ~~~
 
-   首页显示 API 存活与数据库就绪状态，用于确认基座链路。
+   未登录时进入登录页，可一键以 Alice、Bob、Carol、Dave 登录；首页显示当前用户、退出按钮，以及 API 存活与数据库就绪状态。
+
+### 演示账号
+
+| 用户名 | 展示名 | 用途 |
+|---|---|---|
+| alice / bob / carol | Alice / Bob / Carol | 三人群聊 |
+| dave | Dave | 演示“非成员无法访问” |
+
+四个账号共用公开的演示密码 `im-mall-demo`（DEMO_PASSWORD 可改，改后重新执行种子命令）。演示密码会在登录页明文展示，不是机密，演示数据中不得包含真实信息。
+
+登录态按标签页隔离（refresh token 存在 sessionStorage）：同一浏览器的两个标签页可以分别登录不同账号，刷新页面保持登录，关闭标签页后需重新登录。要以另一个账号登录，请**新开标签页**，不要用浏览器的“复制标签页”：复制会连同 refresh token 一起复制，两个标签页轮流刷新会被判定为令牌复用，双双退出登录。
 
 ## 环境变量（apps/server/.env）
 
 | 变量 | 必填 | 说明 |
 |---|---|---|
 | DATABASE_URL | 是 | 必须是 mysql+aiomysql:// 连接串，建议带 ?charset=utf8mb4；连接建立时会话时区固定为 UTC |
-| SESSION_SECRET | 是 | 登录会话签名密钥，至少 32 字符；线上由密钥管理注入 |
+| JWT_SECRET | 是 | access token（JWT，HS256）签名密钥，至少 32 字符；线上由密钥管理注入。更换后已签发的 access token 失效，客户端会用 refresh token 无感恢复 |
+| DEMO_PASSWORD | 否 | 演示账号共用的公开密码，默认 im-mall-demo，至少 8 字符 |
+| ACCESS_TOKEN_TTL_SECONDS / REFRESH_TOKEN_TTL_DAYS / AUTH_SESSION_MAX_DAYS | 否 | access token、refresh token、登录会话（绝对）有效期，默认 900 秒 / 7 天 / 30 天 |
+| REFRESH_REUSE_GRACE_SECONDS | 否 | 已轮换 refresh token 的复用宽限期，默认 30 秒；0 表示关闭（见 ADR-002） |
 | APP_ENV | 否 | local / test / production，默认 local |
 | LOG_LEVEL | 否 | 默认 INFO |
+| LOG_FORMAT | 否 | text（默认）或 json；生产环境建议 json。日志规则见[日志规范](docs/engineering/日志规范.md) |
+| LOG_FILE / LOG_FILE_MAX_MB / LOG_FILE_BACKUP_COUNT | 否 | 设置 LOG_FILE 后同时写入文件，按大小轮转，默认 50 MB、保留 5 个；不设置只输出到标准错误 |
 | DATABASE_POOL_SIZE / DATABASE_MAX_OVERFLOW / DATABASE_POOL_TIMEOUT_SECONDS | 否 | 连接池上限与超时，默认 5 / 5 / 5 秒 |
 
 缺少必填项或格式错误时进程启动即失败，并指出具体字段。
@@ -91,20 +121,26 @@ infra/local/compose.yaml   本地 MySQL（第一阶段唯一基础设施依赖�
 
 | 命令 | 位置 | 作用 |
 |---|---|---|
-| uv run pytest | apps/server | 后端测试 |
+| uv run pytest | apps/server | 后端测试；需要 im_mall_test 库，默认连接 im_mall:local-only@127.0.0.1:3307，可用 DATABASE_URL 环境变量覆盖。数据库不可用时测试失败而不是跳过 |
+| uv run python -m app.scripts.seed_demo_users | apps/server | 创建或重置演示账号（幂等） |
 | uv run ruff check . / uv run ruff format . | apps/server | Python lint 与格式化 |
 | uv run alembic revision --autogenerate -m "..." | apps/server | 生成迁移（新模型需先登记到 app/db/models.py） |
-| pnpm lint / pnpm lint:fix | 根目录 | oxlint 检查前端与 api-client |
+| pnpm lint / pnpm lint:fix | 根目录 | oxlint 检查前端、api-client 与 im-core（im-core 禁止使用 window、document、Web Storage） |
 | pnpm fmt / pnpm fmt:check | 根目录 | oxfmt 格式化 |
 | pnpm gen:api-client | 根目录 | API 运行时，从 /api/openapi.json 重新生成共享类型 |
+| pnpm gen:error-codes | 根目录 | 修改 app/core/error_codes.py 后，重新生成前端错误码常量（后端测试会检查两者一致） |
 | pnpm build:web | 根目录 | 构建前端 |
 | pnpm typecheck:web | 根目录 | vue-tsc 类型检查 |
 | pnpm test:web | 根目录 | vitest 测试（单次运行；在 apps/web 下执行 pnpm test 为监听模式） |
+| pnpm typecheck:im-core / pnpm test:im-core | 根目录 | packages/im-core 的类型检查与测试 |
 
 ## 约定
 
 - 接口统一在 /api 前缀下；开发期由 Vite 代理，线上建议 Web 与 API 同域反向代理。
-- 错误响应统一为 {"error": {"code", "message"}}，不返回内部堆栈。
-- 身份只来自服务端签发的会话；正式应用不使用 examples 中的 X-Demo-User 头。
-- 日志只记录业务 ID、阶段和耗时，不记录密码、令牌、SSO 票据或完整消息正文。
+- 接口设计遵循[接口规范](docs/engineering/接口规范.md)：RESTful（资源优先，登录等动作接口例外）、业务接口前缀 /api/v1、所有响应为 {code, data, msg, requestId}、错误码为 6 位整数且前三位即 HTTP 状态码，不返回内部堆栈。
+- 身份只来自服务端签发的 access token（`Authorization: Bearer`），后端只有 `identity.resolve_user()` 一处校验，业务路由只依赖 `CurrentUserDep`；正式应用不使用 examples 中的 X-Demo-User 头。
+- 请求与响应 JSON 一律使用 camelCase（模型继承 `app.core.schemas.ApiModel`）；时间为带 `Z` 的 ISO 8601 UTC。
+- 401 只表示认证失败：客户端收到 401 会刷新令牌并重试一次，授权失败（如不是会话成员）应返回 403 或 404。
+- 前端所有 REST 调用经 `~/api/client` 的 `http.get` / `http.post` 等（或 `request`），返回值即统一响应结构中的 data；不直接使用 fetch 或新建 axios 实例。
+- 日志按[日志规范](docs/engineering/日志规范.md)：每条自动带 request_id 和 user_id；只记录业务 ID、阶段和耗时，不记录密码、令牌、SSO 票据或完整消息正文。
 - 前端使用 TypeScript 6：vue-tsc 依赖 TypeScript 的 JS 编译器 API，TS 7（Go 原生版）不提供。packages/api-client 的代码生成要求 TS 5，通过 pnpm 命名 catalog（codegen）单独锁定。
