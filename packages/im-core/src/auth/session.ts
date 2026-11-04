@@ -5,6 +5,7 @@ import type { TokenStore } from "./token-store";
 
 export type AuthStatus = "restoring" | "anonymous" | "authenticated";
 export type CurrentUser = components["schemas"]["CurrentUser"];
+export type RegisterInput = components["schemas"]["RegisterRequest"];
 type TokenPair = components["schemas"]["TokenPair"];
 
 export interface AuthSnapshot {
@@ -18,8 +19,10 @@ export interface AuthSession {
   getSnapshot(): AuthSnapshot;
   /** 应用启动时调用一次；不会抛错，结束时状态为 anonymous 或 authenticated。 */
   restore(): Promise<void>;
-  /** 失败抛 ApiError 或 NetworkError。 */
+  /** username 可以是用户名或邮箱。失败抛 ApiError 或 NetworkError。 */
   login(username: string, password: string): Promise<void>;
+  /** 邮箱验证码注册，成功后直接处于登录状态。失败抛 ApiError 或 NetworkError。 */
+  register(input: RegisterInput): Promise<void>;
   /** 服务端退出失败也会清除本地登录态，不会抛错。 */
   logout(): Promise<void>;
   /** 供 HttpClient 使用，后续的实时连接也复用。 */
@@ -76,6 +79,14 @@ export function createAuthSession(options: {
 
   function fetchCurrentUser(token: string): Promise<CurrentUser> {
     return send<CurrentUser>(api, { url: "/v1/users/me", headers: { Authorization: "Bearer " + token } });
+  }
+
+  /** 登录、注册成功后保存令牌并加载当前用户。 */
+  async function signIn(tokens: TokenPair) {
+    generation++;
+    await tokenStore.save(tokens.refreshToken);
+    keepAccessToken(tokens);
+    setSnapshot("authenticated", await fetchCurrentUser(tokens.accessToken));
   }
 
   async function doRefresh(): Promise<string> {
@@ -137,11 +148,11 @@ export function createAuthSession(options: {
     },
 
     async login(username, password) {
-      const tokens = await post<TokenPair>("/v1/auth/login", { username, password });
-      generation++;
-      await tokenStore.save(tokens.refreshToken);
-      keepAccessToken(tokens);
-      setSnapshot("authenticated", await fetchCurrentUser(tokens.accessToken));
+      await signIn(await post<TokenPair>("/v1/auth/login", { username, password }));
+    },
+
+    async register(input) {
+      await signIn(await post<TokenPair>("/v1/auth/register", input));
     },
 
     async logout() {

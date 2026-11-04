@@ -15,7 +15,7 @@ const { login } = useAuth();
 const formRef = ref<FormInstance>();
 const form = reactive({ username: "", password: "" });
 const rules: FormRules<typeof form> = {
-  username: [{ required: true, message: "请输入用户名", trigger: "blur" }],
+  username: [{ required: true, message: "请输入用户名或邮箱", trigger: "blur" }],
   password: [{ required: true, message: "请输入密码", trigger: "blur" }],
 };
 
@@ -93,7 +93,7 @@ onMounted(async () => {
 
     <el-form ref="formRef" :model="form" :rules="rules" size="large" @submit.prevent="submitForm">
       <el-form-item prop="username">
-        <el-input v-model="form.username" placeholder="用户名" autocomplete="username">
+        <el-input v-model="form.username" placeholder="用户名或邮箱" autocomplete="username">
           <template #prefix><div class="i-carbon-user" /></template>
         </el-input>
       </el-form-item>

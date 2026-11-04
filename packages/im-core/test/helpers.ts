@@ -61,9 +61,10 @@ export function tokenResponse(n: number, expiresIn = 900): Response {
   return okResponse({ accessToken: "access-" + n, tokenType: "Bearer", expiresIn, refreshToken: "refresh-" + n });
 }
 
-export const ALICE = { id: 1, username: "alice", displayName: "Alice" };
+export const ALICE = { id: 1, username: "alice", displayName: "Alice", email: null };
 
 export const LOGIN = "/api/v1/auth/login";
+export const REGISTER = "/api/v1/auth/register";
 export const REFRESH = "/api/v1/auth/refresh";
 export const LOGOUT = "/api/v1/auth/logout";
 export const ME = "/api/v1/users/me";

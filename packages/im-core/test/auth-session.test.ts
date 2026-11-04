@@ -1,7 +1,7 @@
 import { ErrorCode } from "@im-mall/api-client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AuthExpiredError, createAuthSession, NetworkError } from "../src";
-import { ALICE, errorResponse, type FakeRequest, fakeFetch, LOGIN, LOGOUT, ME, memoryTokenStore, okResponse, REFRESH, tokenResponse, BASE } from "./helpers";
+import { ALICE, errorResponse, type FakeRequest, fakeFetch, LOGIN, LOGOUT, ME, REGISTER, memoryTokenStore, okResponse, REFRESH, tokenResponse, BASE } from "./helpers";
 
 function setup(handler: (request: FakeRequest) => Response | Promise<Response>, refreshToken: string | null = "refresh-0") {
   const { fetch, requests } = fakeFetch(handler);
@@ -16,7 +16,7 @@ function setup(handler: (request: FakeRequest) => Response | Promise<Response>, 
 function healthyApi() {
   let issued = 0;
   return (request: FakeRequest) => {
-    if (request.path === LOGIN || request.path === REFRESH) return tokenResponse(++issued);
+    if (request.path === LOGIN || request.path === REGISTER || request.path === REFRESH) return tokenResponse(++issued);
     if (request.path === ME) return okResponse(ALICE);
     return okResponse();
   };
@@ -186,6 +186,29 @@ describe("login", () => {
 
     await expect(auth.login("alice", "wrong")).rejects.toMatchObject({ status: 400, code: ErrorCode.AUTH_BAD_CREDENTIALS });
     expect(tokenStore.value).toBeNull();
+  });
+});
+
+describe("register", () => {
+  const input = { username: "alice", email: "alice@example.com", code: "123456", password: "secret-123" };
+
+  it("以 JSON 提交注册信息，成功后与登录一样进入 authenticated", async () => {
+    const { auth, tokenStore, requests } = setup(healthyApi(), null);
+
+    await auth.register(input);
+
+    expect(requests[0]).toMatchObject({ path: REGISTER, method: "POST", json: input });
+    expect(requests[0]?.authorization).toBeNull();
+    expect(tokenStore.value).toBe("refresh-1");
+    expect(auth.getSnapshot()).toEqual({ status: "authenticated", user: ALICE });
+  });
+
+  it("失败时抛出 ApiError，保持未登录", async () => {
+    const { auth, tokenStore } = setup(() => errorResponse(ErrorCode.AUTH_EMAIL_CODE_INVALID), null);
+
+    await expect(auth.register(input)).rejects.toMatchObject({ status: 400, code: ErrorCode.AUTH_EMAIL_CODE_INVALID });
+    expect(tokenStore.value).toBeNull();
+    expect(auth.getSnapshot().status).not.toBe("authenticated");
   });
 });
 

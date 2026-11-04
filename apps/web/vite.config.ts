@@ -53,5 +53,7 @@ export default defineConfig({
   },
   test: {
     environment: "jsdom",
+    // 组件测试会按需引入 Element Plus 的 SCSS 样式：交给 Vite 处理（测试中忽略样式），而不是由 Node 直接加载而报错。
+    server: { deps: { inline: ["element-plus"] } },
   },
 });

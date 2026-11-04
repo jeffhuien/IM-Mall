@@ -12,6 +12,7 @@ export function useAuth() {
     status: computed(() => snapshot.value.status),
     user: computed(() => snapshot.value.user),
     login: auth.login,
+    register: auth.register,
     logout: auth.logout,
   };
 }
