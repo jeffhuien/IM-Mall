@@ -100,6 +100,8 @@ infra/local/mysql-init/    容器首次初始化时执行的 SQL（创建测试�
 
 四个账号共用公开的演示密码 `im-mall-demo`（DEMO_PASSWORD 可改，改后重新执行种子命令）。演示密码会在登录页明文展示，不是机密，演示数据中不得包含真实信息。
 
+除演示账号外，也可以在注册页用邮箱注册（用户名 + 邮箱验证码 + 密码），注册后可用用户名或邮箱登录。本地开发时验证码不真正发出，而是打印在 API 的日志中（MAIL_BACKEND=console）；线上需配置 SMTP，见下方环境变量。
+
 登录态按标签页隔离（refresh token 存在 sessionStorage）：同一浏览器的两个标签页可以分别登录不同账号，刷新页面保持登录，关闭标签页后需重新登录。要以另一个账号登录，请**新开标签页**，不要用浏览器的“复制标签页”：复制会连同 refresh token 一起复制，两个标签页轮流刷新会被判定为令牌复用，双双退出登录。
 
 ## 环境变量（apps/server/.env）
@@ -116,6 +118,10 @@ infra/local/mysql-init/    容器首次初始化时执行的 SQL（创建测试�
 | LOG_FORMAT | 否 | text（默认）或 json；生产环境建议 json。日志规则见[日志规范](docs/engineering/日志规范.md) |
 | LOG_FILE / LOG_FILE_MAX_MB / LOG_FILE_BACKUP_COUNT | 否 | 设置 LOG_FILE 后同时写入文件，按大小轮转，默认 50 MB、保留 5 个；不设置只输出到标准错误 |
 | DATABASE_POOL_SIZE / DATABASE_MAX_OVERFLOW / DATABASE_POOL_TIMEOUT_SECONDS | 否 | 连接池上限与超时，默认 5 / 5 / 5 秒 |
+| MAIL_BACKEND | 否 | 注册验证码邮件的发送方式：console（默认，只写入日志，供本地开发）或 smtp。生产环境必须为 smtp |
+| SMTP_HOST / SMTP_PORT / SMTP_SECURITY | smtp 时 | 邮箱服务商的 SMTP 服务器。SMTP_SECURITY 为 ssl（默认，通常 465 端口）或 starttls（通常 587 端口）；SMTP_PORT 默认 465 |
+| SMTP_USERNAME / SMTP_PASSWORD | smtp 时 | 发信邮箱账号与密码。个人邮箱（QQ、163、Gmail 等）需在邮箱设置中开启 SMTP 服务，密码填其生成的授权码（应用专用密码），不是登录密码 |
+| MAIL_FROM / MAIL_FROM_NAME | 否 | 发件地址（默认同 SMTP_USERNAME，个人邮箱通常要求两者一致）与发件人名称（默认 IM Mall） |
 
 缺少必填项或格式错误时进程启动即失败，并指出具体字段。
 
