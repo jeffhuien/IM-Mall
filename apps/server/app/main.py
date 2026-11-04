@@ -1,6 +1,7 @@
-"""FastAPI application entrypoint: `uvicorn app.main:app`."""
+"""FastAPI 应用入口：`uvicorn app.main:app`。"""
 
 import logging
+import re
 import time
 from contextlib import asynccontextmanager
 from uuid import uuid4
@@ -11,14 +12,21 @@ from app.api.router import api_router
 from app.core.config import Settings, get_settings
 from app.core.errors import register_exception_handlers
 from app.core.logging import configure_logging
+from app.core.request_context import request_id_var, user_id_var
 from app.db.session import create_engine, create_session_factory
+from app.modules.auth.context import create_auth_context
 
 logger = logging.getLogger("im_mall.http")
+
+# 只沿用格式合规的 X-Request-ID，否则任意字符串会原样进入日志（日志注入）。
+_REQUEST_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
+# 部署探针每隔几秒请求一次，访问日志降为 DEBUG，避免刷屏。
+_PROBE_PATHS = frozenset({"/api/health", "/api/ready"})
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
-    configure_logging(settings.log_level)
+    configure_logging(settings)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -26,6 +34,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.settings = settings
         app.state.engine = engine
         app.state.session_factory = create_session_factory(engine)
+        app.state.auth = create_auth_context(settings)
         try:
             yield
         finally:
@@ -41,9 +50,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
 
     @app.middleware("http")
-    async def attach_request_id(request: Request, call_next):
-        request_id = request.headers.get("X-Request-ID") or uuid4().hex
+    async def request_context_and_access_log(request: Request, call_next):
+        incoming = request.headers.get("X-Request-ID", "")
+        request_id = incoming if _REQUEST_ID.fullmatch(incoming) else uuid4().hex
         request.state.request_id = request_id
+        request_id_var.set(request_id)
         started = time.perf_counter()
         status_code = 500
         try:
@@ -52,13 +63,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             response.headers["X-Request-ID"] = request_id
             return response
         finally:
-            logger.info(
-                "http_request request_id=%s method=%s path=%s status_code=%s duration_ms=%d",
-                request_id,
+            # get_current_user 在下游任务中设置的 ContextVar 传不回这里，改从 request.state 读取。
+            user_id_var.set(getattr(request.state, "user_id", None))
+            path = request.url.path
+            logger.log(
+                logging.DEBUG if path in _PROBE_PATHS else logging.INFO,
+                "http_request method=%s path=%s status_code=%s duration_ms=%d client_ip=%s",
                 request.method,
-                request.url.path,
+                path,
                 status_code,
                 round((time.perf_counter() - started) * 1000),
+                request.client.host if request.client else "-",
             )
 
     register_exception_handlers(app)

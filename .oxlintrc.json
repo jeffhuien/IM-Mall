@@ -12,5 +12,19 @@
   "rules": {
     "import/no-unassigned-import": ["warn", { "allow": ["**/*.css", "**/*.scss"] }]
   },
+  "overrides": [
+    {
+      "files": ["packages/im-core/**"],
+      "rules": {
+        "no-restricted-globals": [
+          "error",
+          { "name": "window", "message": "im-core 须与平台无关（多端规划 3.1），平台能力由各端注入。" },
+          { "name": "document", "message": "im-core 须与平台无关（多端规划 3.1），平台能力由各端注入。" },
+          { "name": "localStorage", "message": "im-core 须与平台无关（多端规划 3.1），持久化通过 TokenStore 注入。" },
+          { "name": "sessionStorage", "message": "im-core 须与平台无关（多端规划 3.1），持久化通过 TokenStore 注入。" }
+        ]
+      }
+    }
+  ],
   "ignorePatterns": ["**/dist/**", "**/schema.d.ts"]
 }

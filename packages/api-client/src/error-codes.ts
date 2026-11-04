@@ -1,0 +1,43 @@
+// 由 apps/server/app/core/error_codes.py 生成，不要手动修改。
+// 重新生成：cd apps/server && uv run python -m app.scripts.export_error_codes
+// 错误码的含义与维护规则见 docs/engineering/接口规范.md 第 5 节。
+export const ErrorCode = {
+  /** ok */
+  OK: 0,
+  /** 请求格式不正确 */
+  BAD_REQUEST: 400000,
+  /** 请先登录 */
+  UNAUTHENTICATED: 401000,
+  /** 登录已过期 */
+  TOKEN_EXPIRED: 401001,
+  /** 登录凭证无效 */
+  TOKEN_INVALID: 401002,
+  /** 无权访问 */
+  FORBIDDEN: 403000,
+  /** 资源不存在 */
+  NOT_FOUND: 404000,
+  /** 不支持该请求方法 */
+  METHOD_NOT_ALLOWED: 405000,
+  /** 资源状态冲突 */
+  CONFLICT: 409000,
+  /** 请求体必须是 JSON */
+  UNSUPPORTED_MEDIA_TYPE: 415000,
+  /** 请求参数不正确 */
+  VALIDATION_FAILED: 422000,
+  /** 请求过于频繁，请稍后再试 */
+  TOO_MANY_REQUESTS: 429000,
+  /** 服务器繁忙，请稍后重试 */
+  INTERNAL_ERROR: 500000,
+  /** 外部服务暂时不可用，请稍后重试 */
+  UPSTREAM_ERROR: 502000,
+  /** 服务暂不可用，请稍后重试 */
+  SERVICE_UNAVAILABLE: 503000,
+  /** 用户名或密码错误 */
+  AUTH_BAD_CREDENTIALS: 400100,
+  /** 登录已失效，请重新登录 */
+  AUTH_REFRESH_TOKEN_INVALID: 400101,
+  /** 尝试次数过多，请稍后再试 */
+  AUTH_LOGIN_RATE_LIMITED: 429100,
+} as const;
+
+export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];

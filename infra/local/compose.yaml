@@ -17,6 +17,8 @@ services:
       - "3307:3306"
     volumes:
       - im_mall_mysql:/var/lib/mysql
+      # 仅在数据卷首次初始化时执行：创建测试库 im_mall_test 并授权给 im_mall。
+      - ./mysql-init:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
       interval: 5s

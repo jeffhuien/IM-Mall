@@ -1,1 +1,1 @@
-"""Conversations: direct/group conversations, membership and conversation list."""
+"""会话：单聊与群聊、成员关系、会话列表。"""

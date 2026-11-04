@@ -1,10 +1,17 @@
-"""Shared FastAPI dependencies."""
+"""公共的 FastAPI 依赖函数。"""
 
 from collections.abc import AsyncIterator
 from typing import Annotated
 
 from fastapi import Depends, Request
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.error_codes import ErrorCode
+from app.core.errors import AppError
+from app.core.request_context import user_id_var
+from app.modules.auth.identity import AuthError, resolve_user
+from app.modules.users.models import User
 
 
 async def get_session(request: Request) -> AsyncIterator[AsyncSession]:
@@ -13,3 +20,35 @@ async def get_session(request: Request) -> AsyncIterator[AsyncSession]:
 
 
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
+
+# auto_error=False：缺少令牌时走统一响应结构，而不是 FastAPI 默认的 {"detail": ...}。
+# 在 OpenAPI 中声明为 HTTP Bearer：在 /api/docs 先调用登录接口，再把 accessToken 粘贴到 Authorize。
+bearer_scheme = HTTPBearer(auto_error=False)
+
+
+def _bearer_challenge(code: ErrorCode) -> str:
+    # RFC 6750 第 3 节：请求未携带凭据时不带 error 属性。
+    return "Bearer" if code is ErrorCode.UNAUTHENTICATED else 'Bearer error="invalid_token"'
+
+
+async def get_current_user(
+    request: Request,
+    session: SessionDep,
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer_scheme)],
+) -> User:
+    token = credentials.credentials if credentials else None
+    try:
+        user, _ = await resolve_user(token, session, request.app.state.settings)
+    except AuthError as exc:
+        raise AppError(exc.code, headers={"WWW-Authenticate": _bearer_challenge(exc.code)}) from exc
+    # 之后的业务日志自动带上 user_id；访问日志在中间件中执行，从 request.state 读取。
+    user_id_var.set(user.id)
+    request.state.user_id = user.id
+    return user
+
+
+# 业务路由只依赖它：不读取认证请求头，也不接受客户端传入的用户 ID。
+CurrentUserDep = Annotated[User, Depends(get_current_user)]
+
+# 需要登录的接口在 responses 中列出这些错误码。
+AUTH_ERRORS = (ErrorCode.UNAUTHENTICATED, ErrorCode.TOKEN_EXPIRED, ErrorCode.TOKEN_INVALID)

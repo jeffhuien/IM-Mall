@@ -1,1 +1,1 @@
-"""Cross-cutting infrastructure: settings, logging, error envelope."""
+"""横切基础设施：配置、日志、统一错误结构。"""

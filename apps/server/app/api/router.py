@@ -1,12 +1,19 @@
-"""Aggregate module routers under the /api prefix.
+"""在 /api 前缀下汇总各模块的路由。
 
-Each domain module exposes its own APIRouter in app/modules/<name>/router.py
-and is included here once it has endpoints.
+业务接口挂在 /api/v1 下；健康检查不带版本号，供负载均衡和部署探针使用。
+每个领域模块在 app/modules/<name>/router.py 中提供自己的 APIRouter，有接口后在这里注册。
 """
 
 from fastapi import APIRouter
 
+from app.modules.auth.router import router as auth_router
 from app.modules.operations.router import router as operations_router
+from app.modules.users.router import router as users_router
+
+v1_router = APIRouter(prefix="/v1")
+v1_router.include_router(auth_router)
+v1_router.include_router(users_router)
 
 api_router = APIRouter(prefix="/api")
 api_router.include_router(operations_router)
+api_router.include_router(v1_router)

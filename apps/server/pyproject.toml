@@ -10,8 +10,11 @@ dependencies = [
   "alembic>=1.14,<2",
   "pydantic-settings>=2.8,<3",
   "aiomysql>=0.2,<1",
-  # MySQL 9 only supports caching_sha2_password; PyMySQL needs it for non-TLS auth.
+  # MySQL 9 只支持 caching_sha2_password 认证；PyMySQL 在非 TLS 连接下认证需要它。
   "cryptography>=44",
+  "pyjwt>=2.10,<3",
+  "pwdlib[argon2]>=0.2,<1",
+  "python-multipart>=0.0.20",
 ]
 
 [dependency-groups]
@@ -27,6 +30,9 @@ package = false
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
+markers = [
+  "db: needs the MySQL test database (migrated once per session, tables cleared per test)",
+]
 
 [tool.ruff]
 line-length = 100

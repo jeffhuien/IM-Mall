@@ -1,1 +1,1 @@
-"""Operations: health and readiness endpoints."""
+"""运维：存活与就绪检查接口。"""

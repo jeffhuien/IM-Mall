@@ -1,9 +1,9 @@
-"""Declarative base shared by every module's ORM models."""
+"""各模块 ORM 模型共用的声明式基类。"""
 
 from sqlalchemy import MetaData
 from sqlalchemy.orm import DeclarativeBase
 
-# Deterministic constraint names keep Alembic autogenerate diffs stable.
+# 固定的约束命名规则，使 Alembic 自动生成的迁移差异保持稳定。
 NAMING_CONVENTION = {
     "ix": "ix_%(column_0_label)s",
     "uq": "uq_%(table_name)s_%(column_0_N_name)s",

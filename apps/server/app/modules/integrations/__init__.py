@@ -1,1 +1,1 @@
-"""Integrations / MKSaas: mall launch and SSO adapter boundary; no guessed contracts."""
+"""外部集成 / MKSaas：商城入口与 SSO 适配边界；不臆测对方的接口契约。"""

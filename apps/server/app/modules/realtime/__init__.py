@@ -1,1 +1,1 @@
-"""Realtime: Socket.IO handshake auth, event validation, rooms and broadcast."""
+"""实时通信：Socket.IO 握手鉴权、事件校验、房间与广播。"""

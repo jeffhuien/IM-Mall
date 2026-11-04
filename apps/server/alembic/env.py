@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import async_engine_from_config
 from alembic import context
 from app.core.config import get_settings
 from app.db.models import Base
+from app.db.types import UtcDateTime
 
 config = context.config
 if config.config_file_name is not None:
@@ -16,6 +17,14 @@ database_url = get_settings().database_url
 target_metadata = Base.metadata
 
 
+def render_item(type_, obj, autogen_context):
+    # 迁移文件不能依赖应用代码中的类型，改为输出底层的 MySQL 类型。
+    if type_ == "type" and isinstance(obj, UtcDateTime):
+        autogen_context.imports.add("from sqlalchemy.dialects import mysql")
+        return "mysql.DATETIME(fsp=6)"
+    return False
+
+
 def run_migrations_offline() -> None:
     context.configure(
         url=database_url,
@@ -23,6 +32,7 @@ def run_migrations_offline() -> None:
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
         compare_type=True,
+        render_item=render_item,
     )
     with context.begin_transaction():
         context.run_migrations()
@@ -33,6 +43,7 @@ def do_run_migrations(connection) -> None:
         connection=connection,
         target_metadata=target_metadata,
         compare_type=True,
+        render_item=render_item,
     )
     with context.begin_transaction():
         context.run_migrations()

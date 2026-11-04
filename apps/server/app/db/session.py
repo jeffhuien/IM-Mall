@@ -1,4 +1,4 @@
-"""Async engine and session factory, created once per process in the app lifespan."""
+"""异步引擎与会话工厂，在应用 lifespan 中每个进程创建一次。"""
 
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker, create_async_engine
 
@@ -12,11 +12,11 @@ def create_engine(settings: Settings) -> AsyncEngine:
         pool_size=settings.database_pool_size,
         max_overflow=settings.database_max_overflow,
         pool_timeout=settings.database_pool_timeout_seconds,
-        # MySQL closes idle connections after wait_timeout; recycle before that.
+        # MySQL 会在 wait_timeout 后关闭空闲连接，在此之前回收重建。
         pool_recycle=1800,
         connect_args={
             "connect_timeout": settings.database_pool_timeout_seconds,
-            # Server timestamps are stored and compared in UTC regardless of server config.
+            # 无论服务器如何配置，数据库时间一律按 UTC 存储和比较。
             "init_command": "SET time_zone = '+00:00'",
         },
     )

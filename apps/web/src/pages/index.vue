@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { ApiError, request } from "~/api/http";
+import { http } from "~/api/client";
 
-// 基座连通性检查页：业务页面落地后替换为登录入口。
+// 临时首页：当前用户、退出与基座连通性检查；聊天界面由会话与消息方案替换。
+const { user, logout } = useAuth();
+
 type Check = { label: string; path: string; state: string };
 
 const checks = ref<Check[]>([
@@ -11,10 +13,11 @@ const checks = ref<Check[]>([
 
 onMounted(() => {
   for (const check of checks.value) {
-    request<{ status: string }>(check.path)
+    http
+      .get<{ status: string }>(check.path, { skipAuth: true })
       .then(body => (check.state = body.status))
       .catch((error: unknown) => {
-        check.state = error instanceof ApiError ? "不可用（" + error.status + "）" : "无法连接";
+        check.state = "不可用：" + describeError(error);
       });
   }
 });
@@ -23,7 +26,12 @@ onMounted(() => {
 <template>
   <main class="mx-auto max-w-720px px-4 py-8">
     <h1>IM Mall 在线演示</h1>
-    <p>项目基座已就绪，业务页面尚未实现。</p>
+    <p v-if="user">
+      当前用户：<strong>{{ user.displayName }}</strong
+      >（{{ user.username }}）
+      <el-button size="small" class="ml-2" @click="logout()">退出</el-button>
+    </p>
+    <p>聊天界面尚未实现。</p>
     <ul>
       <li v-for="check in checks" :key="check.path">
         {{ check.label }}：<strong>{{ check.state }}</strong>

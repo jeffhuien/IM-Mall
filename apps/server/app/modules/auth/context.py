@@ -1,0 +1,36 @@
+"""每个 app 实例的认证运行时对象，在 lifespan 中创建并放到 app.state.auth。"""
+
+from dataclasses import dataclass
+from typing import Annotated
+
+import anyio
+from fastapi import Depends, Request
+
+from app.core.config import Settings
+from app.modules.auth.rate_limit import InMemoryLoginAttemptLimiter, LoginAttemptLimiter
+
+# 每个并发的 Argon2 哈希约占 19 MiB 内存，见 ADR-003。
+HASH_CONCURRENCY = 4
+
+
+@dataclass
+class AuthContext:
+    settings: Settings
+    attempt_limiter: LoginAttemptLimiter
+    hash_limiter: anyio.CapacityLimiter
+
+
+def create_auth_context(settings: Settings) -> AuthContext:
+    """必须在事件循环内调用：CapacityLimiter 创建时绑定当前事件循环。"""
+    return AuthContext(
+        settings=settings,
+        attempt_limiter=InMemoryLoginAttemptLimiter(),
+        hash_limiter=anyio.CapacityLimiter(HASH_CONCURRENCY),
+    )
+
+
+def get_auth_context(request: Request) -> AuthContext:
+    return request.app.state.auth
+
+
+AuthContextDep = Annotated[AuthContext, Depends(get_auth_context)]

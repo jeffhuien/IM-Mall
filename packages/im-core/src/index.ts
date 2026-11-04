@@ -1,0 +1,9 @@
+// 各端共享的客户端核心，不依赖任何平台全局对象（window、document、Web Storage 等）。
+// 平台相关的部分（如 TokenStore 的持久化方式）由各端注入。
+export type { AuthSession, AuthSnapshot, AuthStatus, CurrentUser } from "./auth/session";
+export { createAuthSession } from "./auth/session";
+export type { TokenStore } from "./auth/token-store";
+export { createHttpClient } from "./http/client";
+export type { RequestConfig } from "./http/api";
+export type { HttpClient } from "./http/client";
+export { ApiError, AuthExpiredError, NetworkError } from "./http/errors";

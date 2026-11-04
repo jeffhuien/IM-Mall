@@ -1,9 +1,10 @@
-"""Import every module's ORM models so Base.metadata is complete for Alembic.
+"""导入所有模块的 ORM 模型，使 Base.metadata 对 Alembic 完整可见。
 
-Add one import line here when a module gains a models.py, e.g.:
-    from app.modules.users import models as users_models  # noqa: F401
+模块新增 models.py 时，在这里加一行 import。
 """
 
 from app.db.base import Base
+from app.modules.auth import models as auth_models  # noqa: F401
+from app.modules.users import models as users_models  # noqa: F401
 
 __all__ = ["Base"]

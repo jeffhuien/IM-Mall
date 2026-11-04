@@ -1,1 +1,1 @@
-"""HTTP wiring: shared dependencies and the /api router aggregate."""
+"""HTTP 接线：公共依赖与 /api 路由汇总。"""

@@ -1,1 +1,1 @@
-"""Database base class, engine/session factory and model registry."""
+"""数据库基类、引擎与会话工厂、模型注册。"""

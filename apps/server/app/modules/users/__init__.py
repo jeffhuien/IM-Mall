@@ -1,1 +1,1 @@
-"""Users: profiles and the preset demo contact list."""
+"""用户：用户资料与预置的演示联系人列表。"""

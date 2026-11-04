@@ -9,11 +9,14 @@
     "build:web": "pnpm --filter @im-mall/web build",
     "typecheck:web": "pnpm --filter @im-mall/web typecheck",
     "test:web": "pnpm --filter @im-mall/web test --run",
+    "typecheck:im-core": "pnpm --filter @im-mall/im-core typecheck",
+    "test:im-core": "pnpm --filter @im-mall/im-core test --run",
     "gen:api-client": "pnpm --filter @im-mall/api-client generate",
-    "lint": "oxlint apps/web/src apps/web/test packages/api-client/src",
-    "lint:fix": "oxlint --fix apps/web/src apps/web/test packages/api-client/src",
-    "fmt": "oxfmt apps/web packages/api-client",
-    "fmt:check": "oxfmt --check apps/web packages/api-client"
+    "gen:error-codes": "cd apps/server && uv run python -m app.scripts.export_error_codes",
+    "lint": "oxlint apps/web/src apps/web/test packages/api-client/src packages/im-core/src packages/im-core/test",
+    "lint:fix": "oxlint --fix apps/web/src apps/web/test packages/api-client/src packages/im-core/src packages/im-core/test",
+    "fmt": "oxfmt apps/web packages/api-client packages/im-core",
+    "fmt:check": "oxfmt --check apps/web packages/api-client packages/im-core"
   },
   "devDependencies": {
     "oxfmt": "catalog:",
