@@ -40,3 +40,7 @@ target-version = "py311"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "ASYNC"]
+
+[tool.ruff.lint.per-file-ignores]
+# 迁移由 autogenerate 生成，其中的中文列注释按显示宽度计算常超过 100。
+"alembic/versions/*" = ["E501"]

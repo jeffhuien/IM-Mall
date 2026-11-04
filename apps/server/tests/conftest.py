@@ -4,8 +4,8 @@ import sys
 from collections.abc import Callable
 from pathlib import Path
 
-# 测试不能依赖开发者本机的 .env；先设置最小可用配置。
-os.environ.setdefault("APP_ENV", "test")
+# 测试不读开发者本机的 .env（APP_ENV=test 时 get_settings 跳过它），这里设置最小可用配置。
+os.environ["APP_ENV"] = "test"
 os.environ.setdefault(
     "DATABASE_URL",
     "mysql+aiomysql://im_mall:local-only@127.0.0.1:3307/im_mall_test?charset=utf8mb4",

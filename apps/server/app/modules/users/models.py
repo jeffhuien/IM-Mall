@@ -1,36 +1,55 @@
 """用户账号。P1 只有演示账号，由 app.scripts.seed_demo_users 创建。"""
 
 from datetime import UTC, datetime
+from enum import StrEnum
 
-from sqlalchemy import BigInteger, CheckConstraint, String, text
+from sqlalchemy import BigInteger, String, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
-from app.db.types import UtcDateTime
+from app.db.types import UtcDateTime, str_enum
 
 
 def _utcnow() -> datetime:
     return datetime.now(UTC)
 
 
+class UserStatus(StrEnum):
+    ACTIVE = "active"
+    DISABLED = "disabled"
+
+
 class User(Base):
     __tablename__ = "users"
-    __table_args__ = (CheckConstraint("status IN ('active', 'disabled')", name="status"),)
+    __table_args__ = {"comment": "用户账号"}
 
-    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    id: Mapped[int] = mapped_column(
+        BigInteger, primary_key=True, autoincrement=True, comment="用户 ID"
+    )
     # 小写，满足 ^[a-z0-9_]{3,32}$，由应用在写入前保证。
-    username: Mapped[str] = mapped_column(String(32), unique=True)
-    display_name: Mapped[str] = mapped_column(String(64))
-    password_hash: Mapped[str] = mapped_column(String(255))
-    status: Mapped[str] = mapped_column(String(16), server_default=text("'active'"))
+    username: Mapped[str] = mapped_column(
+        String(32), unique=True, comment="登录名：小写字母、数字、下划线，3～32 位"
+    )
+    display_name: Mapped[str] = mapped_column(String(64), comment="界面展示名")
+    password_hash: Mapped[str] = mapped_column(
+        String(255), comment="Argon2id 密码哈希（含算法与参数），不存明文"
+    )
+    status: Mapped[UserStatus] = mapped_column(
+        str_enum(UserStatus),
+        server_default=text("'active'"),
+        comment="账号状态：active 正常；disabled 停用（不能登录，已签发的 access token 立即失效）",
+    )
     created_at: Mapped[datetime] = mapped_column(
-        UtcDateTime, server_default=text("CURRENT_TIMESTAMP(6)")
+        UtcDateTime, server_default=text("CURRENT_TIMESTAMP(6)"), comment="创建时间（UTC）"
     )
     # 由 ORM 的 onupdate 维护，不使用 MySQL 的 ON UPDATE。
     updated_at: Mapped[datetime] = mapped_column(
-        UtcDateTime, server_default=text("CURRENT_TIMESTAMP(6)"), onupdate=_utcnow
+        UtcDateTime,
+        server_default=text("CURRENT_TIMESTAMP(6)"),
+        onupdate=_utcnow,
+        comment="最后修改时间（UTC），由应用维护",
     )
 
     @property
     def is_active(self) -> bool:
-        return self.status == "active"
+        return self.status == UserStatus.ACTIVE

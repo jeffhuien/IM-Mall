@@ -1,7 +1,9 @@
 """各模块 ORM 模型共用的列类型。"""
 
 from datetime import UTC, datetime
+from enum import StrEnum
 
+from sqlalchemy import Enum
 from sqlalchemy.dialects.mysql import DATETIME
 from sqlalchemy.types import TypeDecorator
 
@@ -23,3 +25,18 @@ class UtcDateTime(TypeDecorator):
         if value is None:
             return None
         return value.replace(tzinfo=UTC)
+
+
+def str_enum(enum_class: type[StrEnum]) -> Enum:
+    """MySQL 原生 ENUM 列，数据库客户端编辑时可以下拉选择。
+
+    存枚举的值（如 "logout"）而不是成员名（如 "LOGOUT"）。新增取值时追加在末尾并写迁移；
+    不要删除或调整已有取值的顺序，那需要重建表。
+    """
+    return Enum(
+        enum_class,
+        values_callable=lambda members: [member.value for member in members],
+        native_enum=True,
+        create_constraint=False,
+        validate_strings=True,
+    )

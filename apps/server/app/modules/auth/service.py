@@ -16,7 +16,7 @@ from app.core.config import Settings
 from app.core.error_codes import ErrorCode
 from app.core.errors import AppError
 from app.modules.auth.context import AuthContext
-from app.modules.auth.models import AuthSession, RefreshToken
+from app.modules.auth.models import AuthSession, ClientType, RefreshToken, RevokedReason
 from app.modules.auth.passwords import verify_password
 from app.modules.auth.tokens import create_access_token, hash_refresh_token, new_refresh_token
 from app.modules.users.models import User
@@ -84,7 +84,9 @@ async def _find_session_for_token(
     return row.id, auth_session
 
 
-async def _revoke(db: AsyncSession, auth_session: AuthSession, reason: str, now: datetime) -> None:
+async def _revoke(
+    db: AsyncSession, auth_session: AuthSession, reason: RevokedReason, now: datetime
+) -> None:
     auth_session.revoked_at = now
     auth_session.revoked_reason = reason
     await db.commit()
@@ -121,7 +123,7 @@ async def login(
     auth_session = AuthSession(
         id=uuid4().hex,
         user_id=user.id,
-        client_type="web",
+        client_type=ClientType.WEB,
         expires_at=now + timedelta(days=settings.auth_session_max_days),
     )
     db.add(auth_session)
@@ -168,7 +170,7 @@ async def refresh(
             )
             grace_used = True
         else:
-            await _revoke(db, auth_session, "reuse_detected", now)
+            await _revoke(db, auth_session, RevokedReason.REUSE_DETECTED, now)
             logger.warning(
                 "auth_refresh_reuse_detected user_id=%s session_id=%s",
                 auth_session.user_id,
@@ -181,7 +183,7 @@ async def refresh(
 
     user = await db.get(User, auth_session.user_id)
     if user is None or not user.is_active:
-        await _revoke(db, auth_session, "user_disabled", now)
+        await _revoke(db, auth_session, RevokedReason.USER_DISABLED, now)
         raise _invalid_refresh_token()
 
     # 宽限路径中保留该令牌第一次轮换的时间，使它最多只能在宽限期内被重放。
@@ -206,5 +208,5 @@ async def logout(db: AsyncSession, refresh_token: str, now: datetime) -> None:
     _, auth_session = found
     if auth_session.revoked_at is not None:
         return
-    await _revoke(db, auth_session, "logout", now)
+    await _revoke(db, auth_session, RevokedReason.LOGOUT, now)
     logger.info("auth_logout user_id=%s session_id=%s", auth_session.user_id, auth_session.id)

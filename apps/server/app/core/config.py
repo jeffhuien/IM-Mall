@@ -1,5 +1,6 @@
 """集中配置；缺少或非法的配置项在启动时即失败，而不是等到第一次请求。"""
 
+import os
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
@@ -52,4 +53,8 @@ class Settings(BaseSettings):
 
 @lru_cache
 def get_settings() -> Settings:
+    # 测试只读环境变量（由 tests/conftest.py 设置），不读开发者本机的 .env，
+    # 避免本地的日志格式、日志文件等配置影响测试结果或被测试写入。
+    if os.environ.get("APP_ENV") == "test":
+        return Settings(_env_file=None)
     return Settings()

@@ -13,7 +13,7 @@ from app.core.config import get_settings
 from app.db.session import create_engine, create_session_factory
 from app.modules.auth.demo import DEMO_ACCOUNTS
 from app.modules.auth.passwords import password_hash
-from app.modules.users.models import User
+from app.modules.users.models import User, UserStatus
 
 
 async def seed_demo_users(db: AsyncSession, password: str) -> tuple[int, int]:
@@ -28,14 +28,14 @@ async def seed_demo_users(db: AsyncSession, password: str) -> tuple[int, int]:
                     username=account.username,
                     display_name=account.display_name,
                     password_hash=hashed,
-                    status="active",
+                    status=UserStatus.ACTIVE,
                 )
             )
             created += 1
         else:
             user.display_name = account.display_name
             user.password_hash = hashed
-            user.status = "active"
+            user.status = UserStatus.ACTIVE
             updated += 1
     await db.commit()
     return created, updated
