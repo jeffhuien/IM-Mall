@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { type components, ErrorCode } from "@im-mall/api-client";
 import { ApiError } from "@im-mall/im-core";
+import type { FormInstance, FormRules } from "element-plus";
 import { http } from "~/api/client";
 
-definePage({ meta: { public: true } });
+definePage({ meta: { public: true, guestOnly: true } });
 
 type DemoAccounts = components["schemas"]["DemoAccountsData"];
 
@@ -11,10 +12,19 @@ const route = useRoute();
 const router = useRouter();
 const { login } = useAuth();
 
+const formRef = ref<FormInstance>();
 const form = reactive({ username: "", password: "" });
+const rules: FormRules<typeof form> = {
+  username: [{ required: true, message: "请输入用户名", trigger: "blur" }],
+  password: [{ required: true, message: "请输入密码", trigger: "blur" }],
+};
+
 const demo = ref<DemoAccounts | null>(null);
-const submitting = ref(false);
+// 正在登录的账号：表单登录为 "form"，演示账号为其用户名，用来只让被点击的那个显示加载状态。
+const pending = ref<string | null>(null);
 const errorText = ref("");
+
+const AVATAR_COLORS = ["#409eff", "#67c23a", "#e6a23c", "#f56c6c"];
 
 // 限流时按 retryAfter 提示等待时间，其余交给通用的 describeError。
 function describeLoginError(error: unknown): string {
@@ -25,12 +35,8 @@ function describeLoginError(error: unknown): string {
   return describeError(error);
 }
 
-async function submit(username: string, password: string) {
-  if (!username || !password) {
-    errorText.value = "请输入用户名和密码";
-    return;
-  }
-  submitting.value = true;
+async function signIn(username: string, password: string, source: string) {
+  pending.value = source;
   errorText.value = "";
   try {
     await login(username, password);
@@ -38,8 +44,13 @@ async function submit(username: string, password: string) {
   } catch (error) {
     errorText.value = describeLoginError(error);
   } finally {
-    submitting.value = false;
+    pending.value = null;
   }
+}
+
+async function submitForm() {
+  if (!(await formRef.value?.validate().catch(() => false))) return;
+  await signIn(form.username, form.password, "form");
 }
 
 onMounted(async () => {
@@ -48,33 +59,63 @@ onMounted(async () => {
 </script>
 
 <template>
-  <main class="mx-auto max-w-420px px-4 py-12">
-    <h1 class="mb-6 text-center text-2xl">IM Mall 在线演示</h1>
+  <AuthLayout title="欢迎回来" subtitle="登录 IM Mall，继续你的对话">
+    <section v-if="demo">
+      <div class="flex items-baseline justify-between">
+        <span class="text-sm text-[var(--el-text-color-primary)] font-medium">演示账号一键体验</span>
+        <span class="text-xs text-[var(--el-text-color-secondary)]">
+          公开密码 <code class="font-mono">{{ demo.password }}</code>
+        </span>
+      </div>
+      <div class="mt-3 grid grid-cols-4 gap-2">
+        <button
+          v-for="(account, index) in demo.rows"
+          :key="account.username"
+          type="button"
+          class="demo-account flex flex-col cursor-pointer items-center gap-2 border border-[var(--el-border-color-lighter)] rounded-xl border-solid bg-transparent py-3 transition disabled:cursor-not-allowed disabled:opacity-60"
+          :disabled="pending !== null"
+          @click="signIn(account.username, demo.password, account.username)"
+        >
+          <span class="size-9 grid place-items-center rounded-full text-sm text-white font-semibold" :style="{ background: AVATAR_COLORS[index % AVATAR_COLORS.length] }">
+            <span v-if="pending === account.username" class="i-carbon-circle-dash animate-spin" />
+            <template v-else>{{ account.displayName.charAt(0) }}</template>
+          </span>
+          <span class="text-xs text-[var(--el-text-color-regular)]">{{ account.displayName }}</span>
+        </button>
+      </div>
 
-    <el-card shadow="never">
-      <template v-if="demo">
-        <p class="mb-3 text-sm">无需注册，选择一个演示账号直接进入：</p>
-        <div class="grid grid-cols-2 gap-2">
-          <el-button v-for="account in demo.rows" :key="account.username" :loading="submitting" class="!ml-0" @click="submit(account.username, demo.password)">
-            以 {{ account.displayName }} 登录
-          </el-button>
-        </div>
-        <p class="mt-3 text-xs text-[var(--el-text-color-secondary)]">
-          演示密码（公开）：<code>{{ demo.password }}</code>
-        </p>
-        <el-divider>或手动登录</el-divider>
-      </template>
+      <div class="my-7 flex items-center gap-3 text-xs text-[var(--el-text-color-placeholder)]">
+        <span class="h-px flex-1 bg-[var(--el-border-color-lighter)]" />
+        或使用账号密码
+        <span class="h-px flex-1 bg-[var(--el-border-color-lighter)]" />
+      </div>
+    </section>
 
-      <el-form label-position="top" @submit.prevent="submit(form.username, form.password)">
-        <el-form-item label="用户名">
-          <el-input v-model="form.username" autocomplete="username" />
-        </el-form-item>
-        <el-form-item label="密码">
-          <el-input v-model="form.password" type="password" autocomplete="current-password" show-password />
-        </el-form-item>
-        <el-alert v-if="errorText" :title="errorText" type="error" :closable="false" show-icon class="mb-4" />
-        <el-button type="primary" native-type="submit" :loading="submitting" class="w-full">登录</el-button>
-      </el-form>
-    </el-card>
-  </main>
+    <el-form ref="formRef" :model="form" :rules="rules" size="large" @submit.prevent="submitForm">
+      <el-form-item prop="username">
+        <el-input v-model="form.username" placeholder="用户名" autocomplete="username">
+          <template #prefix><div class="i-carbon-user" /></template>
+        </el-input>
+      </el-form-item>
+      <el-form-item prop="password">
+        <el-input v-model="form.password" type="password" placeholder="密码" autocomplete="current-password" show-password>
+          <template #prefix><div class="i-carbon-locked" /></template>
+        </el-input>
+      </el-form-item>
+      <el-alert v-if="errorText" :title="errorText" type="error" :closable="false" show-icon class="mb-5" />
+      <el-button type="primary" native-type="submit" :loading="pending === 'form'" :disabled="pending !== null && pending !== 'form'" class="w-full">登录</el-button>
+    </el-form>
+
+    <p class="mb-0 mt-8 text-center text-sm text-[var(--el-text-color-secondary)]">
+      还没有账号？
+      <RouterLink :to="{ path: '/register', query: route.query }" class="text-[var(--el-color-primary)] font-medium no-underline hover:underline">邮箱注册</RouterLink>
+    </p>
+  </AuthLayout>
 </template>
+
+<style scoped>
+.demo-account:not(:disabled):hover {
+  border-color: var(--el-color-primary-light-5);
+  background: var(--el-color-primary-light-9);
+}
+</style>

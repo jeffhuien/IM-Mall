@@ -1,8 +1,9 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { safeRedirectPath } from "../src/composables/useAuth";
 import { sessionTokenStore } from "../src/platform/token-store";
 
 afterEach(() => {
+  vi.restoreAllMocks();
   sessionStorage.clear();
 });
 
@@ -26,5 +27,18 @@ describe("sessionTokenStore", () => {
 
     await sessionTokenStore.clear();
     await expect(sessionTokenStore.load()).resolves.toBeNull();
+  });
+
+  it("存储不可用时当作没有令牌，读写都不抛错", async () => {
+    const denied = () => {
+      throw new DOMException("denied", "SecurityError");
+    };
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(denied);
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(denied);
+    vi.spyOn(Storage.prototype, "removeItem").mockImplementation(denied);
+
+    await expect(sessionTokenStore.load()).resolves.toBeNull();
+    await expect(sessionTokenStore.save("refresh-1")).resolves.toBeUndefined();
+    await expect(sessionTokenStore.clear()).resolves.toBeUndefined();
   });
 });

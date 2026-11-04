@@ -145,6 +145,17 @@ describe("restore", () => {
     expect(requests[1]!.authorization).toBe("Bearer access-1");
   });
 
+  it("TokenStore 读取失败（如浏览器禁用存储）→ anonymous，不抛错", async () => {
+    const tokenStore = memoryTokenStore("refresh-0");
+    tokenStore.load = () => Promise.reject(new Error("SecurityError"));
+    const { fetch, requests } = fakeFetch(healthyApi());
+    const auth = createAuthSession({ baseUrl: BASE, tokenStore, fetch });
+
+    await expect(auth.restore()).resolves.toBeUndefined();
+    expect(auth.getSnapshot()).toEqual({ status: "anonymous", user: null });
+    expect(requests).toHaveLength(0);
+  });
+
   it("网络错误 → anonymous，但保留令牌供下次加载重试", async () => {
     const { auth, tokenStore } = setup(() => {
       throw new TypeError("Failed to fetch");

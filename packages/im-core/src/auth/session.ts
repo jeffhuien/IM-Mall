@@ -122,15 +122,16 @@ export function createAuthSession(options: {
 
     async restore() {
       setSnapshot("restoring", null);
-      if (!(await tokenStore.load())) {
-        setSnapshot("anonymous", null);
-        return;
-      }
       try {
+        if (!(await tokenStore.load())) {
+          setSnapshot("anonymous", null);
+          return;
+        }
         const user = await fetchCurrentUser(await refresh());
         setSnapshot("authenticated", user);
       } catch {
-        // refresh token 被拒绝时已在 doRefresh 中清除令牌；网络错误保留令牌，下次加载页面时再试。
+        // refresh token 被拒绝时已在 doRefresh 中清除令牌；网络错误保留令牌，下次加载页面时再试；
+        // TokenStore 读取失败也落到这里。restore 不抛错，路由守卫依赖它总能结束。
         setSnapshot("anonymous", null);
       }
     },
