@@ -7,6 +7,7 @@ import anyio
 from fastapi import Depends, Request
 
 from app.core.config import Settings
+from app.core.mail import Mailer, create_mailer
 from app.modules.auth.rate_limit import InMemoryLoginAttemptLimiter, LoginAttemptLimiter
 
 # 每个并发的 Argon2 哈希约占 19 MiB 内存，见 ADR-003。
@@ -18,6 +19,7 @@ class AuthContext:
     settings: Settings
     attempt_limiter: LoginAttemptLimiter
     hash_limiter: anyio.CapacityLimiter
+    mailer: Mailer
 
 
 def create_auth_context(settings: Settings) -> AuthContext:
@@ -26,6 +28,7 @@ def create_auth_context(settings: Settings) -> AuthContext:
         settings=settings,
         attempt_limiter=InMemoryLoginAttemptLimiter(),
         hash_limiter=anyio.CapacityLimiter(HASH_CONCURRENCY),
+        mailer=create_mailer(settings),
     )
 
 

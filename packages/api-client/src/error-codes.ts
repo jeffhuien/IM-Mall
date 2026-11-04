@@ -36,8 +36,16 @@ export const ErrorCode = {
   AUTH_BAD_CREDENTIALS: 400100,
   /** 登录已失效，请重新登录 */
   AUTH_REFRESH_TOKEN_INVALID: 400101,
+  /** 验证码错误或已失效 */
+  AUTH_EMAIL_CODE_INVALID: 400102,
+  /** 用户名已被使用 */
+  AUTH_USERNAME_TAKEN: 409100,
+  /** 该邮箱已注册 */
+  AUTH_EMAIL_TAKEN: 409101,
   /** 尝试次数过多，请稍后再试 */
   AUTH_LOGIN_RATE_LIMITED: 429100,
+  /** 验证码发送过于频繁，请稍后再试 */
+  AUTH_EMAIL_CODE_RATE_LIMITED: 429101,
 } as const;
 
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];

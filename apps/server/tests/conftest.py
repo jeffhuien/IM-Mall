@@ -1,4 +1,5 @@
 import os
+import re
 import subprocess
 import sys
 from collections.abc import Callable
@@ -21,6 +22,7 @@ from sqlalchemy.orm import Session, sessionmaker  # noqa: E402
 from sqlalchemy.pool import NullPool  # noqa: E402
 
 from app.core.config import get_settings  # noqa: E402
+from app.core.mail import MailError, MailMessage  # noqa: E402
 from app.db.session import create_engine, create_session_factory  # noqa: E402
 from app.main import create_app  # noqa: E402
 from app.modules.auth.context import AuthContext, create_auth_context  # noqa: E402
@@ -29,7 +31,25 @@ from app.modules.users.models import User  # noqa: E402
 
 SERVER_DIR = Path(__file__).resolve().parents[1]
 # 先删子表，避免外键阻止删除。
-TABLES_IN_DELETE_ORDER = ("refresh_tokens", "auth_sessions", "users")
+TABLES_IN_DELETE_ORDER = ("refresh_tokens", "auth_sessions", "email_verification_codes", "users")
+
+
+class FakeMailer:
+    """记录发出的邮件；fail 为 True 时模拟 SMTP 发送失败。"""
+
+    def __init__(self):
+        self.sent: list[MailMessage] = []
+        self.fail = False
+
+    async def send(self, message: MailMessage) -> None:
+        if self.fail:
+            raise MailError("smtp unavailable")
+        self.sent.append(message)
+
+    def last_code(self) -> str:
+        match = re.search(r"验证码：(\d{6})", self.sent[-1].text)
+        assert match, self.sent[-1].text
+        return match.group(1)
 
 
 @pytest.fixture(scope="session")
@@ -102,5 +122,12 @@ async def session_factory(migrated_database):
 
 
 @pytest.fixture
-async def auth_ctx() -> AuthContext:
-    return create_auth_context(get_settings())
+def mailer() -> FakeMailer:
+    return FakeMailer()
+
+
+@pytest.fixture
+async def auth_ctx(mailer) -> AuthContext:
+    ctx = create_auth_context(get_settings())
+    ctx.mailer = mailer
+    return ctx

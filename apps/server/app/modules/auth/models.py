@@ -1,9 +1,17 @@
-"""登录会话及其 refresh token（见 docs/design/P1-01 3.2、3.3 节与 ADR-001）。"""
+"""登录会话及其 refresh token（见 docs/design/P1-01 3.2、3.3 节与 ADR-001），以及邮箱验证码。"""
 
 from datetime import datetime
 from enum import StrEnum
 
-from sqlalchemy import BigInteger, CheckConstraint, ForeignKey, text
+from sqlalchemy import (
+    BigInteger,
+    CheckConstraint,
+    ForeignKey,
+    Index,
+    SmallInteger,
+    String,
+    text,
+)
 from sqlalchemy.dialects.mysql import CHAR
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -68,6 +76,50 @@ class AuthSession(Base):
             "吊销原因：logout 用户退出；reuse_detected 令牌超过宽限期被复用（疑似泄露）；"
             "user_disabled 用户已停用；forced_logout 管理员强制下线"
         ),
+    )
+
+
+class EmailCodePurpose(StrEnum):
+    REGISTER = "register"
+
+
+class EmailVerificationCode(Base):
+    """发出的邮箱验证码，一次发送一行（docs/design/P1-06 3.2 节）。
+
+    只有同一邮箱、同一用途最新发出的那条有效；发送频率也按这张表统计。
+    """
+
+    __tablename__ = "email_verification_codes"
+    __table_args__ = (
+        # 查找最新验证码、统计邮箱发送频率；按 IP 统计发送频率。
+        Index("ix_email_codes_email_purpose_created_at", "email", "purpose", "created_at"),
+        Index("ix_email_codes_request_ip_created_at", "request_ip", "created_at"),
+        {"comment": "邮箱验证码：一次发送一行，只存哈希；同一邮箱同一用途只有最新一行有效"},
+    )
+
+    id: Mapped[int] = mapped_column(
+        BigInteger, primary_key=True, autoincrement=True, comment="验证码 ID"
+    )
+    email: Mapped[str] = mapped_column(String(254), comment="收件邮箱（小写）")
+    purpose: Mapped[EmailCodePurpose] = mapped_column(
+        str_enum(EmailCodePurpose), comment="用途：register 注册"
+    )
+    code_hash: Mapped[str] = mapped_column(
+        CHAR(64), comment="SHA-256(邮箱:验证码) 的十六进制；明文只出现在邮件中"
+    )
+    request_ip: Mapped[str] = mapped_column(String(45), comment="请求发送的来源 IP，用于限流")
+    failed_attempts: Mapped[int] = mapped_column(
+        SmallInteger, server_default=text("0"), comment="校验失败次数，达到上限后作废"
+    )
+    expires_at: Mapped[datetime] = mapped_column(
+        UtcDateTime, comment="过期时间（UTC）= 发送时间 + 10 分钟"
+    )
+    consumed_at: Mapped[datetime | None] = mapped_column(
+        UtcDateTime, comment="使用时间（UTC）；NULL 表示尚未使用"
+    )
+    # 由应用写入请求时刻（与 expires_at 同一个 now），而不是依赖数据库默认值。
+    created_at: Mapped[datetime] = mapped_column(
+        UtcDateTime, server_default=text("CURRENT_TIMESTAMP(6)"), comment="发送时间（UTC）"
     )
 
 

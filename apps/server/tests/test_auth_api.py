@@ -233,7 +233,12 @@ def test_me_returns_camel_case_current_user(client, alice):
     response = client.get("/api/v1/users/me", headers={"Authorization": f"Bearer {access_token}"})
 
     assert response.status_code == 200
-    assert _data(response) == {"id": alice.id, "username": "alice", "displayName": "Alice"}
+    assert _data(response) == {
+        "id": alice.id,
+        "username": "alice",
+        "displayName": "Alice",
+        "email": None,
+    }
 
 
 def test_demo_accounts_lists_four_accounts_with_public_password(client):

@@ -1,4 +1,4 @@
-"""用户账号。P1 只有演示账号，由 app.scripts.seed_demo_users 创建。"""
+"""用户账号：演示账号由 app.scripts.seed_demo_users 创建，其余由邮箱注册创建。"""
 
 from datetime import UTC, datetime
 from enum import StrEnum
@@ -29,6 +29,10 @@ class User(Base):
     # 小写，满足 ^[a-z0-9_]{3,32}$，由应用在写入前保证。
     username: Mapped[str] = mapped_column(
         String(32), unique=True, comment="登录名：小写字母、数字、下划线，3～32 位"
+    )
+    # 小写、去除首尾空白，由应用在写入前保证。可作为登录名使用。
+    email: Mapped[str | None] = mapped_column(
+        String(254), unique=True, comment="邮箱（小写），注册时验证过；演示账号为 NULL"
     )
     display_name: Mapped[str] = mapped_column(String(64), comment="界面展示名")
     password_hash: Mapped[str] = mapped_column(

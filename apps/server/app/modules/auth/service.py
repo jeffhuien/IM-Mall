@@ -92,9 +92,26 @@ async def _revoke(
     await db.commit()
 
 
+async def start_session(
+    db: AsyncSession, user_id: int, settings: Settings, now: datetime
+) -> tuple[AuthSession, IssuedTokens]:
+    """新建登录会话并签发第一对令牌，不提交事务。登录和注册共用。"""
+    auth_session = AuthSession(
+        id=uuid4().hex,
+        user_id=user_id,
+        client_type=ClientType.WEB,
+        expires_at=now + timedelta(days=settings.auth_session_max_days),
+    )
+    db.add(auth_session)
+    # 模型之间没有定义 ORM relationship，先 flush 会话行，再插入引用它的令牌。
+    await db.flush()
+    return auth_session, _issue_tokens(db, auth_session, user_id, settings, now)
+
+
 async def login(
     db: AsyncSession, ctx: AuthContext, username: str, password: str, ip: str, now: datetime
 ) -> IssuedTokens:
+    """username 为用户名或邮箱，含 @ 时按邮箱查找。"""
     settings = ctx.settings
     username = username.strip().lower()
 
@@ -107,7 +124,9 @@ async def login(
             headers={"Retry-After": str(retry_after)},
         )
 
-    user = await db.scalar(select(User).where(User.username == username))
+    # 用户名不允许出现 @，两种登录名不会混淆。
+    column = User.email if "@" in username else User.username
+    user = await db.scalar(select(User).where(column == username))
     matched, upgraded_hash = await verify_password(
         password, user.password_hash if user else None, ctx.hash_limiter
     )
@@ -120,16 +139,7 @@ async def login(
     await ctx.attempt_limiter.reset(username, ip)
     if upgraded_hash is not None:
         user.password_hash = upgraded_hash
-    auth_session = AuthSession(
-        id=uuid4().hex,
-        user_id=user.id,
-        client_type=ClientType.WEB,
-        expires_at=now + timedelta(days=settings.auth_session_max_days),
-    )
-    db.add(auth_session)
-    # 模型之间没有定义 ORM relationship，先 flush 会话行，再插入引用它的令牌。
-    await db.flush()
-    pair = _issue_tokens(db, auth_session, user.id, settings, now)
+    auth_session, pair = await start_session(db, user.id, settings, now)
     await db.commit()
     logger.info("auth_login_succeeded user_id=%s session_id=%s ip=%s", user.id, auth_session.id, ip)
     return pair

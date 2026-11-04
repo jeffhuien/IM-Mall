@@ -1,5 +1,5 @@
 import pytest
-from pydantic import ValidationError
+from pydantic import SecretStr, ValidationError
 
 from app.core.config import Settings
 
@@ -21,7 +21,7 @@ def test_health_does_not_touch_database(client):
 
 def test_settings_reject_non_aiomysql_url():
     try:
-        Settings(database_url="sqlite:///x.db", jwt_secret="x" * 32)
+        Settings(database_url="sqlite:///x.db", jwt_secret=SecretStr("x" * 32))
     except ValueError as exc:
         assert "mysql+aiomysql" in str(exc)
     else:
@@ -30,4 +30,4 @@ def test_settings_reject_non_aiomysql_url():
 
 def test_settings_reject_short_jwt_secret():
     with pytest.raises(ValidationError, match="jwt_secret"):
-        Settings(database_url=VALID_URL, jwt_secret="x" * 31)
+        Settings(database_url=VALID_URL, jwt_secret=SecretStr("x" * 31))

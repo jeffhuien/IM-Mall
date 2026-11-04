@@ -5,7 +5,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field, SecretStr, field_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -33,6 +33,19 @@ class Settings(BaseSettings):
     # 按 PRD 3.1 有意公开：登录页明文展示，所有演示账号共用。
     demo_password: str = Field(default="im-mall-demo", min_length=8)
 
+    # 邮件（注册验证码，见 docs/design/P1-06）。console 只把邮件写入日志，供本地开发；
+    # smtp 通过邮箱服务商的 SMTP 服务器发送，如个人 QQ 邮箱（密码填邮箱设置中生成的授权码）。
+    mail_backend: Literal["console", "smtp"] = "console"
+    smtp_host: str | None = None
+    # ssl 为连接即加密（通常 465 端口）；starttls 为先明文连接再升级（通常 587 端口）。
+    smtp_security: Literal["ssl", "starttls"] = "ssl"
+    smtp_port: int = Field(default=465, ge=1, le=65535)
+    smtp_username: str | None = None
+    smtp_password: SecretStr | None = None
+    # 发件地址，默认与 SMTP_USERNAME 相同；个人邮箱通常要求两者一致。
+    mail_from: str | None = None
+    mail_from_name: str = "IM Mall"
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",
@@ -46,6 +59,29 @@ class Settings(BaseSettings):
             raise ValueError("DATABASE_URL must use the mysql+aiomysql:// driver")
         return value
 
+    @model_validator(mode="after")
+    def check_mail(self) -> "Settings":
+        if self.mail_backend == "smtp":
+            missing = [
+                name
+                for name, value in (
+                    ("SMTP_HOST", self.smtp_host),
+                    ("SMTP_USERNAME", self.smtp_username),
+                    ("SMTP_PASSWORD", self.smtp_password),
+                )
+                if not value
+            ]
+            if missing:
+                raise ValueError(f"MAIL_BACKEND=smtp requires {', '.join(missing)}")
+        elif self.is_production:
+            # console 会把验证码写进日志，读得到日志的人就能用任意邮箱注册。
+            raise ValueError("MAIL_BACKEND=console is not allowed in production")
+        return self
+
+    @property
+    def mail_sender(self) -> str | None:
+        return self.mail_from or self.smtp_username
+
     @property
     def is_production(self) -> bool:
         return self.app_env == "production"
@@ -55,6 +91,7 @@ class Settings(BaseSettings):
 def get_settings() -> Settings:
     # 测试只读环境变量（由 tests/conftest.py 设置），不读开发者本机的 .env，
     # 避免本地的日志格式、日志文件等配置影响测试结果或被测试写入。
+    # 必填项来自环境变量和 .env，类型检查器只看到构造参数，所以忽略缺少参数的报错。
     if os.environ.get("APP_ENV") == "test":
-        return Settings(_env_file=None)
-    return Settings()
+        return Settings(_env_file=None)  # pyright: ignore[reportCallIssue]
+    return Settings()  # pyright: ignore[reportCallIssue]

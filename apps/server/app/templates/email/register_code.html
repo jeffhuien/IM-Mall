@@ -1,0 +1,152 @@
+<!doctype html>
+<!--
+  注册验证码邮件，由 app.modules.auth.registration.register_message 用 string.Template 渲染。
+  邮件客户端兼容要求：表格布局、全部内联样式，不引用外部 CSS / 字体 / 脚本；
+  圆角、渐变在 Outlook 桌面版中会退化为直角和纯色（已设置 bgcolor 兜底），不影响阅读。
+  占位符写作美元符号加花括号，缺少任何一个变量时渲染报错；字面的美元符号要写成两个。变量：
+    code      六位验证码（预览摘要、验证码框）
+    minutes   有效分钟数（预览摘要、有效期）
+    email     收件邮箱，已做 HTML 转义（页脚）
+-->
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <meta name="supported-color-schemes" content="light" />
+    <title>IM Mall 注册验证码</title>
+  </head>
+  <body style="margin: 0; padding: 0; background-color: #f2f5fa; -webkit-text-size-adjust: 100%">
+    <!-- 预览摘要：收件箱列表中标题后面显示的那行字，正文中隐藏 -->
+    <div style="display: none; max-height: 0; overflow: hidden; opacity: 0; color: transparent">
+      你的 IM Mall 注册验证码是 ${code}，${minutes} 分钟内有效。&#8203;&nbsp;&#8203;&nbsp;&#8203;&nbsp;&#8203;&nbsp;&#8203;&nbsp;&#8203;&nbsp;
+    </div>
+
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#f2f5fa" style="background-color: #f2f5fa">
+      <tr>
+        <td align="center" style="padding: 40px 16px">
+          <table
+            role="presentation"
+            width="100%"
+            cellpadding="0"
+            cellspacing="0"
+            border="0"
+            style="
+              max-width: 560px;
+              font-family:
+                -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, &quot;PingFang SC&quot;, &quot;Hiragino Sans GB&quot;, &quot;Microsoft YaHei&quot;, &quot;Helvetica Neue&quot;, Arial,
+                sans-serif;
+            "
+          >
+            <!-- 卡片 -->
+            <tr>
+              <td bgcolor="#ffffff" style="background-color: #ffffff; border-radius: 16px; overflow: hidden; box-shadow: 0 8px 30px rgba(15, 47, 107, 0.08)">
+                <!-- 头部：与登录页品牌区相同的蓝色渐变 -->
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                  <tr>
+                    <td
+                      bgcolor="#1f5fd1"
+                      style="background-color: #1f5fd1; background-image: linear-gradient(135deg, #0f2f6b 0%, #1f5fd1 55%, #409eff 100%); border-radius: 16px 16px 0 0; padding: 32px 40px 30px"
+                    >
+                      <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+                        <tr>
+                          <td
+                            width="36"
+                            height="36"
+                            align="center"
+                            valign="middle"
+                            bgcolor="#3d78dc"
+                            style="
+                              width: 36px;
+                              height: 36px;
+                              background-color: rgba(255, 255, 255, 0.16);
+                              border: 1px solid rgba(255, 255, 255, 0.28);
+                              border-radius: 10px;
+                              color: #ffffff;
+                              font-size: 13px;
+                              font-weight: 700;
+                              letter-spacing: 0.5px;
+                            "
+                          >
+                            IM
+                          </td>
+                          <td style="padding-left: 12px; color: #ffffff; font-size: 18px; font-weight: 600; letter-spacing: 0.5px">IM Mall</td>
+                        </tr>
+                      </table>
+                      <p style="margin: 22px 0 0; color: #ffffff; font-size: 22px; font-weight: 600; line-height: 1.4">验证你的邮箱</p>
+                      <p style="margin: 6px 0 0; color: #c9dcff; font-size: 14px; line-height: 1.6">只差一步，即可完成邮箱验证</p>
+                    </td>
+                  </tr>
+                </table>
+
+                <!-- 正文 -->
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                  <tr>
+                    <td style="padding: 36px 40px 8px">
+                      <p style="margin: 0; color: #303133; font-size: 15px; line-height: 1.8">你好，</p>
+                      <p style="margin: 8px 0 0; color: #606266; font-size: 15px; line-height: 1.8">你正在注册 IM Mall 账号。请在注册页面输入下面的验证码，完成邮箱验证：</p>
+                    </td>
+                  </tr>
+
+                  <!-- 验证码：一整段文本，复制时不会混入空格或换行 -->
+                  <tr>
+                    <td align="center" style="padding: 24px 40px 8px">
+                      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                        <tr>
+                          <td align="center" bgcolor="#ecf5ff" style="background-color: #ecf5ff; border: 1px dashed #a0cfff; border-radius: 12px; padding: 22px 12px">
+                            <span
+                              style="
+                                font-family: &quot;SF Mono&quot;, Menlo, Consolas, &quot;Courier New&quot;, monospace;
+                                font-size: 38px;
+                                font-weight: 700;
+                                color: #1f5fd1;
+                                letter-spacing: 12px;
+                                padding-left: 12px;
+                                line-height: 1.2;
+                              "
+                              >${code}</span
+                            >
+                          </td>
+                        </tr>
+                      </table>
+                    </td>
+                  </tr>
+
+                  <tr>
+                    <td align="center" style="padding: 10px 40px 0">
+                      <p style="margin: 0; color: #909399; font-size: 13px; line-height: 1.7">验证码 <strong style="color: #e6a23c; font-weight: 600"> ${minutes} 分钟 </strong>内有效，仅可使用一次</p>
+                    </td>
+                  </tr>
+
+                  <!-- 安全提示 -->
+                  <tr>
+                    <td style="padding: 32px 40px 36px">
+                      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                        <tr>
+                          <td bgcolor="#fafafa" style="background-color: #fafafa; border-left: 3px solid #e6a23c; border-radius: 0 8px 8px 0; padding: 14px 16px">
+                            <p style="margin: 0; color: #606266; font-size: 13px; line-height: 1.8">
+                              <strong style="color: #303133">不是你本人操作？</strong>请忽略这封邮件，没有验证码就无法用你的邮箱完成注册。<br />
+                              请不要把验证码告诉任何人，IM Mall 不会以任何理由向你索要验证码。
+                            </p>
+                          </td>
+                        </tr>
+                      </table>
+                    </td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+
+            <!-- 页脚 -->
+            <tr>
+              <td align="center" style="padding: 24px 24px 0">
+                <p style="margin: 0; color: #a8abb2; font-size: 12px; line-height: 1.8">这封邮件发送至 <span style="color: #909399">${email}</span>，由系统自动发出，请勿直接回复。</p>
+                <p style="margin: 4px 0 0; color: #c0c4cc; font-size: 12px; line-height: 1.8">© 2026 IM Mall</p>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>
