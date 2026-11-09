@@ -18,7 +18,7 @@ vi.mock("~/api/client", () => ({
   },
   http: {
     // 每次请求图形验证码都返回新的 ID，便于断言提交的是哪一张。
-    post: (url: string, body: unknown) => (url === "/v1/captchas" ? Promise.resolve({ id: "cap-" + ++captchaCount, image: "data:image/png;base64,", expiresIn: 120 }) : mocks.sendCode(url, body)),
+    post: (url: string, body: unknown) => (url === "/v1/captchas" ? Promise.resolve({ id: "cap-" + ++captchaCount, image: "data:image/webp;base64,", expiresIn: 120 }) : mocks.sendCode(url, body)),
     get: mocks.get,
   },
 }));

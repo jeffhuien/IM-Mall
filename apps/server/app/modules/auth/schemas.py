@@ -65,7 +65,7 @@ class CaptchaAnswer(ApiModel):
 
 class CaptchaData(ApiModel):
     id: str
-    # data:image/png;base64,...，前端直接作为 img 的 src。
+    # data:image/webp;base64,...，前端直接作为 img 的 src。
     image: str
     expires_in: int
 

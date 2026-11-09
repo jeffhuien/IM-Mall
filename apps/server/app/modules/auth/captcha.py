@@ -5,6 +5,7 @@
 
 import base64
 import hmac
+import io
 import secrets
 import time
 from collections import OrderedDict
@@ -26,6 +27,8 @@ MAX_ENTRIES = 10_000
 # 前端显示为 112×40，这里按 2 倍尺寸生成，高分屏上也清晰。
 # 库的默认字号 (42, 50, 56) 是为 160×60 设计的，画布变化时要按高度调整，否则字会超出画布被裁掉。
 _image = ImageCaptcha(width=224, height=80, font_sizes=(48, 54, 60))
+# 输出 WebP：有损压缩对噪点和渐变背景很有效，约 1.2 KB，PNG 约 8 KB；质量 50 时字符仍清晰。
+_WEBP_QUALITY = 50
 
 
 class CaptchaStore(Protocol):
@@ -83,14 +86,15 @@ class InMemoryCaptchaStore:
 @dataclass(frozen=True)
 class IssuedCaptcha:
     id: str
-    # data:image/png;base64,...，前端直接作为 img 的 src。
+    # data:image/webp;base64,...，前端直接作为 img 的 src。
     image: str
     expires_in: int
 
 
 def _render(answer: str) -> str:
-    png = _image.generate(answer).getvalue()
-    return "data:image/png;base64," + base64.b64encode(png).decode()
+    buf = io.BytesIO()
+    _image.generate_image(answer).save(buf, "WEBP", quality=_WEBP_QUALITY)
+    return "data:image/webp;base64," + base64.b64encode(buf.getvalue()).decode()
 
 
 async def issue_captcha(store: CaptchaStore) -> IssuedCaptcha:

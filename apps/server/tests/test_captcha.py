@@ -75,7 +75,7 @@ async def test_store_is_bounded():
 
 
 @pytest.mark.anyio
-async def test_issue_captcha_renders_png_and_stores_answer():
+async def test_issue_captcha_renders_small_webp_and_stores_answer():
     answers: list[str] = []
 
     class RecordingStore(InMemoryCaptchaStore):
@@ -86,9 +86,12 @@ async def test_issue_captcha_renders_png_and_stores_answer():
     store = RecordingStore()
     issued = await issue_captcha(store)
 
-    prefix = "data:image/png;base64,"
+    prefix = "data:image/webp;base64,"
     assert issued.image.startswith(prefix)
-    assert base64.b64decode(issued.image[len(prefix) :]).startswith(b"\x89PNG")
+    data = base64.b64decode(issued.image[len(prefix) :])
+    assert data[:4] == b"RIFF" and data[8:12] == b"WEBP"
+    # 体积上限留有余量（通常约 1.2 KB），防止参数改动后图片又变大。
+    assert len(data) < 4096
     assert issued.expires_in == 120
     [answer] = answers
     assert len(answer) == LENGTH and set(answer) <= set(ALPHABET)
@@ -104,7 +107,7 @@ def test_create_captcha_endpoint(client):
     assert response.status_code == 201
     data = response.json()["data"]
     assert set(data) == {"id", "image", "expiresIn"}
-    assert data["image"].startswith("data:image/png;base64,")
+    assert data["image"].startswith("data:image/webp;base64,")
     assert response.headers["Cache-Control"] == "no-store"
 
 
