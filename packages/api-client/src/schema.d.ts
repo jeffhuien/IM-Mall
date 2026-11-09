@@ -161,7 +161,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Demo Accounts */
+        /**
+         * Demo Accounts
+         * @description 演示账号列表及其初始密码。前端点击账号时把用户名和密码填入登录表单，按普通登录提交。
+         */
         get: operations["demo_accounts_api_v1_demo_accounts_get"];
         put?: never;
         post?: never;
@@ -376,7 +379,7 @@ export interface components {
             username: string;
             /** Password */
             password: string;
-            captcha?: components["schemas"]["CaptchaAnswer"] | null;
+            captcha: components["schemas"]["CaptchaAnswer"];
         };
         /** ReadyStatus */
         ReadyStatus: {
@@ -527,8 +530,17 @@ export interface operations {
                     "application/json": components["schemas"]["ApiResponse_TokenPair_"];
                 };
             };
-            /** @description 400100 用户名或密码错误；400103 图形验证码错误或已失效 */
+            /** @description 400100 密码错误；400103 图形验证码错误或已失效；400104 账号不存在 */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 403100 账号已停用 */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

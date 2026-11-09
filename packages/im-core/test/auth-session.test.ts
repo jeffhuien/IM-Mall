@@ -23,6 +23,7 @@ function healthyApi() {
 }
 
 const rejectRefresh = () => errorResponse(ErrorCode.AUTH_REFRESH_TOKEN_INVALID);
+const CAPTCHA = { id: "captcha-1", code: "abcd" };
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -63,7 +64,7 @@ describe("refresh", () => {
 
   it("网络错误 → 保留 TokenStore，状态不变", async () => {
     const { auth, tokenStore } = setup(healthyApi());
-    await auth.login("alice", "im-mall-demo");
+    await auth.login("alice", "im-mall-demo", CAPTCHA);
     const before = auth.getSnapshot();
     const { fetch } = fakeFetch(() => {
       throw new TypeError("Failed to fetch");
@@ -169,30 +170,22 @@ describe("restore", () => {
 });
 
 describe("login", () => {
-  it("以 JSON 提交用户名和密码，保存 refresh token 并进入 authenticated", async () => {
+  it("以 JSON 提交用户名、密码和图形验证码，保存 refresh token 并进入 authenticated", async () => {
     const { auth, tokenStore, requests, listener } = setup(healthyApi(), null);
 
-    await auth.login("alice", "im-mall-demo");
+    await auth.login("alice", "im-mall-demo", CAPTCHA);
 
-    expect(requests[0]).toMatchObject({ path: LOGIN, method: "POST", contentType: "application/json", json: { username: "alice", password: "im-mall-demo" } });
+    expect(requests[0]).toMatchObject({ path: LOGIN, method: "POST", contentType: "application/json", json: { username: "alice", password: "im-mall-demo", captcha: CAPTCHA } });
     expect(tokenStore.value).toBe("refresh-1");
     expect(auth.getSnapshot()).toEqual({ status: "authenticated", user: ALICE });
     expect(listener).toHaveBeenCalled();
     expect(await auth.getAccessToken()).toBe("access-1");
   });
 
-  it("带上图形验证码", async () => {
-    const { auth, requests } = setup(healthyApi(), null);
-
-    await auth.login("newbie", "secret-123", { id: "c1", code: "ab3k" });
-
-    expect(requests[0]?.json).toEqual({ username: "newbie", password: "secret-123", captcha: { id: "c1", code: "ab3k" } });
-  });
-
   it("失败时抛出带错误码的 ApiError", async () => {
     const { auth, tokenStore } = setup(() => errorResponse(ErrorCode.AUTH_BAD_CREDENTIALS), null);
 
-    await expect(auth.login("alice", "wrong")).rejects.toMatchObject({ status: 400, code: ErrorCode.AUTH_BAD_CREDENTIALS });
+    await expect(auth.login("alice", "wrong", CAPTCHA)).rejects.toMatchObject({ status: 400, code: ErrorCode.AUTH_BAD_CREDENTIALS });
     expect(tokenStore.value).toBeNull();
   });
 });
@@ -223,7 +216,7 @@ describe("register", () => {
 describe("logout", () => {
   it("调用退出接口并清空本地状态", async () => {
     const { auth, tokenStore, requests } = setup(healthyApi(), null);
-    await auth.login("alice", "im-mall-demo");
+    await auth.login("alice", "im-mall-demo", CAPTCHA);
 
     await auth.logout();
 
@@ -238,7 +231,7 @@ describe("logout", () => {
       if (request.path === LOGOUT) throw new TypeError("Failed to fetch");
       return api(request);
     }, null);
-    await auth.login("alice", "im-mall-demo");
+    await auth.login("alice", "im-mall-demo", CAPTCHA);
 
     await expect(auth.logout()).resolves.toBeUndefined();
     expect(tokenStore.value).toBeNull();

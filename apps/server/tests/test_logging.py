@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 from app.core.config import get_settings
 from app.core.logging import configure_logging
 from app.main import create_app
+from tests.helpers import known_captcha
 
 probe_logger = logging.getLogger("im_mall.test_probe")
 
@@ -129,7 +130,11 @@ def test_authenticated_request_logs_user_id_and_never_the_password(capture, crea
         configure(log_format="text")
         login = client.post(
             "/api/v1/auth/login",
-            json={"username": "alice", "password": "s3cret-password-xyz"},
+            json={
+                "username": "alice",
+                "password": "s3cret-password-xyz",
+                "captcha": known_captcha(client),
+            },
             headers={"X-Request-ID": "trace-login"},
         )
         tokens = login.json()["data"]

@@ -114,20 +114,16 @@ def _login(client, username: str, captcha: dict | None):
 
 
 @pytest.mark.db
-def test_login_requires_captcha_except_for_demo_accounts(client, create_user):
+def test_login_requires_captcha_for_every_account(client, create_user):
+    # 演示账号与其他账号一样需要验证码。
     create_user("alice", PASSWORD)
-    create_user("newbie", PASSWORD)
 
-    # 演示账号可以不带；非演示账号不带或答错都返回 400103，且不计入登录失败次数。
-    assert _login(client, "alice", None).status_code == 200
+    assert _login(client, "alice", None).json()["code"] == ErrorCode.VALIDATION_FAILED
+    # 答错返回 400103，且不计入登录失败次数：答错 6 次后，正确的验证码仍能登录。
     for _ in range(6):
-        assert _login(client, "newbie", None).json()["code"] == ErrorCode.AUTH_CAPTCHA_INVALID
-    wrong = known_captcha(client) | {"code": "zzzz"}
-    assert _login(client, "newbie", wrong).json()["code"] == ErrorCode.AUTH_CAPTCHA_INVALID
-    assert _login(client, "newbie", known_captcha(client)).status_code == 200
-
-    # 演示账号带了验证码就照常校验。
-    assert _login(client, "alice", wrong).json()["code"] == ErrorCode.AUTH_CAPTCHA_INVALID
+        wrong = known_captcha(client) | {"code": "zzzz"}
+        assert _login(client, "alice", wrong).json()["code"] == ErrorCode.AUTH_CAPTCHA_INVALID
+    assert _login(client, "alice", known_captcha(client)).status_code == 200
 
 
 @pytest.mark.db

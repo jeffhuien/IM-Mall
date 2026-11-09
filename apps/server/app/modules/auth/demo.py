@@ -1,4 +1,8 @@
-"""演示账号的唯一来源，种子脚本和登录页的账号列表都从这里读取。"""
+"""演示账号的唯一来源，种子脚本和登录页的账号列表都从这里读取。
+
+演示账号就是普通账号，登录、限流、验证码等规则与其他账号完全相同；
+区别只在于它们由种子脚本创建，初始密码通过公开的演示账号接口展示。
+"""
 
 from dataclasses import dataclass
 
@@ -16,4 +20,3 @@ DEMO_ACCOUNTS: tuple[DemoAccount, ...] = (
     DemoAccount(username="carol", display_name="Carol"),
     DemoAccount(username="dave", display_name="Dave"),
 )
-DEMO_USERNAMES = frozenset(account.username for account in DEMO_ACCOUNTS)

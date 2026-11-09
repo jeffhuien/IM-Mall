@@ -74,8 +74,7 @@ class LoginRequest(ApiModel):
     # 用户名或邮箱：含 @ 时按邮箱查找。上限与邮箱长度一致。
     username: str = Field(min_length=1, max_length=254)
     password: str = Field(min_length=1, max_length=128)
-    # 演示账号可以不填（密码本就公开，见 P1-06 2.5 节），其余账号必填。
-    captcha: CaptchaAnswer | None = None
+    captcha: CaptchaAnswer
 
 
 class SendEmailCodeRequest(ApiModel):
@@ -109,6 +108,6 @@ class DemoAccount(ApiModel):
 
 
 class DemoAccountsData(ApiModel):
-    # 按 PRD 3.1 有意公开：登录页明文展示，并由前端代为提交。
+    # 演示账号的初始密码，按 PRD 3.1 有意公开：登录页明文展示，点击账号时填入登录表单。
     password: str
     rows: list[DemoAccount]

@@ -30,6 +30,8 @@ async function load() {
   }
 }
 
+const inputRef = ref<{ focus: () => void } | null>(null);
+
 /** 换一张并清空输入。 */
 function refresh() {
   code.value = "";
@@ -41,14 +43,18 @@ function answer(): CaptchaAnswer | undefined {
   return captcha.value ? { id: captcha.value.id, code: code.value } : undefined;
 }
 
-defineExpose({ refresh, answer });
+function focus() {
+  inputRef.value?.focus();
+}
+
+defineExpose({ refresh, answer, focus });
 
 onMounted(load);
 </script>
 
 <template>
   <div class="w-full flex gap-2">
-    <el-input v-model="code" placeholder="图形验证码" maxlength="4" autocomplete="off" class="flex-1">
+    <el-input ref="inputRef" v-model="code" placeholder="图形验证码" maxlength="4" autocomplete="off" class="flex-1">
       <template #prefix><div class="i-carbon-image" /></template>
     </el-input>
     <button

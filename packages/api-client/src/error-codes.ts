@@ -32,7 +32,7 @@ export const ErrorCode = {
   UPSTREAM_ERROR: 502000,
   /** 服务暂不可用，请稍后重试 */
   SERVICE_UNAVAILABLE: 503000,
-  /** 用户名或密码错误 */
+  /** 密码错误 */
   AUTH_BAD_CREDENTIALS: 400100,
   /** 登录已失效，请重新登录 */
   AUTH_REFRESH_TOKEN_INVALID: 400101,
@@ -40,6 +40,10 @@ export const ErrorCode = {
   AUTH_EMAIL_CODE_INVALID: 400102,
   /** 图形验证码错误或已失效 */
   AUTH_CAPTCHA_INVALID: 400103,
+  /** 账号不存在 */
+  AUTH_ACCOUNT_NOT_FOUND: 400104,
+  /** 账号已停用 */
+  AUTH_ACCOUNT_DISABLED: 403100,
   /** 用户名已被使用 */
   AUTH_USERNAME_TAKEN: 409100,
   /** 该邮箱已注册 */

@@ -23,7 +23,8 @@ def alice(create_user) -> User:
 
 
 def _login(client, username: str = "alice", password: str = PASSWORD):
-    return client.post("/api/v1/auth/login", json={"username": username, "password": password})
+    body = {"username": username, "password": password, "captcha": known_captcha(client)}
+    return client.post("/api/v1/auth/login", json=body)
 
 
 def _refresh(client, refresh_token: str):
@@ -82,20 +83,16 @@ def test_login_ignores_username_case_and_whitespace(client, alice):
     assert _login(client, username="  ALICE ").status_code == 200
 
 
-def test_wrong_password_unknown_user_and_disabled_user_look_identical(client, alice, create_user):
+def test_login_failures_report_the_actual_reason(client, alice, create_user):
     create_user("dave", PASSWORD, status="disabled")
 
-    responses = [
-        _login(client, password="wrong-password"),
-        client.post(
-            "/api/v1/auth/login",
-            json={"username": "nobody", "password": PASSWORD, "captcha": known_captcha(client)},
-        ),
-        _login(client, username="dave"),
-    ]
-
-    bodies = [_assert_error(response, ErrorCode.AUTH_BAD_CREDENTIALS) for response in responses]
-    assert all({**body, "requestId": None} == {**bodies[0], "requestId": None} for body in bodies)
+    _assert_error(_login(client, password="wrong-password"), ErrorCode.AUTH_BAD_CREDENTIALS)
+    _assert_error(_login(client, username="nobody"), ErrorCode.AUTH_ACCOUNT_NOT_FOUND)
+    _assert_error(_login(client, username="dave"), ErrorCode.AUTH_ACCOUNT_DISABLED)
+    # 停用账号只在密码正确时才提示已停用。
+    _assert_error(
+        _login(client, username="dave", password="wrong-password"), ErrorCode.AUTH_BAD_CREDENTIALS
+    )
 
 
 def test_missing_login_fields_list_each_field(client):
@@ -106,6 +103,7 @@ def test_missing_login_fields_list_each_field(client):
         "fields": [
             {"field": "username", "msg": "长度不能少于 1 个字符"},
             {"field": "password", "msg": "不能为空"},
+            {"field": "captcha", "msg": "不能为空"},
         ]
     }
 

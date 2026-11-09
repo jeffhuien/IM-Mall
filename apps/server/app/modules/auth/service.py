@@ -16,7 +16,6 @@ from app.core.config import Settings
 from app.core.error_codes import ErrorCode
 from app.core.errors import AppError
 from app.modules.auth.context import AuthContext
-from app.modules.auth.demo import DEMO_USERNAMES
 from app.modules.auth.models import AuthSession, ClientType, RefreshToken, RevokedReason
 from app.modules.auth.passwords import verify_password
 from app.modules.auth.schemas import CaptchaAnswer
@@ -31,11 +30,6 @@ class IssuedTokens:
     access_token: str
     expires_in: int
     refresh_token: str
-
-
-def _bad_credentials() -> AppError:
-    # 密码错误、用户不存在、用户已停用，对客户端返回完全相同的错误。
-    return AppError(ErrorCode.AUTH_BAD_CREDENTIALS)
 
 
 def _invalid_refresh_token() -> AppError:
@@ -122,9 +116,9 @@ async def login(
     password: str,
     ip: str,
     now: datetime,
-    captcha: CaptchaAnswer | None = None,
+    captcha: CaptchaAnswer,
 ) -> IssuedTokens:
-    """username 为用户名或邮箱，含 @ 时按邮箱查找。演示账号可以不带图形验证码。"""
+    """username 为用户名或邮箱，含 @ 时按邮箱查找。所有账号都要校验图形验证码。"""
     settings = ctx.settings
     username = username.strip().lower()
 
@@ -137,25 +131,28 @@ async def login(
             headers={"Retry-After": str(retry_after)},
         )
 
-    # 演示账号的密码本就公开，验证码挡不住任何人，免填以保留一键登录；带了就照常校验。
     # 验证码错误不计入失败次数：它不涉及密码，计入会让输错验证码的用户被锁定。
-    if (captcha is not None or username not in DEMO_USERNAMES) and not await captcha_passed(
-        ctx, captcha
-    ):
+    if not await captcha_passed(ctx, captcha):
         logger.info("auth_login_failed username=%s ip=%s reason=captcha", username, ip)
         raise AppError(ErrorCode.AUTH_CAPTCHA_INVALID)
+
+    async def fail(code: ErrorCode, reason: str) -> AppError:
+        # 三种失败都计入失败次数，限流同样挡住逐个试探账号是否存在。
+        await ctx.attempt_limiter.record_failure(username, ip)
+        logger.info("auth_login_failed username=%s ip=%s reason=%s", username, ip, reason)
+        return AppError(code)
 
     # 用户名不允许出现 @，两种登录名不会混淆。
     column = User.email if "@" in username else User.username
     user = await db.scalar(select(User).where(column == username))
-    matched, upgraded_hash = await verify_password(
-        password, user.password_hash if user else None, ctx.hash_limiter
-    )
-    if not matched or user is None or not user.is_active:
-        await ctx.attempt_limiter.record_failure(username, ip)
-        reason = "disabled" if matched else "bad_credentials"
-        logger.info("auth_login_failed username=%s ip=%s reason=%s", username, ip, reason)
-        raise _bad_credentials()
+    if user is None:
+        raise await fail(ErrorCode.AUTH_ACCOUNT_NOT_FOUND, "not_found")
+    matched, upgraded_hash = await verify_password(password, user.password_hash, ctx.hash_limiter)
+    if not matched:
+        raise await fail(ErrorCode.AUTH_BAD_CREDENTIALS, "bad_password")
+    # 密码正确之后才提示已停用，不知道密码的人无法得知账号状态。
+    if not user.is_active:
+        raise await fail(ErrorCode.AUTH_ACCOUNT_DISABLED, "disabled")
 
     await ctx.attempt_limiter.reset(username, ip)
     if upgraded_hash is not None:

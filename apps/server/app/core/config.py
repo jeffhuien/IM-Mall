@@ -30,7 +30,7 @@ class Settings(BaseSettings):
     auth_session_max_days: int = Field(default=30, ge=1)
     # 0 表示关闭宽限期：已轮换的 refresh token 一旦被再次使用，立即吊销会话。
     refresh_reuse_grace_seconds: int = Field(default=30, ge=0)
-    # 按 PRD 3.1 有意公开：登录页明文展示，所有演示账号共用。
+    # 演示账号共用的初始密码，按 PRD 3.1 有意公开：演示账号接口返回、登录页明文展示。
     demo_password: str = Field(default="im-mall-demo", min_length=8)
 
     # 邮件（注册验证码，见 docs/design/P1-06）。console 只把邮件写入日志，供本地开发；

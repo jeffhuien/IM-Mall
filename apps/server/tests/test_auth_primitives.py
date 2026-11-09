@@ -110,8 +110,6 @@ async def test_verify_password_through_limiter():
 
     assert await verify_password("right-password", hashed, limiter) == (True, None)
     assert (await verify_password("wrong-password", hashed, limiter))[0] is False
-    # 用户不存在：用哑哈希校验，结果总是失败。
-    assert await verify_password("right-password", None, limiter) == (False, None)
 
 
 class FakeClock:

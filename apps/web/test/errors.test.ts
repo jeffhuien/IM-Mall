@@ -4,7 +4,7 @@ import { describeError } from "../src/composables/errors";
 
 describe("describeError", () => {
   it("4xx 直接显示服务端的 msg", () => {
-    expect(describeError(new ApiError(400, 400100, "用户名或密码错误", null, "9f1c2b0e4d6a4b7e"))).toBe("用户名或密码错误");
+    expect(describeError(new ApiError(400, 400100, "密码错误", null, "9f1c2b0e4d6a4b7e"))).toBe("密码错误");
   });
 
   it("5xx 附上请求号前 8 位", () => {

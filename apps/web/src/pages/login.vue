@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { type components, ErrorCode } from "@im-mall/api-client";
-import { ApiError, type CaptchaAnswer } from "@im-mall/im-core";
+import { ApiError } from "@im-mall/im-core";
 import type { FormInstance, FormRules } from "element-plus";
 import { http } from "~/api/client";
 import CaptchaInput from "~/components/CaptchaInput.vue";
@@ -23,12 +23,11 @@ const rules: FormRules<typeof form> = {
     { len: 4, message: "图形验证码为 4 位", trigger: "blur" },
   ],
 };
-// 表单登录需要图形验证码；演示账号的密码本就公开，一键登录不需要（服务端同样免校验）。
 const captchaRef = ref<InstanceType<typeof CaptchaInput> | null>(null);
 
+// 演示账号就是普通账号：点击后把用户名和初始密码填入表单，用户输入图形验证码后照常登录。
 const demo = ref<DemoAccounts | null>(null);
-// 正在登录的账号：表单登录为 "form"，演示账号为其用户名，用来只让被点击的那个显示加载状态。
-const pending = ref<string | null>(null);
+const pending = ref(false);
 const errorText = ref("");
 
 const AVATAR_COLORS = ["#409eff", "#67c23a", "#e6a23c", "#f56c6c"];
@@ -42,24 +41,33 @@ function describeLoginError(error: unknown): string {
   return describeError(error);
 }
 
-async function signIn(username: string, password: string, source: string, captcha?: CaptchaAnswer) {
-  pending.value = source;
+function fillDemo(username: string, password: string) {
+  form.username = username;
+  form.password = password;
   errorText.value = "";
-  try {
-    await login(username, password, captcha);
-    await router.replace(safeRedirectPath(route.query.redirect));
-  } catch (error) {
-    // 图形验证码校验一次即作废，失败后换一张。
-    if (captcha) captchaRef.value?.refresh();
-    errorText.value = describeLoginError(error);
-  } finally {
-    pending.value = null;
-  }
+  formRef.value?.clearValidate(["username", "password"]);
+  captchaRef.value?.focus();
 }
 
 async function submitForm() {
   if (!(await formRef.value?.validate().catch(() => false))) return;
-  await signIn(form.username, form.password, "form", captchaRef.value?.answer());
+  const captcha = captchaRef.value?.answer();
+  if (!captcha) {
+    errorText.value = "图形验证码未加载，请点击图片重试";
+    return;
+  }
+  pending.value = true;
+  errorText.value = "";
+  try {
+    await login(form.username, form.password, captcha);
+    await router.replace(safeRedirectPath(route.query.redirect));
+  } catch (error) {
+    // 图形验证码校验一次即作废，失败后换一张。
+    captchaRef.value?.refresh();
+    errorText.value = describeLoginError(error);
+  } finally {
+    pending.value = false;
+  }
 }
 
 onMounted(async () => {
@@ -71,9 +79,9 @@ onMounted(async () => {
   <AuthLayout title="欢迎回来" subtitle="登录 IM Mall，继续你的对话">
     <section v-if="demo">
       <div class="flex items-baseline justify-between">
-        <span class="text-sm text-[var(--el-text-color-primary)] font-medium">演示账号一键体验</span>
+        <span class="text-sm text-[var(--el-text-color-primary)] font-medium">使用演示账号</span>
         <span class="text-xs text-[var(--el-text-color-secondary)]">
-          公开密码 <code class="font-mono">{{ demo.password }}</code>
+          初始密码 <code class="font-mono">{{ demo.password }}</code>
         </span>
       </div>
       <div class="mt-3 grid grid-cols-4 gap-2">
@@ -82,20 +90,22 @@ onMounted(async () => {
           :key="account.username"
           type="button"
           class="demo-account flex flex-col cursor-pointer items-center gap-2 border border-[var(--el-border-color-lighter)] rounded-xl border-solid bg-transparent py-3 transition disabled:cursor-not-allowed disabled:opacity-60"
-          :disabled="pending !== null"
-          @click="signIn(account.username, demo.password, account.username)"
+          :class="{ selected: form.username === account.username }"
+          :disabled="pending"
+          @click="fillDemo(account.username, demo.password)"
         >
           <span class="size-9 grid place-items-center rounded-full text-sm text-white font-semibold" :style="{ background: AVATAR_COLORS[index % AVATAR_COLORS.length] }">
-            <span v-if="pending === account.username" class="i-carbon-circle-dash animate-spin" />
-            <template v-else>{{ account.displayName.charAt(0) }}</template>
+            {{ account.displayName.charAt(0) }}
           </span>
           <span class="text-xs text-[var(--el-text-color-regular)]">{{ account.displayName }}</span>
         </button>
       </div>
 
+      <p class="mb-0 mt-2 text-xs text-[var(--el-text-color-secondary)]">点击账号自动填入，输入图形验证码后登录</p>
+
       <div class="my-7 flex items-center gap-3 text-xs text-[var(--el-text-color-placeholder)]">
         <span class="h-px flex-1 bg-[var(--el-border-color-lighter)]" />
-        或使用账号密码
+        或使用自己的账号
         <span class="h-px flex-1 bg-[var(--el-border-color-lighter)]" />
       </div>
     </section>
@@ -114,8 +124,8 @@ onMounted(async () => {
       <el-form-item prop="captcha">
         <CaptchaInput ref="captchaRef" v-model="form.captcha" />
       </el-form-item>
-      <el-alert v-if="errorText" :title="errorText" type="error" :closable="false" show-icon class="mb-5" />
-      <el-button type="primary" native-type="submit" :loading="pending === 'form'" :disabled="pending !== null && pending !== 'form'" class="w-full">登录</el-button>
+      <el-alert v-if="errorText" :title="errorText" type="error" :closable="false" show-icon class="!my-3" />
+      <el-button type="primary" native-type="submit" :loading="pending" class="w-full">登录</el-button>
     </el-form>
 
     <p class="mb-0 mt-8 text-center text-sm text-[var(--el-text-color-secondary)]">
@@ -126,6 +136,7 @@ onMounted(async () => {
 </template>
 
 <style scoped>
+.demo-account.selected,
 .demo-account:not(:disabled):hover {
   border-color: var(--el-color-primary-light-5);
   background: var(--el-color-primary-light-9);

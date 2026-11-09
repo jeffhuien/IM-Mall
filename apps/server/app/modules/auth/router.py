@@ -52,6 +52,8 @@ async def create_captcha(response: Response, ctx: AuthContextDep) -> ApiResponse
     responses=error_responses(
         ErrorCode.AUTH_BAD_CREDENTIALS,
         ErrorCode.AUTH_CAPTCHA_INVALID,
+        ErrorCode.AUTH_ACCOUNT_NOT_FOUND,
+        ErrorCode.AUTH_ACCOUNT_DISABLED,
         ErrorCode.AUTH_LOGIN_RATE_LIMITED,
         ErrorCode.VALIDATION_FAILED,
     ),
@@ -153,6 +155,7 @@ async def logout(body: RefreshTokenRequest, db: SessionDep) -> ApiResponse[None]
 
 @router.get("/demo-accounts")
 async def demo_accounts(ctx: AuthContextDep) -> ApiResponse[DemoAccountsData]:
+    """演示账号列表及其初始密码。前端点击账号时把用户名和密码填入登录表单，按普通登录提交。"""
     # 来自代码而不是 users 表，以后加入的非演示用户（如机器人）不会出现在登录页。
     return ApiResponse.ok(
         DemoAccountsData(

@@ -163,7 +163,7 @@ describe("注册页", () => {
 describe("登录页", () => {
   it("表单登录带上图形验证码，失败后换一张", async () => {
     mocks.get.mockRejectedValue(new Error("offline"));
-    mocks.login.mockRejectedValue(new ApiError(400, ErrorCode.AUTH_BAD_CREDENTIALS, "用户名或密码错误"));
+    mocks.login.mockRejectedValue(new ApiError(400, ErrorCode.AUTH_BAD_CREDENTIALS, "密码错误"));
     const wrapper = await mountPage(LoginPage, "/login");
     await input(wrapper, 'autocomplete="username"').setValue("newbie");
     await input(wrapper, 'autocomplete="current-password"').setValue("secret123");
@@ -173,12 +173,12 @@ describe("登录页", () => {
     await settle();
 
     expect(mocks.login).toHaveBeenCalledWith("newbie", "secret123", { id: "cap-1", code: "ab3k" });
-    expect(wrapper.text()).toContain("用户名或密码错误");
+    expect(wrapper.text()).toContain("密码错误");
     expect(captchaCount).toBe(2);
     wrapper.unmount();
   });
 
-  it("演示账号一键登录不需要图形验证码", async () => {
+  it("点击演示账号只填入表单，输入图形验证码后按普通登录提交", async () => {
     mocks.get.mockResolvedValue({ password: "im-mall-demo", rows: [{ username: "alice", displayName: "Alice" }] });
     mocks.login.mockResolvedValue(undefined);
     const wrapper = await mountPage(LoginPage, "/login");
@@ -186,7 +186,16 @@ describe("登录页", () => {
     await wrapper.find("button.demo-account").trigger("click");
     await settle();
 
-    expect(mocks.login).toHaveBeenCalledWith("alice", "im-mall-demo", undefined);
+    expect(mocks.login).not.toHaveBeenCalled();
+    expect((input(wrapper, 'autocomplete="username"').element as HTMLInputElement).value).toBe("alice");
+    expect((input(wrapper, 'autocomplete="current-password"').element as HTMLInputElement).value).toBe("im-mall-demo");
+    expect(document.activeElement).toBe(input(wrapper, CAPTCHA).element);
+
+    await input(wrapper, CAPTCHA).setValue("ab3k");
+    await wrapper.find("form").trigger("submit");
+    await settle();
+
+    expect(mocks.login).toHaveBeenCalledWith("alice", "im-mall-demo", { id: "cap-1", code: "ab3k" });
     wrapper.unmount();
   });
 });

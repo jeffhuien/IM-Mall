@@ -16,6 +16,7 @@ from app.modules.auth import service
 from app.modules.auth.models import AuthSession, RefreshToken
 from app.modules.auth.tokens import decode_access_token, hash_refresh_token
 from app.modules.users.models import User
+from tests.helpers import known_captcha_answer
 
 pytestmark = [pytest.mark.anyio, pytest.mark.db]
 
@@ -35,7 +36,10 @@ def auth(session_factory, auth_ctx):
 
         async def login(self, now: datetime = T0) -> service.IssuedTokens:
             async with session_factory() as db:
-                return await service.login(db, self.ctx, "alice", PASSWORD, "127.0.0.1", now)
+                captcha = await known_captcha_answer(self.ctx)
+                return await service.login(
+                    db, self.ctx, "alice", PASSWORD, "127.0.0.1", now, captcha
+                )
 
         async def refresh(self, refresh_token: str, now: datetime) -> service.IssuedTokens:
             async with session_factory() as db:

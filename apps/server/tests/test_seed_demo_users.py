@@ -8,6 +8,7 @@ from app.modules.auth import service
 from app.modules.auth.demo import DEMO_ACCOUNTS
 from app.modules.users.models import User
 from app.scripts.seed_demo_users import seed_demo_users
+from tests.helpers import known_captcha_answer
 
 pytestmark = [pytest.mark.anyio, pytest.mark.db]
 
@@ -22,8 +23,9 @@ async def test_seed_is_idempotent_and_accounts_can_log_in(session_factory, auth_
 
     for account in DEMO_ACCOUNTS:
         async with session_factory() as db:
+            captcha = await known_captcha_answer(auth_ctx)
             await service.login(
-                db, auth_ctx, account.username, password, "127.0.0.1", datetime.now(UTC)
+                db, auth_ctx, account.username, password, "127.0.0.1", datetime.now(UTC), captcha
             )
 
 

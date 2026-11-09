@@ -89,7 +89,7 @@ infra/local/mysql-init/    容器首次初始化时执行的 SQL（创建测试�
    pnpm dev:web               # http://127.0.0.1:5173，/api（含 /api/socket.io）代理到 8000
    ~~~
 
-   未登录时进入登录页，可一键以 Alice、Bob、Carol、Dave 登录；首页显示当前用户、退出按钮，以及 API 存活与数据库就绪状态。
+   未登录时进入登录页，点击 Alice、Bob、Carol、Dave 即填入账号和密码，输入图形验证码后登录；首页显示当前用户、退出按钮，以及 API 存活与数据库就绪状态。
 
 ### 演示账号
 

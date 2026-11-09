@@ -34,10 +34,12 @@ class ErrorCode(IntEnum):
     SERVICE_UNAVAILABLE = 503000, "服务暂不可用，请稍后重试"
 
     # 认证（M=1）
-    AUTH_BAD_CREDENTIALS = 400100, "用户名或密码错误"
+    AUTH_BAD_CREDENTIALS = 400100, "密码错误"
     AUTH_REFRESH_TOKEN_INVALID = 400101, "登录已失效，请重新登录"
     AUTH_EMAIL_CODE_INVALID = 400102, "验证码错误或已失效"
     AUTH_CAPTCHA_INVALID = 400103, "图形验证码错误或已失效"
+    AUTH_ACCOUNT_NOT_FOUND = 400104, "账号不存在"
+    AUTH_ACCOUNT_DISABLED = 403100, "账号已停用"
     AUTH_USERNAME_TAKEN = 409100, "用户名已被使用"
     AUTH_EMAIL_TAKEN = 409101, "该邮箱已注册"
     AUTH_LOGIN_RATE_LIMITED = 429100, "尝试次数过多，请稍后再试"
