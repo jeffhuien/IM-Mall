@@ -5,6 +5,7 @@
 
 from app.db.base import Base
 from app.modules.auth import models as auth_models  # noqa: F401
+from app.modules.friends import models as friends_models  # noqa: F401
 from app.modules.users import models as users_models  # noqa: F401
 
 __all__ = ["Base"]

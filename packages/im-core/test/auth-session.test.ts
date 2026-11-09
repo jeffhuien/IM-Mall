@@ -213,6 +213,52 @@ describe("register", () => {
   });
 });
 
+describe("updateProfile", () => {
+  it("PATCH /v1/users/me 带 access token，成功后更新快照中的 displayName 并通知订阅者", async () => {
+    const api = healthyApi();
+    const { auth, requests, listener } = setup(request => (request.path === ME && request.method === "PATCH" ? okResponse({ ...ALICE, displayName: request.json!.displayName }) : api(request)), null);
+    await auth.login("alice", "im-mall-demo", CAPTCHA);
+    listener.mockClear();
+
+    await expect(auth.updateProfile({ displayName: "小爱" })).resolves.toMatchObject({ displayName: "小爱" });
+
+    expect(requests.at(-1)).toMatchObject({ path: ME, method: "PATCH", authorization: "Bearer access-1", json: { displayName: "小爱" } });
+    expect(auth.getSnapshot()).toEqual({ status: "authenticated", user: { ...ALICE, displayName: "小爱" } });
+    expect(listener).toHaveBeenCalledOnce();
+  });
+
+  it("401 时刷新令牌后重试一次", async () => {
+    const api = healthyApi();
+    let rejected = false;
+    const { auth, requests } = setup(request => {
+      if (request.path === ME && request.method === "PATCH") {
+        if (!rejected) {
+          rejected = true;
+          return errorResponse(ErrorCode.TOKEN_EXPIRED);
+        }
+        return okResponse({ ...ALICE, displayName: "小爱" });
+      }
+      return api(request);
+    }, null);
+    await auth.login("alice", "im-mall-demo", CAPTCHA);
+
+    await auth.updateProfile({ displayName: "小爱" });
+
+    expect(requests.at(-1)).toMatchObject({ method: "PATCH", authorization: "Bearer access-2" });
+    expect(auth.getSnapshot().user?.displayName).toBe("小爱");
+  });
+
+  it("校验失败时抛出 ApiError，快照不变", async () => {
+    const api = healthyApi();
+    const { auth } = setup(request => (request.method === "PATCH" ? errorResponse(ErrorCode.VALIDATION_FAILED) : api(request)), null);
+    await auth.login("alice", "im-mall-demo", CAPTCHA);
+    const before = auth.getSnapshot();
+
+    await expect(auth.updateProfile({ displayName: "" })).rejects.toMatchObject({ code: ErrorCode.VALIDATION_FAILED });
+    expect(auth.getSnapshot()).toBe(before);
+  });
+});
+
 describe("logout", () => {
   it("调用退出接口并清空本地状态", async () => {
     const { auth, tokenStore, requests } = setup(healthyApi(), null);

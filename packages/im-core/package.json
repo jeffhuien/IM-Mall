@@ -2,7 +2,7 @@
   "name": "@im-mall/im-core",
   "version": "0.1.0",
   "private": true,
-  "description": "Platform-neutral client core shared by web, desktop and mobile: auth session and REST client",
+  "description": "Platform-neutral client core shared by web, desktop and mobile: auth session, REST client and friends state",
   "type": "module",
   "exports": {
     ".": "./src/index.ts"

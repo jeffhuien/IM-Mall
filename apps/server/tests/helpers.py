@@ -1,12 +1,18 @@
 """测试共用的辅助函数。"""
 
-from typing import cast
+from datetime import UTC, datetime
+from typing import Any, cast
+from uuid import UUID
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from app.core.config import get_settings
+from app.db.ids import new_id
 from app.modules.auth.context import AuthContext
 from app.modules.auth.schemas import CaptchaAnswer
+from app.modules.auth.tokens import create_access_token
+from app.modules.users.models import User
 
 # 测试中直接写入存储的图形验证码答案；提交时用小写，顺带覆盖“不区分大小写”。
 KNOWN_CAPTCHA = "ABCD"
@@ -23,3 +29,22 @@ def known_captcha(client: TestClient) -> dict[str, str]:
 async def known_captcha_answer(ctx: AuthContext) -> CaptchaAnswer:
     """service 层测试用：同上，返回 CaptchaAnswer。"""
     return CaptchaAnswer(id=await ctx.captcha_store.put(KNOWN_CAPTCHA), code=KNOWN_CAPTCHA.lower())
+
+
+def bearer(user: User) -> dict[str, str]:
+    """直接签发 access token 的请求头，省去登录（resolve_user 不查询 auth_sessions）。"""
+    token = create_access_token(user.id, new_id(), get_settings(), datetime.now(UTC))
+    return {"Authorization": f"Bearer {token}"}
+
+
+class FakeRealtime:
+    """记录投递的实时事件；fail 为 True 时模拟投递失败。"""
+
+    def __init__(self):
+        self.events: list[tuple[UUID, str, dict[str, Any]]] = []
+        self.fail = False
+
+    async def to_user(self, user_id: UUID, event: str, data: dict[str, Any]) -> None:
+        if self.fail:
+            raise ConnectionError("socket server down")
+        self.events.append((user_id, event, data))

@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { http } from "~/api/client";
 
-// 临时首页：当前用户、退出与基座连通性检查；聊天界面由会话与消息方案替换。
+// 临时首页：当前用户、好友入口、修改昵称、退出与基座连通性检查；聊天界面由会话与消息方案（P1-04）替换。
 const { user, logout } = useAuth();
+const { pendingReceived, refresh: refreshFriends } = useFriends();
+const editingNickname = ref(false);
 
 type Check = { label: string; path: string; state: string };
 
@@ -12,6 +14,8 @@ const checks = ref<Check[]>([
 ]);
 
 onMounted(() => {
+  // 加载待处理申请数，显示在“好友”入口的角标上。
+  refreshFriends().catch(() => {});
   for (const check of checks.value) {
     http
       .get<{ status: string }>(check.path, { skipAuth: true })
@@ -26,11 +30,26 @@ onMounted(() => {
 <template>
   <main class="mx-auto max-w-720px px-4 py-8">
     <h1>IM Mall 在线演示</h1>
-    <p v-if="user">
-      当前用户：<strong>{{ user.displayName }}</strong
-      >（{{ user.username }}）
-      <el-button size="small" class="ml-2" @click="logout()">退出</el-button>
+    <p v-if="user" class="flex flex-wrap items-center gap-2">
+      <UserAvatar :seed="user.id" :name="user.displayName" :size="28" />
+      <span
+        >当前用户：<strong>{{ user.displayName }}</strong
+        >（{{ user.username }}）</span
+      >
+      <el-button size="small" @click="editingNickname = true">修改昵称</el-button>
+      <el-button size="small" @click="logout()">退出</el-button>
     </p>
+    <p>
+      <el-badge :value="pendingReceived" :hidden="pendingReceived === 0" :max="99">
+        <RouterLink :to="{ path: '/friends', query: pendingReceived ? { tab: 'requests' } : {} }" custom v-slot="{ navigate }">
+          <el-button type="primary" plain @click="navigate">
+            <div class="i-carbon-user-multiple mr-1" />
+            好友
+          </el-button>
+        </RouterLink>
+      </el-badge>
+    </p>
+    <EditNicknameDialog v-model="editingNickname" />
     <p>聊天界面尚未实现。</p>
     <ul>
       <li v-for="check in checks" :key="check.path">

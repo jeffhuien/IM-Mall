@@ -7,12 +7,14 @@
 from fastapi import APIRouter
 
 from app.modules.auth.router import router as auth_router
+from app.modules.friends.router import router as friends_router
 from app.modules.operations.router import router as operations_router
 from app.modules.users.router import router as users_router
 
 v1_router = APIRouter(prefix="/v1")
 v1_router.include_router(auth_router)
 v1_router.include_router(users_router)
+v1_router.include_router(friends_router)
 
 api_router = APIRouter(prefix="/api")
 api_router.include_router(operations_router)

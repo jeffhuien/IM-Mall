@@ -11,6 +11,7 @@ from app.core.error_codes import ErrorCode
 from app.core.errors import AppError
 from app.core.request_context import user_id_var
 from app.modules.auth.identity import AuthError, resolve_user
+from app.modules.realtime.publisher import RealtimePublisher
 from app.modules.users.models import User
 
 
@@ -52,3 +53,11 @@ CurrentUserDep = Annotated[User, Depends(get_current_user)]
 
 # 需要登录的接口在 responses 中列出这些错误码。
 AUTH_ERRORS = (ErrorCode.UNAUTHENTICATED, ErrorCode.TOKEN_EXPIRED, ErrorCode.TOKEN_INVALID)
+
+
+def get_realtime(request: Request) -> RealtimePublisher:
+    return request.app.state.realtime
+
+
+# 业务路由通过它投递实时事件；测试替换 app.state.realtime 为记录调用的假实现。
+RealtimeDep = Annotated[RealtimePublisher, Depends(get_realtime)]

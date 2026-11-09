@@ -21,3 +21,10 @@ DEMO_ACCOUNTS: tuple[DemoAccount, ...] = (
     DemoAccount(username="carol", display_name="Carol"),
     DemoAccount(username="dave", display_name="Dave"),
 )
+
+# 种子脚本补齐这几对好友关系（每对两行，已存在则跳过），不删除演示中新加的好友，也不处理 Dave。
+DEMO_FRIEND_PAIRS: tuple[tuple[str, str], ...] = (
+    ("alice", "bob"),
+    ("alice", "carol"),
+    ("bob", "carol"),
+)

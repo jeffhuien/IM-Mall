@@ -6,6 +6,7 @@ import type { TokenStore } from "./token-store";
 export type AuthStatus = "restoring" | "anonymous" | "authenticated";
 export type CurrentUser = components["schemas"]["CurrentUser"];
 export type RegisterInput = components["schemas"]["RegisterRequest"];
+export type ProfileInput = components["schemas"]["UpdateProfileRequest"];
 /** 图形验证码的 ID 与用户输入的字符。 */
 export type CaptchaAnswer = components["schemas"]["CaptchaAnswer"];
 type TokenPair = components["schemas"]["TokenPair"];
@@ -25,6 +26,8 @@ export interface AuthSession {
   login(username: string, password: string, captcha: CaptchaAnswer): Promise<void>;
   /** 邮箱验证码注册，成功后直接处于登录状态。失败抛 ApiError 或 NetworkError。 */
   register(input: RegisterInput): Promise<void>;
+  /** 修改当前用户的资料（P1 只有昵称），成功后更新快照中的 user。失败抛 ApiError 或 NetworkError。 */
+  updateProfile(input: ProfileInput): Promise<CurrentUser>;
   /** 服务端退出失败也会清除本地登录态，不会抛错。 */
   logout(): Promise<void>;
   /** 供 HttpClient 使用，后续的实时连接也复用。 */
@@ -125,6 +128,15 @@ export function createAuthSession(options: {
     return inflight;
   }
 
+  async function getAccessToken(): Promise<string> {
+    if (accessToken && accessTokenExpiresAt - Date.now() > EXPIRY_MARGIN_MS) return accessToken;
+    return refresh();
+  }
+
+  function patchMe(input: ProfileInput, token: string): Promise<CurrentUser> {
+    return send<CurrentUser>(api, { method: "PATCH", url: "/v1/users/me", data: input, headers: { Authorization: "Bearer " + token } });
+  }
+
   return {
     subscribe(listener) {
       listeners.add(listener);
@@ -157,6 +169,21 @@ export function createAuthSession(options: {
       await signIn(await post<TokenPair>("/v1/auth/register", input));
     },
 
+    async updateProfile(input) {
+      const started = generation;
+      let user: CurrentUser;
+      try {
+        user = await patchMe(input, await getAccessToken());
+      } catch (error) {
+        // 与 HttpClient 相同：401 时刷新令牌后重试一次。
+        if (!(error instanceof ApiError && error.status === 401)) throw error;
+        user = await patchMe(input, await refresh());
+      }
+      // 期间退出或换了账号时不写回。
+      if (started === generation && snapshot.status === "authenticated") setSnapshot("authenticated", user);
+      return user;
+    },
+
     async logout() {
       const refreshToken = await tokenStore.load();
       try {
@@ -170,10 +197,7 @@ export function createAuthSession(options: {
       }
     },
 
-    async getAccessToken() {
-      if (accessToken && accessTokenExpiresAt - Date.now() > EXPIRY_MARGIN_MS) return accessToken;
-      return refresh();
-    },
+    getAccessToken,
 
     refresh,
   };

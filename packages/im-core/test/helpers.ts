@@ -3,6 +3,8 @@ import type { TokenStore } from "../src";
 
 export type FakeRequest = {
   path: string;
+  /** 查询参数。 */
+  query: Record<string, string>;
   method: string;
   authorization: string | null;
   contentType: string | null;
@@ -21,6 +23,7 @@ export function fakeFetch(handler: (request: FakeRequest) => Response | Promise<
     const body = await raw.text();
     const request: FakeRequest = {
       path: new URL(raw.url).pathname,
+      query: Object.fromEntries(new URL(raw.url).searchParams),
       method: raw.method,
       authorization: raw.headers.get("Authorization"),
       contentType: raw.headers.get("Content-Type"),

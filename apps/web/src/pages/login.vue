@@ -30,8 +30,6 @@ const demo = ref<DemoAccounts | null>(null);
 const pending = ref(false);
 const errorText = ref("");
 
-const AVATAR_COLORS = ["#409eff", "#67c23a", "#e6a23c", "#f56c6c"];
-
 // 限流时按 retryAfter 提示等待时间，其余交给通用的 describeError。
 function describeLoginError(error: unknown): string {
   if (error instanceof ApiError && error.code === ErrorCode.AUTH_LOGIN_RATE_LIMITED) {
@@ -86,7 +84,7 @@ onMounted(async () => {
       </div>
       <div class="mt-3 grid grid-cols-4 gap-2">
         <button
-          v-for="(account, index) in demo.rows"
+          v-for="account in demo.rows"
           :key="account.username"
           type="button"
           class="demo-account flex flex-col cursor-pointer items-center gap-2 border border-[var(--el-border-color-lighter)] rounded-xl border-solid bg-transparent py-3 transition disabled:cursor-not-allowed disabled:opacity-60"
@@ -94,9 +92,7 @@ onMounted(async () => {
           :disabled="pending"
           @click="fillDemo(account.username, demo.password)"
         >
-          <span class="size-9 grid place-items-center rounded-full text-sm text-white font-semibold" :style="{ background: AVATAR_COLORS[index % AVATAR_COLORS.length] }">
-            {{ account.displayName.charAt(0) }}
-          </span>
+          <UserAvatar :seed="account.username" :name="account.displayName" :size="36" />
           <span class="text-xs text-[var(--el-text-color-regular)]">{{ account.displayName }}</span>
         </button>
       </div>

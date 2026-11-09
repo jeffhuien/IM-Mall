@@ -14,6 +14,7 @@ export function useAuth() {
     login: auth.login,
     register: auth.register,
     logout: auth.logout,
+    updateProfile: auth.updateProfile,
   };
 }
 

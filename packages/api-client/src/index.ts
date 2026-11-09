@@ -2,6 +2,7 @@
 // 错误码常量由后端枚举生成到 error-codes.ts。两者都不在前端手写。
 export type { components, paths } from "./schema";
 export { ErrorCode } from "./error-codes";
+export type { FriendEvent, FriendEventName, FriendEventPayloads } from "./events";
 
 /** 统一响应结构，与 docs/engineering/接口规范.md 第 3 节、apps/server/app/core/responses.py 保持一致。 */
 export type ApiEnvelope<T = unknown> = {

@@ -15,6 +15,7 @@ from app.core.logging import configure_logging
 from app.core.request_context import request_id_var, user_id_var
 from app.db.session import create_engine, create_session_factory
 from app.modules.auth.context import create_auth_context
+from app.modules.realtime.publisher import NoopPublisher
 
 logger = logging.getLogger("im_mall.http")
 
@@ -35,6 +36,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.engine = engine
         app.state.session_factory = create_session_factory(engine)
         app.state.auth = create_auth_context(settings)
+        # P1-05 换成 Socket.IO 实现。
+        app.state.realtime = NoopPublisher()
         try:
             yield
         finally:

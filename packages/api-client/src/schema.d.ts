@@ -174,6 +174,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search Users
+         * @description 查找用户，附带当前用户与每个结果的关系。不返回邮箱、状态与注册时间。
+         */
+        get: operations["search_users_api_v1_users_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/users/me": {
         parameters: {
             query?: never;
@@ -188,7 +208,115 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
+        /**
+         * Update Me
+         * @description 修改昵称，返回更新后的当前用户。
+         */
+        patch: operations["update_me_api_v1_users_me_patch"];
+        trace?: never;
+    };
+    "/api/v1/friends": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Friends
+         * @description 当前用户的全部好友，按昵称排序。不分页：好友数最多 500。
+         */
+        get: operations["list_friends_api_v1_friends_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/friends/{userId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove Friend
+         * @description 删除好友，双方关系同时解除，不通知对方。本来就不是好友时同样返回成功。
+         */
+        delete: operations["remove_friend_api_v1_friends__userId__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/friend-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Requests
+         * @description 好友申请列表，最新的在前，包含所有状态。
+         */
+        get: operations["list_requests_api_v1_friend_requests_get"];
+        put?: never;
+        /**
+         * Send Request
+         * @description 发送好友申请。对方已向自己申请时直接成为好友，返回的 status 为 accepted。
+         */
+        post: operations["send_request_api_v1_friend_requests_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/friend-requests/pending-count": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Pending Count
+         * @description 收到的待处理申请数，用于导航上的角标。
+         */
+        get: operations["pending_count_api_v1_friend_requests_pending_count_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/friend-requests/{requestId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Handle Request
+         * @description 接收方同意（accepted）或拒绝（rejected）一条待处理申请。
+         */
+        patch: operations["handle_request_api_v1_friend_requests__requestId__patch"];
         trace?: never;
     };
 }
@@ -227,6 +355,22 @@ export interface components {
             /** Requestid */
             requestId: string;
         };
+        /** ApiResponse[CursorData[FriendRequestOut]] */
+        ApiResponse_CursorData_FriendRequestOut__: {
+            /**
+             * Code
+             * @default 0
+             */
+            code: number;
+            data?: components["schemas"]["CursorData_FriendRequestOut_"] | null;
+            /**
+             * Msg
+             * @default ok
+             */
+            msg: string;
+            /** Requestid */
+            requestId: string;
+        };
         /** ApiResponse[DemoAccountsData] */
         ApiResponse_DemoAccountsData_: {
             /**
@@ -235,6 +379,22 @@ export interface components {
              */
             code: number;
             data?: components["schemas"]["DemoAccountsData"] | null;
+            /**
+             * Msg
+             * @default ok
+             */
+            msg: string;
+            /** Requestid */
+            requestId: string;
+        };
+        /** ApiResponse[FriendRequestOut] */
+        ApiResponse_FriendRequestOut_: {
+            /**
+             * Code
+             * @default 0
+             */
+            code: number;
+            data?: components["schemas"]["FriendRequestOut"] | null;
             /**
              * Msg
              * @default ok
@@ -259,6 +419,22 @@ export interface components {
             /** Requestid */
             requestId: string;
         };
+        /** ApiResponse[ListData[Friend]] */
+        ApiResponse_ListData_Friend__: {
+            /**
+             * Code
+             * @default 0
+             */
+            code: number;
+            data?: components["schemas"]["ListData_Friend_"] | null;
+            /**
+             * Msg
+             * @default ok
+             */
+            msg: string;
+            /** Requestid */
+            requestId: string;
+        };
         /** ApiResponse[NoneType] */
         ApiResponse_NoneType_: {
             /**
@@ -268,6 +444,38 @@ export interface components {
             code: number;
             /** Data */
             data?: null;
+            /**
+             * Msg
+             * @default ok
+             */
+            msg: string;
+            /** Requestid */
+            requestId: string;
+        };
+        /** ApiResponse[PageData[UserSearchResult]] */
+        ApiResponse_PageData_UserSearchResult__: {
+            /**
+             * Code
+             * @default 0
+             */
+            code: number;
+            data?: components["schemas"]["PageData_UserSearchResult_"] | null;
+            /**
+             * Msg
+             * @default ok
+             */
+            msg: string;
+            /** Requestid */
+            requestId: string;
+        };
+        /** ApiResponse[PendingCount] */
+        ApiResponse_PendingCount_: {
+            /**
+             * Code
+             * @default 0
+             */
+            code: number;
+            data?: components["schemas"]["PendingCount"] | null;
             /**
              * Msg
              * @default ok
@@ -341,6 +549,15 @@ export interface components {
             /** Email */
             email: string | null;
         };
+        /** CursorData[FriendRequestOut] */
+        CursorData_FriendRequestOut_: {
+            /** Rows */
+            rows: components["schemas"]["FriendRequestOut"][];
+            /** Nextcursor */
+            nextCursor: string | null;
+            /** Hasmore */
+            hasMore: boolean;
+        };
         /** DemoAccount */
         DemoAccount: {
             /** Username */
@@ -371,10 +588,59 @@ export interface components {
             /** Requestid */
             requestId: string;
         };
+        /** Friend */
+        Friend: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Username */
+            username: string;
+            /** Displayname */
+            displayName: string;
+            /** Friendsince */
+            friendSince: string;
+        };
+        /** FriendRequestOut */
+        FriendRequestOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            requester: components["schemas"]["UserBrief"];
+            addressee: components["schemas"]["UserBrief"];
+            /** Message */
+            message: string;
+            status: components["schemas"]["FriendRequestStatus"];
+            /** Createdat */
+            createdAt: string;
+            /** Handledat */
+            handledAt: string | null;
+        };
+        /**
+         * FriendRequestStatus
+         * @enum {string}
+         */
+        FriendRequestStatus: "pending" | "accepted" | "rejected";
+        /** HandleFriendRequest */
+        HandleFriendRequest: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "accepted" | "rejected";
+        };
         /** HealthStatus */
         HealthStatus: {
             /** Status */
             status: string;
+        };
+        /** ListData[Friend] */
+        ListData_Friend_: {
+            /** Rows */
+            rows: components["schemas"]["Friend"][];
         };
         /** LoginRequest */
         LoginRequest: {
@@ -383,6 +649,22 @@ export interface components {
             /** Password */
             password: string;
             captcha: components["schemas"]["CaptchaAnswer"];
+        };
+        /** PageData[UserSearchResult] */
+        PageData_UserSearchResult_: {
+            /** Rows */
+            rows: components["schemas"]["UserSearchResult"][];
+            /** Page */
+            page: number;
+            /** Pagesize */
+            pageSize: number;
+            /** Total */
+            total: number;
+        };
+        /** PendingCount */
+        PendingCount: {
+            /** Count */
+            count: number;
         };
         /** ReadyStatus */
         ReadyStatus: {
@@ -418,6 +700,21 @@ export interface components {
             purpose: "register";
             captcha: components["schemas"]["CaptchaAnswer"];
         };
+        /** SendFriendRequest */
+        SendFriendRequest: {
+            /**
+             * Touserid
+             * Format: uuid
+             * @description 对方的用户 ID；不能是自己
+             */
+            toUserId: string;
+            /**
+             * Message
+             * @description 验证消息，去除首尾空白后最多 200 个字符
+             * @default
+             */
+            message: string;
+        };
         /** TokenPair */
         TokenPair: {
             /** Accesstoken */
@@ -432,6 +729,48 @@ export interface components {
             expiresIn: number;
             /** Refreshtoken */
             refreshToken: string;
+        };
+        /** UpdateProfileRequest */
+        UpdateProfileRequest: {
+            /**
+             * Displayname
+             * @description 去除首尾空白后 1～32 个字符，可以重名
+             */
+            displayName: string;
+        };
+        /**
+         * UserBrief
+         * @description 展示其他用户时的公开字段：不含邮箱、状态和注册时间。
+         */
+        UserBrief: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Username */
+            username: string;
+            /** Displayname */
+            displayName: string;
+        };
+        /** UserSearchResult */
+        UserSearchResult: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Username */
+            username: string;
+            /** Displayname */
+            displayName: string;
+            /**
+             * Relation
+             * @enum {string}
+             */
+            relation: "none" | "friend" | "request_sent" | "request_received";
+            /** Pendingrequestid */
+            pendingRequestId: string | null;
         };
     };
     responses: never;
@@ -786,6 +1125,49 @@ export interface operations {
             };
         };
     };
+    search_users_api_v1_users_get: {
+        parameters: {
+            query: {
+                /** @description 昵称包含它，或用户名与它完全相同 */
+                keyword: string;
+                page?: number;
+                pageSize?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_PageData_UserSearchResult__"];
+                };
+            };
+            /** @description 401000 请先登录；401001 登录已过期；401002 登录凭证无效 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 422000 请求参数不正确 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     me_api_v1_users_me_get: {
         parameters: {
             query?: never;
@@ -806,6 +1188,321 @@ export interface operations {
             };
             /** @description 401000 请先登录；401001 登录已过期；401002 登录凭证无效 */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    update_me_api_v1_users_me_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateProfileRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_CurrentUser_"];
+                };
+            };
+            /** @description 401000 请先登录；401001 登录已过期；401002 登录凭证无效 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 422000 请求参数不正确 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_friends_api_v1_friends_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ListData_Friend__"];
+                };
+            };
+            /** @description 401000 请先登录；401001 登录已过期；401002 登录凭证无效 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    remove_friend_api_v1_friends__userId__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_NoneType_"];
+                };
+            };
+            /** @description 401000 请先登录；401001 登录已过期；401002 登录凭证无效 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 422000 请求参数不正确 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_requests_api_v1_friend_requests_get: {
+        parameters: {
+            query: {
+                /** @description received 收到的；sent 发出的 */
+                direction: "received" | "sent";
+                /** @description 上一页的 nextCursor，首页不传 */
+                cursor?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_CursorData_FriendRequestOut__"];
+                };
+            };
+            /** @description 401000 请先登录；401001 登录已过期；401002 登录凭证无效 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 422000 请求参数不正确 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    send_request_api_v1_friend_requests_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SendFriendRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_FriendRequestOut_"];
+                };
+            };
+            /** @description 401000 请先登录；401001 登录已过期；401002 登录凭证无效 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 404000 资源不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 409000 资源状态冲突 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 422000 请求参数不正确 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 429000 请求过于频繁，请稍后再试 */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    pending_count_api_v1_friend_requests_pending_count_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_PendingCount_"];
+                };
+            };
+            /** @description 401000 请先登录；401001 登录已过期；401002 登录凭证无效 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    handle_request_api_v1_friend_requests__requestId__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                requestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HandleFriendRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_FriendRequestOut_"];
+                };
+            };
+            /** @description 401000 请先登录；401001 登录已过期；401002 登录凭证无效 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 404000 资源不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 409000 资源状态冲突 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 422000 请求参数不正确 */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

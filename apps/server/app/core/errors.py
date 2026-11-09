@@ -79,6 +79,8 @@ _FIELD_MESSAGES = {
     "dict_type": "必须是对象",
     "model_type": "必须是对象",
     "model_attributes_type": "必须是对象",
+    "uuid_parsing": "ID 格式不正确",
+    "uuid_type": "ID 格式不正确",
 }
 _LOCATIONS = {"body", "query", "path", "header", "cookie"}
 

@@ -9,7 +9,7 @@
 - 学习资料：[docs/learning/README.md](docs/learning/README.md)
 - 按 docs 知识点组织的 IM + MKSaas 案例：[examples/README.md](examples/README.md)
 
-正式应用在 apps/server（FastAPI，uv 管理）和 apps/web（Vue 3，pnpm workspace 成员）。已完成项目基座（配置校验、日志与请求 ID、统一响应结构与错误码、数据库会话、Alembic、健康检查、前端路由）和演示登录与认证（[技术方案](docs/design/P1-01-演示登录与认证.md)）；会话、消息、实时通信和商城入口等业务尚未实现。examples/ 仍是独立学习案例，不作为正式应用模板。
+正式应用在 apps/server（FastAPI，uv 管理）和 apps/web（Vue 3，pnpm workspace 成员）。已完成项目基座（配置校验、日志与请求 ID、统一响应结构与错误码、数据库会话、Alembic、健康检查、前端路由）、演示登录与认证（[技术方案](docs/design/P1-01-演示登录与认证.md)）、邮箱注册（[技术方案](docs/design/P1-02-邮箱注册.md)）和好友（[技术方案](docs/design/P1-03-好友.md)）；会话、消息、实时通信和商城入口等业务尚未实现。examples/ 仍是独立学习案例，不作为正式应用模板。
 
 ## 目录
 
@@ -18,20 +18,20 @@ apps/server/               FastAPI 模块化单体
   app/core/                配置（pydantic-settings）、日志、统一响应结构（responses.py）、错误码（error_codes.py）
   app/db/                  DeclarativeBase、异步引擎/会话、模型注册（供 Alembic）
   app/api/                 公共依赖与 /api、/api/v1 路由汇总
-  app/modules/             领域模块：auth、users、conversations、messages、realtime、integrations、operations
+  app/modules/             领域模块：auth、users、friends、conversations、messages、realtime、integrations、operations
   app/scripts/             命令行脚本，如演示账号种子 seed_demo_users
   alembic/                 数据库迁移
   tests/                   pytest
 apps/web/                  Vue 3 + TypeScript + Vite，基于 Vitesse Lite 模板
   src/pages/               文件路由：此目录下的 .vue 文件即页面，路由类型生成到 src/typed-router.d.ts
   src/composables/         组合式函数，导出内容自动引入（vue、@vueuse/core、vue-router 的 API 同样自动引入）
-  src/api/client.ts        登录态 auth 与 REST 出口 http / request 的单例（基于 axios，实现在 packages/im-core）
+  src/api/client.ts        登录态 auth、REST 出口 http / request、好友状态 friendStore 的单例（实现在 packages/im-core）
   src/platform/            平台相关实现，如基于 sessionStorage 的 TokenStore
   src/styles/              全局样式；element/ 下为 Element Plus 主题变量覆盖（SCSS）
   test/                    vitest 测试
   uno.config.ts            UnoCSS 配置（Wind4、属性化写法、图标）
-packages/api-client/       从 FastAPI OpenAPI 生成的共享类型（src/schema.d.ts 为生成文件）
-packages/im-core/          各端共享、与平台无关的客户端核心：AuthSession（令牌管理、单飞刷新）与基于 axios 的 HttpClient（附加令牌、401 刷新重试、解开统一响应结构）
+packages/api-client/       从 FastAPI OpenAPI 生成的共享类型（src/schema.d.ts 为生成文件）；实时事件类型手写在 src/events.ts
+packages/im-core/          各端共享、与平台无关的客户端核心：AuthSession（令牌管理、单飞刷新）、基于 axios 的 HttpClient（附加令牌、401 刷新重试、解开统一响应结构）与好友的 FriendsApi / FriendStore
 infra/local/compose.yaml   本地 MySQL（第一阶段唯一基础设施依赖）
 infra/local/mysql-init/    容器首次初始化时执行的 SQL（创建测试库 im_mall_test）
 ~~~
@@ -72,7 +72,7 @@ infra/local/mysql-init/    容器首次初始化时执行的 SQL（创建测试�
    cp .env.example .env        # 按说明替换 JWT_SECRET
    uv sync
    uv run alembic upgrade head
-   uv run python -m app.scripts.seed_demo_users   # 创建/重置演示账号，可重复执行
+   uv run python -m app.scripts.seed_demo_users   # 创建/重置演示账号并补齐预置好友，可重复执行
    uv run uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
    ~~~
 
@@ -91,16 +91,26 @@ infra/local/mysql-init/    容器首次初始化时执行的 SQL（创建测试�
    pnpm dev:web               # http://127.0.0.1:5173，/api（含 /api/socket.io）代理到 8000
    ~~~
 
-   未登录时进入登录页，点击 Alice、Bob、Carol、Dave 即填入账号和密码，输入图形验证码后登录；首页显示当前用户、退出按钮，以及 API 存活与数据库就绪状态。
+   未登录时进入登录页，点击 Alice、Bob、Carol、Dave 即填入账号和密码，输入图形验证码后登录；首页显示当前用户、修改昵称与退出按钮、带待处理申请角标的“好友”入口，以及 API 存活与数据库就绪状态。
 
 ### 演示账号
 
 | 用户名 | 展示名 | 用途 |
 |---|---|---|
-| alice / bob / carol | Alice / Bob / Carol | 三人群聊 |
-| dave | Dave | 演示“非成员无法访问” |
+| alice / bob / carol | Alice / Bob / Carol | 预置为两两互为好友，用于三人群聊 |
+| dave | Dave | 默认没有好友，用于演示添加好友和“非成员无法访问” |
 
 四个账号共用公开的演示密码 `im-mall-demo`（DEMO_PASSWORD 可改，改后重新执行种子命令）。演示密码会在登录页明文展示，不是机密，演示数据中不得包含真实信息。
+
+种子命令只补齐 Alice、Bob、Carol 之间缺少的好友关系，不删除演示中新加的好友，也不处理 Dave。
+
+### 演示：添加好友
+
+1. Alice 登录后进入“好友”，好友列表中有 Bob、Carol。
+2. 新开标签页登录 Dave，在“添加好友”中搜索“ali”（昵称包含即可；用户名需完整输入）找到 Alice，填写验证消息后发送。
+3. 切换回 Alice 的标签页：首页“好友”入口的角标为 1（实时通知由 P1-05 实现，在此之前切回页面时重新拉取）；在“新的朋友”中同意后，双方好友列表都出现对方。
+4. Dave 在首页“修改昵称”，Alice 刷新好友页后看到新昵称。
+5. 还原：Alice 在好友列表中删除 Dave，双方列表中都不再有对方。
 
 除演示账号外，也可以在注册页用邮箱注册（用户名 + 邮箱验证码 + 密码），注册后可用用户名或邮箱登录。本地开发时验证码不真正发出，而是打印在 API 的日志中（MAIL_BACKEND=console）；线上需配置 SMTP，见下方环境变量。
 
@@ -132,7 +142,7 @@ infra/local/mysql-init/    容器首次初始化时执行的 SQL（创建测试�
 | 命令 | 位置 | 作用 |
 |---|---|---|
 | uv run pytest | apps/server | 后端测试；需要 im_mall_test 库，默认连接 im_mall:local-only@127.0.0.1:3307，可用 DATABASE_URL 环境变量覆盖。数据库不可用时测试失败而不是跳过 |
-| uv run python -m app.scripts.seed_demo_users | apps/server | 创建或重置演示账号（幂等） |
+| uv run python -m app.scripts.seed_demo_users | apps/server | 创建或重置演示账号，补齐预置好友关系（幂等） |
 | uv run python -m app.scripts.reset_password <用户名或邮箱> | apps/server | 开发调试用：重置用户密码（交互输入或 `-p`），默认吊销其登录会话，`--keep-sessions` 保留；生产环境拒绝执行 |
 | uv run ruff check . / uv run ruff format . | apps/server | Python lint 与格式化 |
 | uv run alembic revision --autogenerate -m "..." | apps/server | 生成迁移（新模型需先登记到 app/db/models.py） |

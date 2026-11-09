@@ -31,7 +31,14 @@ from app.modules.users.models import User  # noqa: E402
 
 SERVER_DIR = Path(__file__).resolve().parents[1]
 # 先删子表，避免外键阻止删除。
-TABLES_IN_DELETE_ORDER = ("refresh_tokens", "auth_sessions", "email_verification_codes", "users")
+TABLES_IN_DELETE_ORDER = (
+    "refresh_tokens",
+    "auth_sessions",
+    "email_verification_codes",
+    "friend_requests",
+    "friendships",
+    "users",
+)
 
 
 class FakeMailer:
@@ -112,6 +119,25 @@ def create_user(sync_db) -> Callable[..., User]:
             return user
 
     return _create
+
+
+@pytest.fixture
+def make_user(sync_db) -> Callable[..., User]:
+    """快速建用户：不计算密码哈希，不能用密码登录，配合 tests.helpers.bearer 使用。"""
+
+    def _make(username: str, display_name: str | None = None, status: str = "active") -> User:
+        with sync_db() as db:
+            user = User(
+                username=username,
+                display_name=display_name or username.title(),
+                password_hash="!",
+                status=status,
+            )
+            db.add(user)
+            db.commit()
+            return user
+
+    return _make
 
 
 @pytest.fixture
