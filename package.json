@@ -5,7 +5,7 @@
   "packageManager": "pnpm@12.8.1",
   "description": "FastAPI + Vue IM platform with external MKSaas mall integration",
   "scripts": {
-    "dev:server": "cd apps/server && uv run uvicorn app.main:app --reload --host 127.0.0.1 --port 8000",
+    "dev:server": "cd apps/server && uv run watchfiles --filter python app.scripts.dev_server.run app",
     "dev:web": "pnpm --filter @im-mall/web dev",
     "build:web": "pnpm --filter @im-mall/web build",
     "typecheck:web": "pnpm --filter @im-mall/web typecheck",

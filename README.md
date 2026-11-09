@@ -76,7 +76,7 @@ infra/local/mysql-init/    容器首次初始化时执行的 SQL（创建测试�
    uv run uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
    ~~~
 
-   之后启动 API 也可以在仓库根目录执行 `pnpm dev:server`（同上面的 uvicorn 命令）。
+   之后启动 API 也可以在仓库根目录执行 `pnpm dev:server`。它用 watchfiles 而不是 `uvicorn --reload` 实现热重载：uvicorn 在 Windows 上重载时会向整个控制台广播 Ctrl+C，经 pnpm 启动时 pnpm 也会随之退出（见 app/scripts/dev_server.py）。
 
    接口文档：http://127.0.0.1:8000/api/docs（production 环境关闭），调试需要鉴权的接口时，先调用 `POST /api/v1/auth/login` 登录，再把返回的 accessToken 粘贴到右上角 Authorize。
 
@@ -135,7 +135,7 @@ infra/local/mysql-init/    容器首次初始化时执行的 SQL（创建测试�
 | uv run alembic revision --autogenerate -m "..." | apps/server | 生成迁移（新模型需先登记到 app/db/models.py） |
 | pnpm lint / pnpm lint:fix | 根目录 | oxlint 检查前端、api-client 与 im-core（im-core 禁止使用 window、document、Web Storage） |
 | pnpm fmt / pnpm fmt:check | 根目录 | oxfmt 格式化 |
-| pnpm dev:server | 根目录 | 启动 API（uvicorn，热重载，127.0.0.1:8000） |
+| pnpm dev:server | 根目录 | 启动 API（watchfiles 监视 app 目录热重载，127.0.0.1:8000） |
 | pnpm gen:api-client | 根目录 | API 运行时，从 /api/openapi.json 重新生成共享类型 |
 | pnpm gen:error-codes | 根目录 | 修改 app/core/error_codes.py 后，重新生成前端错误码常量（后端测试会检查两者一致） |
 | pnpm build:web | 根目录 | 构建前端 |
