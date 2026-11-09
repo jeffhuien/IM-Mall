@@ -7,7 +7,7 @@ import CaptchaInput from "~/components/CaptchaInput.vue";
 
 definePage({ meta: { public: true, guestOnly: true } });
 
-// 邮箱注册：填图形验证码后发送邮箱验证码，再提交注册；成功后直接处于登录状态（docs/design/P1-06）。
+// 邮箱注册：填图形验证码后发送邮箱验证码，再提交注册；成功后直接处于登录状态（docs/design/P1-02）。
 const route = useRoute();
 const router = useRouter();
 const { register } = useAuth();

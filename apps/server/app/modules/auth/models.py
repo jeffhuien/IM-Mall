@@ -84,7 +84,7 @@ class EmailCodePurpose(StrEnum):
 
 
 class EmailVerificationCode(Base):
-    """发出的邮箱验证码，一次发送一行（docs/design/P1-06 3.2 节）。
+    """发出的邮箱验证码，一次发送一行（docs/design/P1-02 3.2 节）。
 
     只有同一邮箱、同一用途最新发出的那条有效；发送频率也按这张表统计。
     """

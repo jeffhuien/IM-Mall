@@ -1,4 +1,4 @@
-"""邮箱注册：发送验证码与提交注册（docs/design/P1-06 第 2 节）。
+"""邮箱注册：发送验证码与提交注册（docs/design/P1-02 第 2 节）。
 
 发送频率按 email_verification_codes 表统计，不在进程内计数，重启和多进程都不影响。
 提交注册时先锁定该邮箱最新的验证码行，同一验证码的并发提交在这里串行化。
@@ -120,7 +120,7 @@ async def send_email_code(
         logger.info("auth_email_code_rejected email=%s ip=%s reason=captcha", mask_email(email), ip)
         raise AppError(ErrorCode.AUTH_CAPTCHA_INVALID)
 
-    # 注册前就提示邮箱已注册，会暴露该邮箱是否注册过；用发送频率限制减缓枚举，见 P1-06 2.2 节。
+    # 注册前就提示邮箱已注册，会暴露该邮箱是否注册过；用发送频率限制减缓枚举，见 P1-02 2.2 节。
     if await _taken(db, None, email):
         logger.info(
             "auth_email_code_rejected email=%s ip=%s reason=email_taken", mask_email(email), ip

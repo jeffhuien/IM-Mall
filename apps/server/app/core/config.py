@@ -33,7 +33,7 @@ class Settings(BaseSettings):
     # 演示账号共用的初始密码，按 PRD 3.1 有意公开：演示账号接口返回、登录页明文展示。
     demo_password: str = Field(default="im-mall-demo", min_length=8)
 
-    # 邮件（注册验证码，见 docs/design/P1-06）。console 只把邮件写入日志，供本地开发；
+    # 邮件（注册验证码，见 docs/design/P1-02）。console 只把邮件写入日志，供本地开发；
     # smtp 通过邮箱服务商的 SMTP 服务器发送，如个人 QQ 邮箱（密码填邮箱设置中生成的授权码）。
     mail_backend: Literal["console", "smtp"] = "console"
     smtp_host: str | None = None

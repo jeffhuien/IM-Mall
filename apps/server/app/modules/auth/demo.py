@@ -13,7 +13,8 @@ class DemoAccount:
     display_name: str
 
 
-# Alice、Bob、Carol 用于建三人群；Dave 用于演示“非成员无法访问”。
+# Alice、Bob、Carol 预置为互相好友，用于建三人群；
+# Dave 默认没有好友，用于演示添加好友和“非成员无法访问”。
 DEMO_ACCOUNTS: tuple[DemoAccount, ...] = (
     DemoAccount(username="alice", display_name="Alice"),
     DemoAccount(username="bob", display_name="Bob"),
