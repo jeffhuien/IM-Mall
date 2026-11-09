@@ -181,6 +181,14 @@ describe("login", () => {
     expect(await auth.getAccessToken()).toBe("access-1");
   });
 
+  it("带上图形验证码", async () => {
+    const { auth, requests } = setup(healthyApi(), null);
+
+    await auth.login("newbie", "secret-123", { id: "c1", code: "ab3k" });
+
+    expect(requests[0]?.json).toEqual({ username: "newbie", password: "secret-123", captcha: { id: "c1", code: "ab3k" } });
+  });
+
   it("失败时抛出带错误码的 ApiError", async () => {
     const { auth, tokenStore } = setup(() => errorResponse(ErrorCode.AUTH_BAD_CREDENTIALS), null);
 

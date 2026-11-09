@@ -1,0 +1,192 @@
+import { ErrorCode } from "@im-mall/api-client";
+import { ApiError } from "@im-mall/im-core";
+import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Component } from "vue";
+import { createMemoryHistory, createRouter } from "vue-router";
+import LoginPage from "../src/pages/login.vue";
+import RegisterPage from "../src/pages/register.vue";
+
+const mocks = vi.hoisted(() => ({ register: vi.fn(), login: vi.fn(), sendCode: vi.fn(), get: vi.fn() }));
+
+vi.mock("~/api/client", () => ({
+  auth: {
+    getSnapshot: () => ({ status: "anonymous", user: null }),
+    subscribe: () => () => {},
+    register: mocks.register,
+    login: mocks.login,
+  },
+  http: {
+    // 每次请求图形验证码都返回新的 ID，便于断言提交的是哪一张。
+    post: (url: string, body: unknown) => (url === "/v1/captchas" ? Promise.resolve({ id: "cap-" + ++captchaCount, image: "data:image/png;base64,", expiresIn: 120 }) : mocks.sendCode(url, body)),
+    get: mocks.get,
+  },
+}));
+
+let captchaCount = 0;
+
+beforeEach(() => {
+  captchaCount = 0;
+});
+
+afterEach(() => {
+  vi.clearAllMocks();
+});
+
+async function mountPage(page: Component, path: string) {
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path, component: page },
+      { path: "/:all(.*)", component: { render: () => null } },
+    ],
+  });
+  await router.push(path);
+  const wrapper = mount(page, { global: { plugins: [router] }, attachTo: document.body });
+  await flushPromises();
+  return wrapper;
+}
+
+/** 等待 async-validator、请求 Promise 和 el-form-item 错误状态的防抖显示。 */
+async function settle() {
+  await flushPromises();
+  await new Promise(resolve => setTimeout(resolve, 200));
+  await flushPromises();
+}
+
+function input(wrapper: VueWrapper, selector: string) {
+  return wrapper.find(`input[${selector}]`);
+}
+
+function fieldError(wrapper: VueWrapper, selector: string): string {
+  const item = input(wrapper, selector).element.closest(".el-form-item");
+  return item?.querySelector(".el-form-item__error")?.textContent?.trim() ?? "";
+}
+
+function button(wrapper: VueWrapper, text: string) {
+  const found = wrapper.findAll("button").find(item => item.text() === text);
+  if (!found) throw new Error("找不到按钮：" + text);
+  return found;
+}
+
+const CAPTCHA = 'placeholder="图形验证码"';
+
+async function fillForSubmit(wrapper: VueWrapper) {
+  await input(wrapper, 'autocomplete="username"').setValue("alice");
+  await input(wrapper, 'autocomplete="email"').setValue("alice@example.com");
+  await input(wrapper, 'autocomplete="one-time-code"').setValue("123456");
+  const passwords = wrapper.findAll('input[autocomplete="new-password"]');
+  await passwords[0]!.setValue("secret123");
+  await passwords[1]!.setValue("secret123");
+  return passwords;
+}
+
+describe("注册页", () => {
+  it("提交注册不需要图形验证码", async () => {
+    mocks.register.mockResolvedValue(undefined);
+    const wrapper = await mountPage(RegisterPage, "/register");
+    await fillForSubmit(wrapper);
+
+    await wrapper.find("form").trigger("submit");
+    await settle();
+
+    expect(mocks.register).toHaveBeenCalledWith({ username: "alice", email: "alice@example.com", code: "123456", password: "secret123" });
+    wrapper.unmount();
+  });
+
+  it("同一个错误连续返回两次，第二次仍显示在字段下", async () => {
+    mocks.register.mockRejectedValue(new ApiError(409, ErrorCode.AUTH_USERNAME_TAKEN, "用户名已被使用"));
+    const wrapper = await mountPage(RegisterPage, "/register");
+    const passwords = await fillForSubmit(wrapper);
+
+    await wrapper.find("form").trigger("submit");
+    await settle();
+    expect(fieldError(wrapper, 'autocomplete="username"')).toBe("用户名已被使用");
+
+    // 只改密码、不改用户名，再次提交：提交前的前端校验会先隐藏服务端错误。
+    await passwords[0]!.setValue("secret456");
+    await passwords[1]!.setValue("secret456");
+    await wrapper.find("form").trigger("submit");
+    await settle();
+
+    expect(mocks.register).toHaveBeenCalledTimes(2);
+    expect(fieldError(wrapper, 'autocomplete="username"')).toBe("用户名已被使用");
+    wrapper.unmount();
+  });
+
+  it("发送邮箱验证码时带上图形验证码，之后换一张并清空输入", async () => {
+    mocks.sendCode.mockResolvedValue(null);
+    const wrapper = await mountPage(RegisterPage, "/register");
+    await input(wrapper, 'autocomplete="email"').setValue("new@example.com");
+    await input(wrapper, CAPTCHA).setValue("ab3k");
+
+    await button(wrapper, "获取验证码").trigger("click");
+    await settle();
+
+    expect(mocks.sendCode).toHaveBeenCalledWith("/v1/auth/send-email-code", { email: "new@example.com", purpose: "register", captcha: { id: "cap-1", code: "ab3k" } });
+    expect((input(wrapper, CAPTCHA).element as HTMLInputElement).value).toBe("");
+    expect(captchaCount).toBe(2);
+    wrapper.unmount();
+  });
+
+  it("图形验证码错误显示在验证码框下，不会被换图时的清空输入清掉", async () => {
+    mocks.sendCode.mockRejectedValue(new ApiError(400, ErrorCode.AUTH_CAPTCHA_INVALID, "图形验证码错误或已失效"));
+    const wrapper = await mountPage(RegisterPage, "/register");
+    await input(wrapper, 'autocomplete="email"').setValue("new@example.com");
+    await input(wrapper, CAPTCHA).setValue("zzzz");
+
+    await button(wrapper, "获取验证码").trigger("click");
+    await settle();
+
+    expect(fieldError(wrapper, CAPTCHA)).toBe("图形验证码错误或已失效");
+    expect(captchaCount).toBe(2);
+    wrapper.unmount();
+  });
+
+  it("修改出错的字段后清除该字段的服务端错误", async () => {
+    mocks.sendCode.mockRejectedValue(new ApiError(409, ErrorCode.AUTH_EMAIL_TAKEN, "该邮箱已注册"));
+    const wrapper = await mountPage(RegisterPage, "/register");
+    await input(wrapper, 'autocomplete="email"').setValue("taken@example.com");
+    await input(wrapper, CAPTCHA).setValue("ab3k");
+
+    await button(wrapper, "获取验证码").trigger("click");
+    await settle();
+    expect(fieldError(wrapper, 'autocomplete="email"')).toBe("该邮箱已注册");
+
+    await input(wrapper, 'autocomplete="email"').setValue("other@example.com");
+    await settle();
+    expect(fieldError(wrapper, 'autocomplete="email"')).toBe("");
+    wrapper.unmount();
+  });
+});
+
+describe("登录页", () => {
+  it("表单登录带上图形验证码，失败后换一张", async () => {
+    mocks.get.mockRejectedValue(new Error("offline"));
+    mocks.login.mockRejectedValue(new ApiError(400, ErrorCode.AUTH_BAD_CREDENTIALS, "用户名或密码错误"));
+    const wrapper = await mountPage(LoginPage, "/login");
+    await input(wrapper, 'autocomplete="username"').setValue("newbie");
+    await input(wrapper, 'autocomplete="current-password"').setValue("secret123");
+    await input(wrapper, CAPTCHA).setValue("ab3k");
+
+    await wrapper.find("form").trigger("submit");
+    await settle();
+
+    expect(mocks.login).toHaveBeenCalledWith("newbie", "secret123", { id: "cap-1", code: "ab3k" });
+    expect(wrapper.text()).toContain("用户名或密码错误");
+    expect(captchaCount).toBe(2);
+    wrapper.unmount();
+  });
+
+  it("演示账号一键登录不需要图形验证码", async () => {
+    mocks.get.mockResolvedValue({ password: "im-mall-demo", rows: [{ username: "alice", displayName: "Alice" }] });
+    mocks.login.mockResolvedValue(undefined);
+    const wrapper = await mountPage(LoginPage, "/login");
+
+    await wrapper.find("button.demo-account").trigger("click");
+    await settle();
+
+    expect(mocks.login).toHaveBeenCalledWith("alice", "im-mall-demo", undefined);
+    wrapper.unmount();
+  });
+});

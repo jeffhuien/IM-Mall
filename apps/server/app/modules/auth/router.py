@@ -1,17 +1,22 @@
-"""认证的动作接口（登录、注册、刷新、退出、发送验证码）与公开的演示账号列表，见接口规范 2.2 节。"""
+"""认证接口，见接口规范 2.2 节。
+
+动作接口：登录、注册、刷新、退出、发送邮箱验证码；资源接口：图形验证码；公开的演示账号列表。
+"""
 
 from datetime import UTC, datetime
 
-from fastapi import APIRouter, Request, Response
+from fastapi import APIRouter, Request, Response, status
 
 from app.api.deps import SessionDep
 from app.core.error_codes import ErrorCode
 from app.core.responses import ApiResponse, error_responses
 from app.modules.auth import registration, service
+from app.modules.auth.captcha import issue_captcha
 from app.modules.auth.context import AuthContextDep
 from app.modules.auth.demo import DEMO_ACCOUNTS
 from app.modules.auth.models import EmailCodePurpose
 from app.modules.auth.schemas import (
+    CaptchaData,
     DemoAccount,
     DemoAccountsData,
     LoginRequest,
@@ -34,10 +39,19 @@ def _client_ip(request: Request) -> str:
     return request.client.host if request.client else "unknown"
 
 
+@router.post("/captchas", status_code=status.HTTP_201_CREATED)
+async def create_captcha(response: Response, ctx: AuthContextDep) -> ApiResponse[CaptchaData]:
+    """生成图形验证码：4 位字符，不区分大小写，2 分钟内有效，校验一次即作废（无论对错）。"""
+    issued = await issue_captcha(ctx.captcha_store)
+    response.headers["Cache-Control"] = "no-store"
+    return ApiResponse.ok(CaptchaData.model_validate(issued))
+
+
 @router.post(
     "/auth/login",
     responses=error_responses(
         ErrorCode.AUTH_BAD_CREDENTIALS,
+        ErrorCode.AUTH_CAPTCHA_INVALID,
         ErrorCode.AUTH_LOGIN_RATE_LIMITED,
         ErrorCode.VALIDATION_FAILED,
     ),
@@ -46,7 +60,13 @@ async def login(
     body: LoginRequest, request: Request, response: Response, db: SessionDep, ctx: AuthContextDep
 ) -> ApiResponse[TokenPair]:
     issued = await service.login(
-        db, ctx, body.username, body.password, _client_ip(request), datetime.now(UTC)
+        db,
+        ctx,
+        body.username,
+        body.password,
+        _client_ip(request),
+        datetime.now(UTC),
+        body.captcha,
     )
     _no_store(response)
     return ApiResponse.ok(TokenPair.model_validate(issued))
@@ -55,6 +75,7 @@ async def login(
 @router.post(
     "/auth/send-email-code",
     responses=error_responses(
+        ErrorCode.AUTH_CAPTCHA_INVALID,
         ErrorCode.AUTH_EMAIL_TAKEN,
         ErrorCode.AUTH_EMAIL_CODE_RATE_LIMITED,
         ErrorCode.UPSTREAM_ERROR,
@@ -72,6 +93,7 @@ async def send_email_code(
         EmailCodePurpose(body.purpose),
         _client_ip(request),
         datetime.now(UTC),
+        body.captcha,
     )
     return ApiResponse.ok()
 

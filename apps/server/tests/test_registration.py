@@ -14,6 +14,7 @@ from app.core.errors import AppError
 from app.modules.auth import registration
 from app.modules.auth.models import AuthSession, EmailCodePurpose, EmailVerificationCode
 from app.modules.users.models import User
+from tests.helpers import known_captcha, known_captcha_answer
 
 pytestmark = pytest.mark.db
 
@@ -29,7 +30,13 @@ def api(client, mailer):
 
 
 def _send(client, email: str = EMAIL):
-    return client.post("/api/v1/auth/send-email-code", json={"email": email, "purpose": "register"})
+    body = {"email": email, "purpose": "register", "captcha": known_captcha(client)}
+    return client.post("/api/v1/auth/send-email-code", json=body)
+
+
+def _login(client, account: str, password: str = PASSWORD):
+    body = {"username": account, "password": password, "captcha": known_captcha(client)}
+    return client.post("/api/v1/auth/login", json=body)
 
 
 def _register(client, code: str, username: str = "newbie", email: str = EMAIL, **overrides):
@@ -77,7 +84,7 @@ def test_send_code_rejects_bad_email_and_purpose(api, mailer):
         ErrorCode.VALIDATION_FAILED,
     )
     assert {"field": "email", "msg": "邮箱格式不正确"} in body["data"]["fields"]
-    assert {field["field"] for field in body["data"]["fields"]} == {"email", "purpose"}
+    assert {field["field"] for field in body["data"]["fields"]} == {"email", "purpose", "captcha"}
     assert mailer.sent == []
 
 
@@ -115,7 +122,13 @@ async def test_cooldown_daily_and_ip_limits(session_factory, auth_ctx):
     async def send(email: str, now: datetime, ip: str = "10.0.0.1") -> None:
         async with session_factory() as db:
             await registration.send_email_code(
-                db, auth_ctx, email, EmailCodePurpose.REGISTER, ip, now
+                db,
+                auth_ctx,
+                email,
+                EmailCodePurpose.REGISTER,
+                ip,
+                now,
+                await known_captcha_answer(auth_ctx),
             )
 
     async def wait_of(email: str, now: datetime, ip: str = "10.0.0.1") -> int:
@@ -174,10 +187,10 @@ def test_registered_user_logs_in_with_username_or_email(api, mailer):
     _register(api, mailer.last_code())
 
     for account in ("newbie", "NewBie@Example.com"):
-        response = api.post("/api/v1/auth/login", json={"username": account, "password": PASSWORD})
+        response = _login(api, account)
         assert response.status_code == 200, account
     _assert_error(
-        api.post("/api/v1/auth/login", json={"username": EMAIL, "password": "wrong-pass-1"}),
+        _login(api, EMAIL, "wrong-pass-1"),
         ErrorCode.AUTH_BAD_CREDENTIALS,
     )
 
@@ -236,7 +249,13 @@ async def test_only_latest_unexpired_code_is_valid(session_factory, auth_ctx, ma
     async def send(now: datetime) -> str:
         async with session_factory() as db:
             await registration.send_email_code(
-                db, auth_ctx, EMAIL, EmailCodePurpose.REGISTER, "127.0.0.1", now
+                db,
+                auth_ctx,
+                EMAIL,
+                EmailCodePurpose.REGISTER,
+                "127.0.0.1",
+                now,
+                await known_captcha_answer(auth_ctx),
             )
         return mailer.last_code()
 
@@ -265,7 +284,13 @@ async def test_only_latest_unexpired_code_is_valid(session_factory, auth_ctx, ma
 async def test_concurrent_registrations_with_same_code(session_factory, auth_ctx, mailer, sync_db):
     async with session_factory() as db:
         await registration.send_email_code(
-            db, auth_ctx, EMAIL, EmailCodePurpose.REGISTER, "127.0.0.1", T0
+            db,
+            auth_ctx,
+            EMAIL,
+            EmailCodePurpose.REGISTER,
+            "127.0.0.1",
+            T0,
+            await known_captcha_answer(auth_ctx),
         )
     code = mailer.last_code()
 

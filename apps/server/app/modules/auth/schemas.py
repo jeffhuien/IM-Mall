@@ -56,16 +56,33 @@ NewPassword = Annotated[
 ]
 
 
+class CaptchaAnswer(ApiModel):
+    """图形验证码的 ID 与用户输入的字符。"""
+
+    id: str = Field(min_length=1, max_length=64)
+    code: str = Field(min_length=1, max_length=16)
+
+
+class CaptchaData(ApiModel):
+    id: str
+    # data:image/png;base64,...，前端直接作为 img 的 src。
+    image: str
+    expires_in: int
+
+
 class LoginRequest(ApiModel):
     # 用户名或邮箱：含 @ 时按邮箱查找。上限与邮箱长度一致。
     username: str = Field(min_length=1, max_length=254)
     password: str = Field(min_length=1, max_length=128)
+    # 演示账号可以不填（密码本就公开，见 P1-06 2.5 节），其余账号必填。
+    captcha: CaptchaAnswer | None = None
 
 
 class SendEmailCodeRequest(ApiModel):
     email: Email
     # 以后的找回密码等用途在此追加取值。
     purpose: Literal["register"]
+    captcha: CaptchaAnswer
 
 
 class RegisterRequest(ApiModel):

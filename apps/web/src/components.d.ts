@@ -13,6 +13,7 @@ export {}
 declare module 'vue' {
   export interface GlobalComponents {
     AuthLayout: typeof import('./components/AuthLayout.vue')['default']
+    CaptchaInput: typeof import('./components/CaptchaInput.vue')['default']
     ElAlert: typeof import('element-plus/es')['ElAlert']
     ElButton: typeof import('element-plus/es')['ElButton']
     ElCard: typeof import('element-plus/es')['ElCard']
@@ -28,6 +29,7 @@ declare module 'vue' {
 // For TSX support
 declare global {
   const AuthLayout: typeof import('./components/AuthLayout.vue')['default']
+  const CaptchaInput: typeof import('./components/CaptchaInput.vue')['default']
   const ElAlert: typeof import('element-plus/es')['ElAlert']
   const ElButton: typeof import('element-plus/es')['ElButton']
   const ElCard: typeof import('element-plus/es')['ElCard']

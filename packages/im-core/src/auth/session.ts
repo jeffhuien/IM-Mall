@@ -6,6 +6,8 @@ import type { TokenStore } from "./token-store";
 export type AuthStatus = "restoring" | "anonymous" | "authenticated";
 export type CurrentUser = components["schemas"]["CurrentUser"];
 export type RegisterInput = components["schemas"]["RegisterRequest"];
+/** 图形验证码的 ID 与用户输入的字符。 */
+export type CaptchaAnswer = components["schemas"]["CaptchaAnswer"];
 type TokenPair = components["schemas"]["TokenPair"];
 
 export interface AuthSnapshot {
@@ -19,8 +21,8 @@ export interface AuthSession {
   getSnapshot(): AuthSnapshot;
   /** 应用启动时调用一次；不会抛错，结束时状态为 anonymous 或 authenticated。 */
   restore(): Promise<void>;
-  /** username 可以是用户名或邮箱。失败抛 ApiError 或 NetworkError。 */
-  login(username: string, password: string): Promise<void>;
+  /** username 可以是用户名或邮箱；非演示账号需要图形验证码。失败抛 ApiError 或 NetworkError。 */
+  login(username: string, password: string, captcha?: CaptchaAnswer): Promise<void>;
   /** 邮箱验证码注册，成功后直接处于登录状态。失败抛 ApiError 或 NetworkError。 */
   register(input: RegisterInput): Promise<void>;
   /** 服务端退出失败也会清除本地登录态，不会抛错。 */
@@ -147,8 +149,8 @@ export function createAuthSession(options: {
       }
     },
 
-    async login(username, password) {
-      await signIn(await post<TokenPair>("/v1/auth/login", { username, password }));
+    async login(username, password, captcha) {
+      await signIn(await post<TokenPair>("/v1/auth/login", { username, password, captcha }));
     },
 
     async register(input) {

@@ -10,6 +10,7 @@ from app.core.error_codes import ErrorCode
 from app.modules.auth.models import AuthSession, RefreshToken
 from app.modules.auth.tokens import create_access_token, hash_refresh_token
 from app.modules.users.models import User
+from tests.helpers import known_captcha
 
 pytestmark = pytest.mark.db
 
@@ -86,7 +87,10 @@ def test_wrong_password_unknown_user_and_disabled_user_look_identical(client, al
 
     responses = [
         _login(client, password="wrong-password"),
-        _login(client, username="nobody"),
+        client.post(
+            "/api/v1/auth/login",
+            json={"username": "nobody", "password": PASSWORD, "captcha": known_captcha(client)},
+        ),
         _login(client, username="dave"),
     ]
 

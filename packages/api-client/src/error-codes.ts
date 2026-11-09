@@ -38,6 +38,8 @@ export const ErrorCode = {
   AUTH_REFRESH_TOKEN_INVALID: 400101,
   /** 验证码错误或已失效 */
   AUTH_EMAIL_CODE_INVALID: 400102,
+  /** 图形验证码错误或已失效 */
+  AUTH_CAPTCHA_INVALID: 400103,
   /** 用户名已被使用 */
   AUTH_USERNAME_TAKEN: 409100,
   /** 该邮箱已注册 */

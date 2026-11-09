@@ -25,7 +25,8 @@ from app.core.mail import MailError, MailMessage, mask_email
 from app.modules.auth.context import AuthContext
 from app.modules.auth.models import EmailCodePurpose, EmailVerificationCode
 from app.modules.auth.passwords import hash_password
-from app.modules.auth.service import IssuedTokens, start_session
+from app.modules.auth.schemas import CaptchaAnswer
+from app.modules.auth.service import IssuedTokens, captcha_passed, start_session
 from app.modules.users.models import User
 
 logger = logging.getLogger("im_mall.auth")
@@ -111,7 +112,14 @@ async def send_email_code(
     purpose: EmailCodePurpose,
     ip: str,
     now: datetime,
+    captcha: CaptchaAnswer | None,
 ) -> None:
+    # 最先校验图形验证码：之后的“邮箱已注册”检查和发信都需要先过这一关。
+    # 验证码一次性，同一个验证码的并发请求只有一个能通过。
+    if not await captcha_passed(ctx, captcha):
+        logger.info("auth_email_code_rejected email=%s ip=%s reason=captcha", mask_email(email), ip)
+        raise AppError(ErrorCode.AUTH_CAPTCHA_INVALID)
+
     # 注册前就提示邮箱已注册，会暴露该邮箱是否注册过；用发送频率限制减缓枚举，见 P1-06 2.2 节。
     if await _taken(db, None, email):
         logger.info(

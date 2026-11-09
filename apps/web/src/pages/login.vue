@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { type components, ErrorCode } from "@im-mall/api-client";
-import { ApiError } from "@im-mall/im-core";
+import { ApiError, type CaptchaAnswer } from "@im-mall/im-core";
 import type { FormInstance, FormRules } from "element-plus";
 import { http } from "~/api/client";
+import CaptchaInput from "~/components/CaptchaInput.vue";
 
 definePage({ meta: { public: true, guestOnly: true } });
 
@@ -13,11 +14,17 @@ const router = useRouter();
 const { login } = useAuth();
 
 const formRef = ref<FormInstance>();
-const form = reactive({ username: "", password: "" });
+const form = reactive({ username: "", password: "", captcha: "" });
 const rules: FormRules<typeof form> = {
   username: [{ required: true, message: "请输入用户名或邮箱", trigger: "blur" }],
   password: [{ required: true, message: "请输入密码", trigger: "blur" }],
+  captcha: [
+    { required: true, message: "请输入图形验证码", trigger: "blur" },
+    { len: 4, message: "图形验证码为 4 位", trigger: "blur" },
+  ],
 };
+// 表单登录需要图形验证码；演示账号的密码本就公开，一键登录不需要（服务端同样免校验）。
+const captchaRef = ref<InstanceType<typeof CaptchaInput> | null>(null);
 
 const demo = ref<DemoAccounts | null>(null);
 // 正在登录的账号：表单登录为 "form"，演示账号为其用户名，用来只让被点击的那个显示加载状态。
@@ -35,13 +42,15 @@ function describeLoginError(error: unknown): string {
   return describeError(error);
 }
 
-async function signIn(username: string, password: string, source: string) {
+async function signIn(username: string, password: string, source: string, captcha?: CaptchaAnswer) {
   pending.value = source;
   errorText.value = "";
   try {
-    await login(username, password);
+    await login(username, password, captcha);
     await router.replace(safeRedirectPath(route.query.redirect));
   } catch (error) {
+    // 图形验证码校验一次即作废，失败后换一张。
+    if (captcha) captchaRef.value?.refresh();
     errorText.value = describeLoginError(error);
   } finally {
     pending.value = null;
@@ -50,7 +59,7 @@ async function signIn(username: string, password: string, source: string) {
 
 async function submitForm() {
   if (!(await formRef.value?.validate().catch(() => false))) return;
-  await signIn(form.username, form.password, "form");
+  await signIn(form.username, form.password, "form", captchaRef.value?.answer());
 }
 
 onMounted(async () => {
@@ -101,6 +110,9 @@ onMounted(async () => {
         <el-input v-model="form.password" type="password" placeholder="密码" autocomplete="current-password" show-password>
           <template #prefix><div class="i-carbon-locked" /></template>
         </el-input>
+      </el-form-item>
+      <el-form-item prop="captcha">
+        <CaptchaInput ref="captchaRef" v-model="form.captcha" />
       </el-form-item>
       <el-alert v-if="errorText" :title="errorText" type="error" :closable="false" show-icon class="mb-5" />
       <el-button type="primary" native-type="submit" :loading="pending === 'form'" :disabled="pending !== null && pending !== 'form'" class="w-full">登录</el-button>

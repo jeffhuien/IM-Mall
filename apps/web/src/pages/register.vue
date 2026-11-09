@@ -3,17 +3,21 @@ import { ErrorCode } from "@im-mall/api-client";
 import { ApiError } from "@im-mall/im-core";
 import type { FormInstance, FormItemRule, FormRules } from "element-plus";
 import { http } from "~/api/client";
+import CaptchaInput from "~/components/CaptchaInput.vue";
 
 definePage({ meta: { public: true, guestOnly: true } });
 
-// 邮箱注册：先发送验证码，再提交注册；成功后直接处于登录状态（docs/design/P1-06）。
+// 邮箱注册：填图形验证码后发送邮箱验证码，再提交注册；成功后直接处于登录状态（docs/design/P1-06）。
 const route = useRoute();
 const router = useRouter();
 const { register } = useAuth();
 
 const formRef = ref<FormInstance>();
-const form = reactive({ username: "", email: "", code: "", password: "", confirmPassword: "" });
+const form = reactive({ username: "", email: "", captcha: "", code: "", password: "", confirmPassword: "" });
 type Field = keyof typeof form;
+// 图形验证码只在发送邮箱验证码时使用，提交注册时不校验它（发送后它已作废并被清空）。
+const SUBMIT_FIELDS: Field[] = ["username", "email", "code", "password", "confirmPassword"];
+const captchaRef = ref<InstanceType<typeof CaptchaInput> | null>(null);
 
 const matchPassword: FormItemRule["validator"] = (_rule, value: string, callback) => {
   if (value !== form.password) callback(new Error("两次输入的密码不一致"));
@@ -28,6 +32,10 @@ const rules: FormRules<typeof form> = {
   email: [
     { required: true, message: "请输入邮箱", trigger: "blur" },
     { type: "email", message: "邮箱格式不正确", trigger: "blur" },
+  ],
+  captcha: [
+    { required: true, message: "请输入图形验证码", trigger: "blur" },
+    { len: 4, message: "图形验证码为 4 位", trigger: "blur" },
   ],
   code: [
     { required: true, message: "请输入验证码", trigger: "blur" },
@@ -67,6 +75,7 @@ const FIELD_OF_CODE: Partial<Record<number, Field>> = {
   [ErrorCode.AUTH_USERNAME_TAKEN]: "username",
   [ErrorCode.AUTH_EMAIL_TAKEN]: "email",
   [ErrorCode.AUTH_EMAIL_CODE_INVALID]: "code",
+  [ErrorCode.AUTH_CAPTCHA_INVALID]: "captcha",
 };
 
 /** 能对应到字段的错误标在输入框下并返回 true；否则返回 false，由调用方提示。 */
@@ -79,7 +88,8 @@ function showFieldErrors(error: unknown): boolean {
   }
   if (error.code === ErrorCode.VALIDATION_FAILED) {
     const fields = (error.data as { fields?: { field: string; msg: string }[] } | null)?.fields ?? [];
-    const known = fields.filter(item => item.field in form);
+    // 嵌套字段（如 captcha.code）标在顶层字段下。
+    const known = fields.map(item => ({ ...item, field: item.field.split(".")[0]! })).filter(item => item.field in form);
     for (const item of known) serverErrors[item.field as Field] = item.msg;
     return known.length > 0;
   }
@@ -91,15 +101,27 @@ const RESEND_SECONDS = 60;
 const countdown = useCountdown(RESEND_SECONDS);
 const sending = ref(false);
 
+/**
+ * 图形验证码校验一次即作废（无论对错）：每次发送后换一张。
+ * 等清空输入触发的 watch 先执行完，之后写入的服务端错误才不会被它清掉。
+ */
+async function renewCaptcha() {
+  captchaRef.value?.refresh();
+  await nextTick();
+}
+
 async function sendCode() {
-  if (!(await formRef.value?.validateField("email").catch(() => false))) return;
-  await clearServerErrors("email");
+  if (!(await formRef.value?.validateField(["email", "captcha"]).catch(() => false))) return;
+  await clearServerErrors("email", "captcha");
   sending.value = true;
   try {
-    await http.post("/v1/auth/send-email-code", { email: form.email, purpose: "register" }, { skipAuth: true });
+    const body = { email: form.email, purpose: "register", captcha: captchaRef.value?.answer() };
+    await http.post("/v1/auth/send-email-code", body, { skipAuth: true });
+    await renewCaptcha();
     countdown.start(RESEND_SECONDS);
     ElMessage.success("验证码已发送，请查收邮件");
   } catch (error) {
+    await renewCaptcha();
     const retryAfter = error instanceof ApiError && error.code === ErrorCode.AUTH_EMAIL_CODE_RATE_LIMITED ? (error.data as { retryAfter?: number } | null)?.retryAfter : undefined;
     if (retryAfter) countdown.start(retryAfter);
     if (!showFieldErrors(error)) ElMessage.error(describeError(error));
@@ -112,7 +134,7 @@ const submitting = ref(false);
 const errorText = ref("");
 
 async function submit() {
-  if (!(await formRef.value?.validate().catch(() => false))) return;
+  if (!(await formRef.value?.validateField(SUBMIT_FIELDS).catch(() => false))) return;
   await clearServerErrors();
   submitting.value = true;
   errorText.value = "";
@@ -140,9 +162,12 @@ async function submit() {
           <template #prefix><div class="i-carbon-email" /></template>
         </el-input>
       </el-form-item>
+      <el-form-item prop="captcha" :error="serverErrors.captcha">
+        <CaptchaInput ref="captchaRef" v-model="form.captcha" />
+      </el-form-item>
       <el-form-item prop="code" :error="serverErrors.code">
         <div class="w-full flex gap-2">
-          <el-input v-model="form.code" placeholder="6 位验证码" maxlength="6" inputmode="numeric" autocomplete="one-time-code" class="flex-1">
+          <el-input v-model="form.code" placeholder="6 位邮箱验证码" maxlength="6" inputmode="numeric" autocomplete="one-time-code" class="flex-1">
             <template #prefix><div class="i-carbon-security" /></template>
           </el-input>
           <el-button class="!ml-0 w-28 shrink-0" :loading="sending" :disabled="countdown.isActive.value" @click="sendCode">

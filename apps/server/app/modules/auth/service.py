@@ -16,8 +16,10 @@ from app.core.config import Settings
 from app.core.error_codes import ErrorCode
 from app.core.errors import AppError
 from app.modules.auth.context import AuthContext
+from app.modules.auth.demo import DEMO_USERNAMES
 from app.modules.auth.models import AuthSession, ClientType, RefreshToken, RevokedReason
 from app.modules.auth.passwords import verify_password
+from app.modules.auth.schemas import CaptchaAnswer
 from app.modules.auth.tokens import create_access_token, hash_refresh_token, new_refresh_token
 from app.modules.users.models import User
 
@@ -92,6 +94,11 @@ async def _revoke(
     await db.commit()
 
 
+async def captcha_passed(ctx: AuthContext, captcha: CaptchaAnswer | None) -> bool:
+    """校验图形验证码；验证码随即作废，无论对错。"""
+    return captcha is not None and await ctx.captcha_store.verify(captcha.id, captcha.code)
+
+
 async def start_session(
     db: AsyncSession, user_id: int, settings: Settings, now: datetime
 ) -> tuple[AuthSession, IssuedTokens]:
@@ -109,9 +116,15 @@ async def start_session(
 
 
 async def login(
-    db: AsyncSession, ctx: AuthContext, username: str, password: str, ip: str, now: datetime
+    db: AsyncSession,
+    ctx: AuthContext,
+    username: str,
+    password: str,
+    ip: str,
+    now: datetime,
+    captcha: CaptchaAnswer | None = None,
 ) -> IssuedTokens:
-    """username 为用户名或邮箱，含 @ 时按邮箱查找。"""
+    """username 为用户名或邮箱，含 @ 时按邮箱查找。演示账号可以不带图形验证码。"""
     settings = ctx.settings
     username = username.strip().lower()
 
@@ -123,6 +136,14 @@ async def login(
             data={"retryAfter": retry_after},
             headers={"Retry-After": str(retry_after)},
         )
+
+    # 演示账号的密码本就公开，验证码挡不住任何人，免填以保留一键登录；带了就照常校验。
+    # 验证码错误不计入失败次数：它不涉及密码，计入会让输错验证码的用户被锁定。
+    if (captcha is not None or username not in DEMO_USERNAMES) and not await captcha_passed(
+        ctx, captcha
+    ):
+        logger.info("auth_login_failed username=%s ip=%s reason=captcha", username, ip)
+        raise AppError(ErrorCode.AUTH_CAPTCHA_INVALID)
 
     # 用户名不允许出现 @，两种登录名不会混淆。
     column = User.email if "@" in username else User.username

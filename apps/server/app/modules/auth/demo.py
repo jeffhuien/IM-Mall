@@ -16,3 +16,4 @@ DEMO_ACCOUNTS: tuple[DemoAccount, ...] = (
     DemoAccount(username="carol", display_name="Carol"),
     DemoAccount(username="dave", display_name="Dave"),
 )
+DEMO_USERNAMES = frozenset(account.username for account in DEMO_ACCOUNTS)

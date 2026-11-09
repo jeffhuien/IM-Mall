@@ -38,6 +38,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/captchas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Captcha
+         * @description 生成图形验证码：4 位字符，不区分大小写，2 分钟内有效，校验一次即作废（无论对错）。
+         */
+        post: operations["create_captcha_api_v1_captchas_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/login": {
         parameters: {
             query?: never;
@@ -172,6 +192,22 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** ApiResponse[CaptchaData] */
+        ApiResponse_CaptchaData_: {
+            /**
+             * Code
+             * @default 0
+             */
+            code: number;
+            data?: components["schemas"]["CaptchaData"] | null;
+            /**
+             * Msg
+             * @default ok
+             */
+            msg: string;
+            /** Requestid */
+            requestId: string;
+        };
         /** ApiResponse[CurrentUser] */
         ApiResponse_CurrentUser_: {
             /**
@@ -269,6 +305,25 @@ export interface components {
             /** Requestid */
             requestId: string;
         };
+        /**
+         * CaptchaAnswer
+         * @description 图形验证码的 ID 与用户输入的字符。
+         */
+        CaptchaAnswer: {
+            /** Id */
+            id: string;
+            /** Code */
+            code: string;
+        };
+        /** CaptchaData */
+        CaptchaData: {
+            /** Id */
+            id: string;
+            /** Image */
+            image: string;
+            /** Expiresin */
+            expiresIn: number;
+        };
         /** CurrentUser */
         CurrentUser: {
             /** Id */
@@ -321,6 +376,7 @@ export interface components {
             username: string;
             /** Password */
             password: string;
+            captcha?: components["schemas"]["CaptchaAnswer"] | null;
         };
         /** ReadyStatus */
         ReadyStatus: {
@@ -354,6 +410,7 @@ export interface components {
              * @constant
              */
             purpose: "register";
+            captcha: components["schemas"]["CaptchaAnswer"];
         };
         /** TokenPair */
         TokenPair: {
@@ -428,6 +485,26 @@ export interface operations {
             };
         };
     };
+    create_captcha_api_v1_captchas_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_CaptchaData_"];
+                };
+            };
+        };
+    };
     login_api_v1_auth_login_post: {
         parameters: {
             query?: never;
@@ -450,7 +527,7 @@ export interface operations {
                     "application/json": components["schemas"]["ApiResponse_TokenPair_"];
                 };
             };
-            /** @description 400100 用户名或密码错误 */
+            /** @description 400100 用户名或密码错误；400103 图形验证码错误或已失效 */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -499,6 +576,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponse_NoneType_"];
+                };
+            };
+            /** @description 400103 图形验证码错误或已失效 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
             /** @description 409101 该邮箱已注册 */
