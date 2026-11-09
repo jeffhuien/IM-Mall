@@ -38,7 +38,7 @@ infra/local/mysql-init/    容器首次初始化时执行的 SQL（创建测试�
 
 ## 本地运行
 
-前置：uv、pnpm 12、Node 24、Docker（可在 WSL 中运行）。
+前置：uv、Python 3.14（uv 会按 `requires-python` 自动下载）、pnpm 12、Node 24、Docker（可在 WSL 中运行）。
 
 1. 准备 MySQL（9.x，utf8mb4）。二选一：
 
@@ -75,6 +75,8 @@ infra/local/mysql-init/    容器首次初始化时执行的 SQL（创建测试�
    uv run python -m app.scripts.seed_demo_users   # 创建/重置演示账号，可重复执行
    uv run uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
    ~~~
+
+   主键为应用生成的 UUIDv7（见 docs/design/adr/ADR-006）。从更早的版本升级时，迁移 `ef559f58b36f use uuidv7 primary keys` 把现有的整数 ID 换成 UUIDv7，保留全部数据（包括登录会话）；已登录的页面会自动刷新令牌，不需要重新登录。MySQL 的 DDL 不在事务中执行，执行前建议先备份数据库。
 
    之后启动 API 也可以在仓库根目录执行 `pnpm dev:server`。它用 watchfiles 而不是 `uvicorn --reload` 实现热重载：uvicorn 在 Windows 上重载时会向整个控制台广播 Ctrl+C，经 pnpm 启动时 pnpm 也会随之退出（见 app/scripts/dev_server.py）。
 

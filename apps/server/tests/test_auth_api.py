@@ -7,6 +7,7 @@ from sqlalchemy import select, update
 
 from app.core.config import get_settings
 from app.core.error_codes import ErrorCode
+from app.db.ids import new_id
 from app.modules.auth.models import AuthSession, RefreshToken
 from app.modules.auth.tokens import create_access_token, hash_refresh_token
 from app.modules.users.models import User
@@ -204,7 +205,7 @@ def test_me_without_token(client):
 
 def test_me_with_expired_token(client, alice):
     issued = datetime.now(UTC) - timedelta(hours=1)
-    token = create_access_token(alice.id, "s" * 32, get_settings(), issued)
+    token = create_access_token(alice.id, new_id(), get_settings(), issued)
 
     response = client.get("/api/v1/users/me", headers={"Authorization": f"Bearer {token}"})
 
@@ -236,7 +237,7 @@ def test_me_returns_camel_case_current_user(client, alice):
 
     assert response.status_code == 200
     assert _data(response) == {
-        "id": alice.id,
+        "id": str(alice.id),
         "username": "alice",
         "displayName": "Alice",
         "email": None,

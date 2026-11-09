@@ -10,6 +10,7 @@ import pytest
 
 from app.core.config import get_settings
 from app.core.error_codes import ErrorCode
+from app.db.ids import new_id
 from app.modules.auth.passwords import password_hash, verify_password
 from app.modules.auth.rate_limit import InMemoryLoginAttemptLimiter
 from app.modules.auth.tokens import (
@@ -22,12 +23,20 @@ from app.modules.auth.tokens import (
 
 SETTINGS = get_settings()
 SECRET = SETTINGS.jwt_secret.get_secret_value()
-SID = "3b6f0c1d9e8a4f2b8c7d6e5f4a3b2c1d"
+USER_ID = new_id()
+SID = new_id()
 
 
 def _claims(**overrides) -> dict:
     now = int(datetime.now(UTC).timestamp())
-    claims = {"sub": "42", "sid": SID, "type": "access", "jti": "j", "iat": now, "exp": now + 900}
+    claims = {
+        "sub": str(USER_ID),
+        "sid": str(SID),
+        "type": "access",
+        "jti": "j",
+        "iat": now,
+        "exp": now + 900,
+    }
     claims.update(overrides)
     return {key: value for key, value in claims.items() if value is not None}
 
@@ -44,9 +53,9 @@ def _decode_error(token: str) -> ErrorCode:
 
 def test_access_token_round_trip():
     now = datetime.now(UTC)
-    claims = decode_access_token(create_access_token(42, SID, SETTINGS, now), SETTINGS)
+    claims = decode_access_token(create_access_token(USER_ID, SID, SETTINGS, now), SETTINGS)
 
-    assert claims.user_id == 42
+    assert claims.user_id == USER_ID
     assert claims.session_id == SID
     assert len(claims.jti) == 32
     assert claims.expires_at == datetime.fromtimestamp(int(now.timestamp()) + 900, UTC)
@@ -55,14 +64,17 @@ def test_access_token_round_trip():
 def test_expired_access_token():
     issued = datetime.now(UTC) - timedelta(seconds=901)
 
-    assert _decode_error(create_access_token(42, SID, SETTINGS, issued)) is ErrorCode.TOKEN_EXPIRED
+    assert (
+        _decode_error(create_access_token(USER_ID, SID, SETTINGS, issued))
+        is ErrorCode.TOKEN_EXPIRED
+    )
 
 
 def _tampered() -> str:
-    header, payload, signature = create_access_token(42, SID, SETTINGS, datetime.now(UTC)).split(
-        "."
-    )
-    forged = _b64({**json.loads(base64.urlsafe_b64decode(payload + "==")), "sub": "1"})
+    header, payload, signature = create_access_token(
+        USER_ID, SID, SETTINGS, datetime.now(UTC)
+    ).split(".")
+    forged = _b64({**json.loads(base64.urlsafe_b64decode(payload + "==")), "sub": str(new_id())})
     return f"{header}.{forged}.{signature}"
 
 
@@ -75,7 +87,15 @@ def _tampered() -> str:
         ),
         pytest.param(lambda: jwt.encode(_claims(), "another-secret-" * 3), id="wrong-secret"),
         pytest.param(lambda: jwt.encode(_claims(type="refresh"), SECRET), id="wrong-type"),
-        pytest.param(lambda: jwt.encode(_claims(sub="abc"), SECRET), id="non-numeric-sub"),
+        pytest.param(lambda: jwt.encode(_claims(sub="abc"), SECRET), id="non-uuid-sub"),
+        pytest.param(lambda: jwt.encode(_claims(sub="42"), SECRET), id="numeric-sub"),
+        pytest.param(
+            lambda: jwt.encode(_claims(sub=str(USER_ID).upper()), SECRET), id="uppercase-sub"
+        ),
+        pytest.param(
+            lambda: jwt.encode(_claims(sub=USER_ID.hex), SECRET), id="sub-without-hyphens"
+        ),
+        pytest.param(lambda: jwt.encode(_claims(sid="s" * 32), SECRET), id="non-uuid-sid"),
         pytest.param(lambda: jwt.encode(_claims(sub=42), SECRET), id="non-string-sub"),
         pytest.param(lambda: jwt.encode(_claims(sid=None), SECRET), id="missing-sid"),
         pytest.param(lambda: jwt.encode(_claims(jti=None), SECRET), id="missing-jti"),

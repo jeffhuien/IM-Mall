@@ -1,8 +1,10 @@
+from uuid import UUID
+
 from app.core.schemas import ApiModel
 
 
 class CurrentUser(ApiModel):
-    id: int
+    id: UUID
     username: str
     display_name: str
     # 演示账号没有邮箱。

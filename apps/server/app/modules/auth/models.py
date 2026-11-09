@@ -1,10 +1,10 @@
 """登录会话及其 refresh token（见 docs/design/P1-01 3.2、3.3 节与 ADR-001），以及邮箱验证码。"""
 
+import uuid
 from datetime import datetime
 from enum import StrEnum
 
 from sqlalchemy import (
-    BigInteger,
     CheckConstraint,
     ForeignKey,
     Index,
@@ -16,7 +16,8 @@ from sqlalchemy.dialects.mysql import CHAR
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
-from app.db.types import UtcDateTime, str_enum
+from app.db.ids import new_id
+from app.db.types import UtcDateTime, UuidStr, str_enum
 
 
 class ClientType(StrEnum):
@@ -43,12 +44,15 @@ class AuthSession(Base):
         {"comment": "登录会话：一次登录一行；吊销这一行，本次登录的所有 refresh token 随之失效"},
     )
 
-    # uuid4().hex，即 JWT 的 sid；用随机串避免被枚举。
-    id: Mapped[str] = mapped_column(
-        CHAR(32), primary_key=True, comment="会话 ID（uuid4 十六进制），即 access token 中的 sid"
+    # 即 JWT 的 sid。UUIDv7 除时间戳外有 74 位随机数，不能从一个 sid 推出别的 sid。
+    id: Mapped[uuid.UUID] = mapped_column(
+        UuidStr,
+        primary_key=True,
+        default=new_id,
+        comment="会话 ID（UUIDv7，由应用生成），即 access token 中的 sid",
     )
-    user_id: Mapped[int] = mapped_column(
-        BigInteger, ForeignKey("users.id", ondelete="CASCADE"), comment="所属用户 ID"
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UuidStr, ForeignKey("users.id", ondelete="CASCADE"), comment="所属用户 ID"
     )
     client_type: Mapped[ClientType] = mapped_column(
         str_enum(ClientType), comment="客户端类型：web 网页；desktop 桌面端；mobile 移动端"
@@ -97,8 +101,8 @@ class EmailVerificationCode(Base):
         {"comment": "邮箱验证码：一次发送一行，只存哈希；同一邮箱同一用途只有最新一行有效"},
     )
 
-    id: Mapped[int] = mapped_column(
-        BigInteger, primary_key=True, autoincrement=True, comment="验证码 ID"
+    id: Mapped[uuid.UUID] = mapped_column(
+        UuidStr, primary_key=True, default=new_id, comment="验证码 ID（UUIDv7，由应用生成）"
     )
     email: Mapped[str] = mapped_column(String(254), comment="收件邮箱（小写）")
     purpose: Mapped[EmailCodePurpose] = mapped_column(
@@ -127,11 +131,11 @@ class RefreshToken(Base):
     __tablename__ = "refresh_tokens"
     __table_args__ = {"comment": "refresh token：每次刷新新增一行，旧行记录轮换时间；只存哈希"}
 
-    id: Mapped[int] = mapped_column(
-        BigInteger, primary_key=True, autoincrement=True, comment="令牌 ID"
+    id: Mapped[uuid.UUID] = mapped_column(
+        UuidStr, primary_key=True, default=new_id, comment="令牌 ID（UUIDv7，由应用生成）"
     )
-    session_id: Mapped[str] = mapped_column(
-        CHAR(32), ForeignKey("auth_sessions.id", ondelete="CASCADE"), comment="所属登录会话 ID"
+    session_id: Mapped[uuid.UUID] = mapped_column(
+        UuidStr, ForeignKey("auth_sessions.id", ondelete="CASCADE"), comment="所属登录会话 ID"
     )
     # sha256(token).hexdigest()；令牌原文不落库。
     token_hash: Mapped[str] = mapped_column(

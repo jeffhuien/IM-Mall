@@ -7,7 +7,7 @@
 import logging
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from uuid import uuid4
+from uuid import UUID
 
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import Settings
 from app.core.error_codes import ErrorCode
 from app.core.errors import AppError
+from app.db.ids import new_id
 from app.modules.auth.context import AuthContext
 from app.modules.auth.models import AuthSession, ClientType, RefreshToken, RevokedReason
 from app.modules.auth.passwords import verify_password
@@ -37,7 +38,7 @@ def _invalid_refresh_token() -> AppError:
 
 
 def _issue_tokens(
-    db: AsyncSession, auth_session: AuthSession, user_id: int, settings: Settings, now: datetime
+    db: AsyncSession, auth_session: AuthSession, user_id: UUID, settings: Settings, now: datetime
 ) -> IssuedTokens:
     refresh_token = new_refresh_token()
     db.add(
@@ -58,7 +59,7 @@ def _issue_tokens(
 
 async def _find_session_for_token(
     db: AsyncSession, token_hash: str
-) -> tuple[int, AuthSession] | None:
+) -> tuple[UUID, AuthSession] | None:
     """不加锁地按哈希查找令牌，再锁定所属会话。返回 (token_id, session)。"""
     row = (
         await db.execute(
@@ -94,11 +95,11 @@ async def captcha_passed(ctx: AuthContext, captcha: CaptchaAnswer | None) -> boo
 
 
 async def start_session(
-    db: AsyncSession, user_id: int, settings: Settings, now: datetime
+    db: AsyncSession, user_id: UUID, settings: Settings, now: datetime
 ) -> tuple[AuthSession, IssuedTokens]:
     """新建登录会话并签发第一对令牌，不提交事务。登录和注册共用。"""
     auth_session = AuthSession(
-        id=uuid4().hex,
+        id=new_id(),
         user_id=user_id,
         client_type=ClientType.WEB,
         expires_at=now + timedelta(days=settings.auth_session_max_days),

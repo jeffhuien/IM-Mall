@@ -1,13 +1,15 @@
 """用户账号：演示账号由 app.scripts.seed_demo_users 创建，其余由邮箱注册创建。"""
 
+import uuid
 from datetime import UTC, datetime
 from enum import StrEnum
 
-from sqlalchemy import BigInteger, String, text
+from sqlalchemy import String, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
-from app.db.types import UtcDateTime, str_enum
+from app.db.ids import new_id
+from app.db.types import UtcDateTime, UuidStr, str_enum
 
 
 def _utcnow() -> datetime:
@@ -23,8 +25,8 @@ class User(Base):
     __tablename__ = "users"
     __table_args__ = {"comment": "用户账号"}
 
-    id: Mapped[int] = mapped_column(
-        BigInteger, primary_key=True, autoincrement=True, comment="用户 ID"
+    id: Mapped[uuid.UUID] = mapped_column(
+        UuidStr, primary_key=True, default=new_id, comment="用户 ID（UUIDv7，由应用生成）"
     )
     # 小写，满足 ^[a-z0-9_]{3,32}$，由应用在写入前保证。
     username: Mapped[str] = mapped_column(

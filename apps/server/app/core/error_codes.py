@@ -50,7 +50,7 @@ class ErrorCode(IntEnum):
         return 200 if self is ErrorCode.OK else self.value // 1000
 
     @classmethod
-    def for_http_status(cls, status_code: int) -> "ErrorCode":
+    def for_http_status(cls, status_code: int) -> ErrorCode:
         """框架产生的 HTTP 错误（如路由不存在）对应的通用错误码。"""
         try:
             return cls(status_code * 1000)

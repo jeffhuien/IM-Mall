@@ -41,7 +41,7 @@ P1-01、P1-02 的主键有三种形式：users、refresh_tokens、email_verifica
 - 主键从 8 字节变为 36 字节。InnoDB 的二级索引都包含主键，每个二级索引条目也随之变大。选择 CHAR(36) 而不是 BINARY(16)（16 字节）是为了在数据库客户端里直接可读、可复制，接受这部分空间代价。P1 的数据量下差异可以忽略；数据量大时可以再评估迁移到 BINARY(16)。
 - ID 暴露了创建时间（精确到毫秒）。用户 ID 暴露注册时间，可以接受。
 - 需要 Python 3.14。部署镜像使用对应版本即可。
-- 现有数据不迁移（见下），本地开发库中注册的账号需要重新注册。
+- 迁移时 MySQL 的 DDL 不在事务中执行，中途失败时表可能停在中间状态，执行前需要备份。
 
 ## 落实
 
@@ -53,7 +53,7 @@ P1-01、P1-02 的主键有三种形式：users、refresh_tokens、email_verifica
 | app/db/ids.py | 新增 `new_id()` |
 | app/db/types.py | 新增 `UuidStr` |
 | users、auth、模型 | 四张表的主键与外键改为 `UuidStr`，`default=new_id`；列注释写明“UUIDv7” |
-| alembic | 新迁移 `use uuidv7 primary keys`：删除四张表后按新结构重建（不保留数据，downgrade 同样重建旧结构）。现有数据只有演示账号和本地测试注册，迁移后重新执行种子脚本 |
+| alembic | 新迁移 `use uuidv7 primary keys`，保留数据：每张表新增 UUID 列，按 (created_at, 旧 id) 顺序生成 UUIDv7（时间戳取自 created_at，严格递增），用 JOIN 映射外键，再删旧列、改名、重建主键和外键。登录会话和 refresh token 一并保留，旧 access token 失效后客户端自动刷新即可。downgrade 同样保留数据 |
 | app/modules/auth/tokens.py | `sub`、`sid` 按 UUID 生成与校验；`AccessClaims.user_id`、`session_id` 改为 `uuid.UUID` |
 | app/modules/auth/service.py | 会话 ID 改用 `new_id()` |
 | app/modules/users/schemas.py | `CurrentUser.id` 为 `UUID` |

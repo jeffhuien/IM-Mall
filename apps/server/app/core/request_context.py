@@ -8,7 +8,8 @@ from contextvars import ContextVar
 
 # 请求之外（如启动、种子脚本）的日志中显示为 "-"。
 request_id_var: ContextVar[str] = ContextVar("request_id", default="-")
-user_id_var: ContextVar[int | None] = ContextVar("user_id", default=None)
+# 用户 ID 的字符串形式（UUID），JSON 日志中直接输出为字符串。
+user_id_var: ContextVar[str | None] = ContextVar("user_id", default=None)
 
 
 def current_request_id() -> str:

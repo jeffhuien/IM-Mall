@@ -60,7 +60,7 @@ class Settings(BaseSettings):
         return value
 
     @model_validator(mode="after")
-    def check_mail(self) -> "Settings":
+    def check_mail(self) -> Settings:
         if self.mail_backend == "smtp":
             missing = [
                 name

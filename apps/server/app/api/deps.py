@@ -42,8 +42,8 @@ async def get_current_user(
     except AuthError as exc:
         raise AppError(exc.code, headers={"WWW-Authenticate": _bearer_challenge(exc.code)}) from exc
     # 之后的业务日志自动带上 user_id；访问日志在中间件中执行，从 request.state 读取。
-    user_id_var.set(user.id)
-    request.state.user_id = user.id
+    user_id_var.set(str(user.id))
+    request.state.user_id = str(user.id)
     return user
 
 

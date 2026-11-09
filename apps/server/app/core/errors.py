@@ -95,7 +95,7 @@ def _field_message(error: dict[str, Any]) -> str:
         return error["msg"]
     try:
         return template.format(**error.get("ctx", {}))
-    except (KeyError, IndexError):
+    except KeyError, IndexError:
         return error["msg"]
 
 

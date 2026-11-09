@@ -1,11 +1,10 @@
 """access token（JWT）与 refresh token 的基础函数。均为纯函数，不访问数据库。"""
 
 import hashlib
-import re
 import secrets
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import jwt
 
@@ -14,7 +13,6 @@ from app.core.error_codes import ErrorCode
 
 _ALGORITHM = "HS256"
 _REQUIRED_CLAIMS = ["sub", "sid", "type", "jti", "iat", "exp"]
-_DIGITS = re.compile(r"[0-9]+")
 
 
 class AuthError(Exception):
@@ -32,18 +30,18 @@ class AuthError(Exception):
 
 @dataclass(frozen=True)
 class AccessClaims:
-    user_id: int
-    session_id: str
+    user_id: UUID
+    session_id: UUID
     jti: str
     expires_at: datetime  # 带时区的 UTC 时间
 
 
-def create_access_token(user_id: int, session_id: str, settings: Settings, now: datetime) -> str:
+def create_access_token(user_id: UUID, session_id: UUID, settings: Settings, now: datetime) -> str:
     issued_at = int(now.timestamp())
     payload = {
-        # RFC 7519 要求 sub 是字符串，PyJWT 2.10 起会校验。
+        # RFC 7519 要求 sub 是字符串，PyJWT 2.10 起会校验。ID 为小写带连字符的 UUID（ADR-006）。
         "sub": str(user_id),
-        "sid": session_id,
+        "sid": str(session_id),
         "type": "access",
         "jti": uuid4().hex,
         "iat": issued_at,
@@ -66,21 +64,32 @@ def decode_access_token(token: str, settings: Settings) -> AccessClaims:
     except jwt.InvalidTokenError as exc:
         raise AuthError(ErrorCode.TOKEN_INVALID) from exc
 
-    sub, sid, jti = payload["sub"], payload["sid"], payload["jti"]
+    user_id, session_id = _parse_uuid(payload["sub"]), _parse_uuid(payload["sid"])
+    jti = payload["jti"]
     if (
         payload["type"] != "access"
-        or not isinstance(sub, str)
-        or not _DIGITS.fullmatch(sub)
-        or not isinstance(sid, str)
+        or user_id is None
+        or session_id is None
         or not isinstance(jti, str)
     ):
         raise AuthError(ErrorCode.TOKEN_INVALID)
     return AccessClaims(
-        user_id=int(sub),
-        session_id=sid,
+        user_id=user_id,
+        session_id=session_id,
         jti=jti,
         expires_at=datetime.fromtimestamp(payload["exp"], UTC),
     )
+
+
+def _parse_uuid(value: object) -> UUID | None:
+    """只接受签发时写入的标准形式（小写、带连字符），其他写法视为无效。"""
+    if not isinstance(value, str):
+        return None
+    try:
+        parsed = UUID(value)
+    except ValueError:
+        return None
+    return parsed if str(parsed) == value else None
 
 
 def new_refresh_token() -> str:

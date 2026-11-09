@@ -1,22 +1,20 @@
 """统一响应结构 {code, data, msg, requestId} 与列表、分页的 data 结构（接口规范第 3、4 节）。"""
 
-from typing import Any, Generic, TypeVar
+from typing import Any
 
 from app.core.error_codes import ErrorCode
 from app.core.request_context import current_request_id
 from app.core.schemas import ApiModel
 
-T = TypeVar("T")
 
-
-class ApiResponse(ApiModel, Generic[T]):
+class ApiResponse[T](ApiModel):
     code: int = ErrorCode.OK
     data: T | None = None
     msg: str = ErrorCode.OK.default_msg
     request_id: str
 
     @classmethod
-    def ok(cls, data: T | None = None) -> "ApiResponse[T]":
+    def ok(cls, data: T | None = None) -> ApiResponse[T]:
         return cls(data=data, request_id=current_request_id())
 
 
@@ -29,13 +27,13 @@ class ErrorResponse(ApiModel):
     request_id: str
 
 
-class ListData(ApiModel, Generic[T]):
+class ListData[T](ApiModel):
     """不分页的列表。"""
 
     rows: list[T]
 
 
-class PageData(ApiModel, Generic[T]):
+class PageData[T](ApiModel):
     """页码分页。"""
 
     rows: list[T]
@@ -44,7 +42,7 @@ class PageData(ApiModel, Generic[T]):
     total: int
 
 
-class CursorData(ApiModel, Generic[T]):
+class CursorData[T](ApiModel):
     """游标分页。nextCursor 为 null 表示没有更多数据。"""
 
     rows: list[T]

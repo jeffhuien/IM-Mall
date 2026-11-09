@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import async_engine_from_config
 from alembic import context
 from app.core.config import get_settings
 from app.db.models import Base
-from app.db.types import UtcDateTime
+from app.db.types import UtcDateTime, UuidStr
 
 config = context.config
 if config.config_file_name is not None:
@@ -22,6 +22,9 @@ def render_item(type_, obj, autogen_context):
     if type_ == "type" and isinstance(obj, UtcDateTime):
         autogen_context.imports.add("from sqlalchemy.dialects import mysql")
         return "mysql.DATETIME(fsp=6)"
+    if type_ == "type" and isinstance(obj, UuidStr):
+        autogen_context.imports.add("from sqlalchemy.dialects import mysql")
+        return 'mysql.CHAR(length=36, charset="ascii", collation="ascii_bin")'
     return False
 
 

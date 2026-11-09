@@ -53,7 +53,7 @@ def test_mask_email():
 
 
 class FakeSmtp:
-    instances: list["FakeSmtp"] = []
+    instances: list[FakeSmtp] = []
     error: Exception | None = None
 
     def __init__(self, host, port, timeout, context=None):

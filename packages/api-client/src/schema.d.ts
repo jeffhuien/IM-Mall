@@ -329,8 +329,11 @@ export interface components {
         };
         /** CurrentUser */
         CurrentUser: {
-            /** Id */
-            id: number;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
             /** Username */
             username: string;
             /** Displayname */
