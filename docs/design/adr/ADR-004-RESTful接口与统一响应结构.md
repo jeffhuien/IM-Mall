@@ -6,7 +6,7 @@
 
 ## 背景
 
-P1-01 1.1 按 PRD 3.7 实现了 OAuth 2.0（RFC 6749）风格的认证接口：
+P1-01 1.1 按 PRD 3.3 实现了 OAuth 2.0（RFC 6749）风格的认证接口：
 
 - 登录和刷新共用 `POST /api/auth/token`，以表单提交 `grant_type`，响应字段为 snake_case 的 `access_token` 等；退出为 `POST /api/auth/logout`。
 - 失败时返回 `{"error": {"code": "invalid_grant", "message": "..."}}`，成功时直接返回资源对象，两者结构不同。
@@ -44,9 +44,9 @@ P1-01 1.1 按 PRD 3.7 实现了 OAuth 2.0（RFC 6749）风格的认证接口：
 
 ### 负面
 
-- 不再兼容 OAuth 2.0 令牌接口：第三方 OAuth 客户端库无法直接对接。本项目只有自有的第一方客户端，没有这个需求；以后接入第三方客户端时，按 PRD 3.7 的说明另行实现授权码 + PKCE 端点。
+- 不再兼容 OAuth 2.0 令牌接口：第三方 OAuth 客户端库无法直接对接。本项目只有自有的第一方客户端，没有这个需求；以后接入第三方客户端时，按 PRD 3.3 的说明另行实现授权码 + PKCE 端点。
 - /api/docs 的 Authorize 不能再一键用户名密码登录：需要先调用登录接口，再把 accessToken 粘贴到 Authorize。
-- 与 PRD 3.7 的字面要求冲突，已同步修改 PRD（1.2）。
+- 与 PRD 3.3 的字面要求冲突，已同步修改 PRD（1.2）。
 
 ### 中性
 
@@ -74,5 +74,5 @@ P1-01 1.1 按 PRD 3.7 实现了 OAuth 2.0（RFC 6749）风格的认证接口：
 ## 参考
 
 - [接口规范](../../engineering/接口规范.md)
-- [第一阶段 PRD](../../PRD/P1-在线演示版.md) 3.7
+- [第一阶段 PRD](../../PRD/P1-在线演示版.md) 3.3
 - Google API Design Guide：Custom Methods（资源优先、动作例外的做法）
