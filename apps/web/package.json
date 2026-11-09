@@ -33,6 +33,7 @@
     "unplugin-auto-import": "catalog:",
     "unplugin-vue-components": "catalog:",
     "vite": "catalog:",
+    "vite-plugin-vue-devtools": "catalog:",
     "vitest": "catalog:",
     "vue-tsc": "catalog:"
   }

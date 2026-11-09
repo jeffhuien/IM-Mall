@@ -5,6 +5,7 @@ import UnoCSS from "unocss/vite";
 import AutoImport from "unplugin-auto-import/vite";
 import { ElementPlusResolver } from "unplugin-vue-components/resolvers";
 import Components from "unplugin-vue-components/vite";
+import VueDevTools from "vite-plugin-vue-devtools";
 import { defineConfig } from "vitest/config";
 import { VueRouterAutoImports } from "vue-router/unplugin";
 import VueRouter from "vue-router/vite";
@@ -36,6 +37,9 @@ export default defineConfig({
     }),
     Components({ resolvers: [elementResolver], dts: "src/components.d.ts" }),
     UnoCSS(),
+    // Vue DevTools：只在 dev server 中注入，点页面底部的浮标或按 Alt+Shift+D 打开；组件检查器点击元素可跳到编辑器（默认 VS Code）。
+    // 跑 vitest 时不加载，避免注入测试环境。
+    !process.env.VITEST && VueDevTools(),
   ],
   css: {
     preprocessorOptions: {
