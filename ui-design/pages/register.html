@@ -1,0 +1,328 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>注册 · IM Mall</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700&family=Open+Sans:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/element-plus@2.9.1/dist/index.css">
+  <script src="https://cdn.jsdelivr.net/npm/vue@3.5.13/dist/vue.global.prod.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/element-plus@2.9.1/dist/index.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/element-plus@2.9.1/dist/locale/zh-cn.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@element-plus/icons-vue@2.3.1/dist/index.iife.min.js"></script>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script>
+    // Tailwind 只负责布局；关闭 Preflight，避免覆盖 Element Plus 按钮背景色。
+    tailwind.config = {
+      corePlugins: { preflight: false },
+      theme: {
+        extend: {
+          colors: {
+            primary: { 50: '#EFF6FF', 100: '#DBEAFE', 200: '#BFDBFE', 300: '#93C5FD', 400: '#60A5FA', 600: '#2563EB', 700: '#1D4ED8', 800: '#1E40AF', 900: '#1E3A8A' },
+            ink: '#0F172A', muted: '#475569', subtle: '#64748B', line: '#E2E8F0', field: '#CBD5E1', canvas: '#F5F7FB', success: '#15803D',
+          },
+          fontFamily: {
+            sans: ['"Open Sans"', '"Noto Sans SC"', 'system-ui', 'sans-serif'],
+            display: ['Poppins', '"Noto Sans SC"', 'system-ui', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    /* 极简重置（代替 Preflight） */
+    *, ::before, ::after { box-sizing: border-box; border: 0 solid #E2E8F0; }
+    body { margin: 0; }
+    h1, h2, h3, p, ul, ol { margin: 0; }
+    ul, ol { padding: 0; list-style: none; }
+    a { color: inherit; text-decoration: none; }
+    button { font: inherit; color: inherit; background: none; padding: 0; cursor: pointer; }
+    [v-cloak] { display: none; }
+
+    /* Element Plus 主题：蓝色主色，错误色加深以满足 4.5:1 对比度 */
+    :root {
+      --el-color-primary: #2563EB;
+      --el-color-primary-light-3: #6692F1;
+      --el-color-primary-light-5: #92B1F5;
+      --el-color-primary-light-7: #BED0F9;
+      --el-color-primary-light-8: #D3E0FB;
+      --el-color-primary-light-9: #E9EFFD;
+      --el-color-primary-dark-2: #1E4FBC;
+      --el-color-danger: #DC2626;
+      --el-color-danger-light-3: #E76767;
+      --el-color-danger-light-5: #EE9393;
+      --el-color-danger-light-7: #F5BEBE;
+      --el-color-danger-light-8: #F8D4D4;
+      --el-color-danger-light-9: #FCE9E9;
+      --el-color-danger-dark-2: #B01E1E;
+      --el-color-error: #DC2626;
+      --el-color-error-light-3: #E76767;
+      --el-color-error-light-5: #EE9393;
+      --el-color-error-light-7: #F5BEBE;
+      --el-color-error-light-8: #F8D4D4;
+      --el-color-error-light-9: #FCE9E9;
+      --el-color-error-dark-2: #B01E1E;
+      --el-border-radius-base: 10px;
+      --el-component-size-large: 48px;
+      --el-font-family: "Open Sans", "Noto Sans SC", system-ui, sans-serif;
+      --el-text-color-primary: #0F172A;
+      --el-text-color-regular: #334155;
+      --el-text-color-placeholder: #94A3B8;
+      --el-border-color: #CBD5E1;
+    }
+    .el-form-item__label { font-weight: 500; }
+    .el-input--large { font-size: 15px; }
+    .el-button--large { font-size: 15px; font-weight: 600; }
+    .el-alert { border: 1px solid #BBF7D0; border-radius: 10px; padding: 12px 14px; }
+    .el-alert__title { font-size: 14px; line-height: 1.5; }
+    /* 带说明文字的表单项：说明在输入框下方，错误再往下 */
+    .form-help { font-size: 13px; line-height: 1.5; color: #64748B; margin-top: 6px; width: 100%; }
+    :focus-visible { outline: 2px solid #2563EB; outline-offset: 2px; }
+    @media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition-duration: 0s !important; animation-duration: 0s !important; } }
+  </style>
+</head>
+<body class="min-h-screen bg-canvas font-sans text-ink antialiased">
+  <div id="app" v-cloak class="flex min-h-screen">
+
+    <!-- 品牌介绍区：大屏显示 -->
+    <aside class="hidden w-[46%] max-w-[680px] flex-col justify-between gap-12 bg-primary-800 px-14 py-12 text-white lg:flex">
+      <a href="login.html" class="flex items-center gap-3 self-start rounded-lg">
+        <span class="flex h-10 w-10 items-center justify-center rounded-xl bg-white">
+          <svg class="h-[22px] w-[22px] text-primary-800" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"></path><path d="M8.5 12h.01M12 12h.01M15.5 12h.01"></path></svg>
+        </span>
+        <span class="font-display text-xl font-semibold tracking-tight">IM Mall</span>
+      </a>
+
+      <div class="flex max-w-[520px] flex-col gap-8">
+        <div class="flex flex-col gap-3.5">
+          <h2 class="font-display text-[40px] font-bold leading-tight">注册只需要<br>一个邮箱</h2>
+          <p class="text-base leading-relaxed text-primary-100">注册是可选的。只想看看效果，直接用登录页的演示账号就行。</p>
+        </div>
+
+        <ol class="flex flex-col">
+          <li v-for="(s, i) in steps" :key="i" class="flex gap-4 py-4" :class="i < steps.length - 1 ? 'border-b border-primary-200/25' : ''">
+            <span class="flex h-8 w-8 flex-none items-center justify-center rounded-full bg-white text-sm font-bold text-primary-800">{{ i + 1 }}</span>
+            <span class="flex flex-col gap-1">
+              <span class="text-base font-semibold">{{ s.title }}</span>
+              <span class="text-sm leading-relaxed text-primary-200">{{ s.desc }}</span>
+            </span>
+          </li>
+        </ol>
+
+        <div class="flex items-start gap-3 rounded-xl border border-primary-200/30 bg-white/[.08] px-4 py-3.5">
+          <el-icon :size="20" class="mt-px flex-none text-primary-300"><lock></lock></el-icon>
+          <p class="text-sm leading-relaxed text-primary-50">邮箱是我们采集的唯一个人信息，不会展示给其他用户，日志中也不记录完整地址。</p>
+        </div>
+      </div>
+
+      <p class="text-[13px] leading-relaxed text-primary-200">学习型演示项目。演示数据对所有访客可见，请勿填写真实敏感信息。</p>
+    </aside>
+
+    <!-- 表单区 -->
+    <main class="flex flex-1 items-center justify-center px-4 py-10 sm:px-6 lg:py-12">
+      <div class="flex w-full max-w-[420px] flex-col gap-7">
+
+        <a href="login.html" class="flex items-center gap-2.5 self-start rounded-lg lg:hidden">
+          <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-primary-600">
+            <svg class="h-5 w-5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"></path></svg>
+          </span>
+          <span class="font-display text-lg font-semibold">IM Mall</span>
+        </a>
+
+        <div class="flex flex-col gap-2">
+          <h1 class="font-display text-[28px] font-bold">创建账号</h1>
+          <p class="text-[15px] text-muted">已有账号？<el-link type="primary" href="login.html" :underline="false" class="!align-baseline !font-semibold">去登录</el-link></p>
+        </div>
+
+        <div ref="alertRef" tabindex="-1" v-if="done">
+          <el-alert type="success" title="注册成功，已自动登录（静态原型，不会跳转）" :closable="false" show-icon></el-alert>
+        </div>
+
+        <el-form ref="formRef" :model="form" :rules="rules" label-position="top" size="large" hide-required-asterisk @submit.prevent="onSubmit">
+          <el-form-item label="用户名" prop="username">
+            <el-input v-model="form.username" placeholder="例如 alice_2026" autocomplete="username" maxlength="32"></el-input>
+            <p class="form-help">3–32 位小写字母、数字或下划线，输入大写会自动转为小写</p>
+          </el-form-item>
+
+          <el-form-item label="邮箱" prop="email" :error="emailError">
+            <el-input v-model="form.email" type="email" placeholder="name@example.com" autocomplete="email" @input="emailError = ''"></el-input>
+          </el-form-item>
+
+          <el-form-item label="图形验证码" prop="captcha">
+            <div class="flex w-full gap-2.5">
+              <el-input ref="captchaInput" v-model="form.captcha" maxlength="4" placeholder="4 位字符" autocomplete="off" class="min-w-0 flex-1" input-style="letter-spacing: 2px"></el-input>
+              <button type="button" @click="refreshCaptcha" aria-label="看不清，换一张" title="看不清，换一张"
+                      class="h-12 w-32 flex-none overflow-hidden rounded-[10px] border border-field bg-primary-50 transition-colors hover:border-primary-400">
+                <svg width="126" height="46" viewBox="0 0 126 46" aria-hidden="true">
+                  <path d="M4 18 C 34 40, 70 6, 122 30" stroke="#93C5FD" stroke-width="1.5" fill="none"></path>
+                  <path d="M6 34 C 40 10, 84 40, 120 12" stroke="#BFDBFE" stroke-width="1.5" fill="none"></path>
+                  <text v-for="(c, i) in captcha" :key="i" :x="18 + i * 25" y="32" font-family="Georgia, serif" font-size="24" font-weight="700"
+                        :fill="captchaColors[i]" :transform="'rotate(' + captchaTilt[i] + ' ' + (26 + i * 25) + ' 26)'">{{ c }}</text>
+                </svg>
+              </button>
+            </div>
+            <p class="form-help">发送邮箱验证码前需要先填写</p>
+          </el-form-item>
+
+          <el-form-item label="邮箱验证码" prop="code" :error="codeError">
+            <div class="flex w-full gap-2.5">
+              <el-input ref="codeInput" v-model="form.code" maxlength="6" inputmode="numeric" placeholder="6 位数字" autocomplete="one-time-code" class="min-w-0 flex-1" input-style="letter-spacing: 4px" @input="codeError = ''"></el-input>
+              <el-button class="!w-32 flex-none !text-sm" :type="countdown > 0 ? 'info' : 'primary'" plain :disabled="countdown > 0" :loading="sending" @click="sendCode">{{ sendLabel }}</el-button>
+            </div>
+            <p v-if="countdown > 0" role="status" class="mt-1.5 flex w-full items-center gap-1.5 text-[13px] text-success">
+              <el-icon><circle-check></circle-check></el-icon>验证码已发送，请查收邮件（也请看看垃圾箱）
+            </p>
+          </el-form-item>
+
+          <el-form-item label="密码" prop="password">
+            <el-input v-model="form.password" type="password" show-password placeholder="设置登录密码" autocomplete="new-password" maxlength="64"></el-input>
+            <ul class="mt-2 flex w-full flex-wrap gap-x-4 gap-y-1 text-[13px]" aria-label="密码规则">
+              <li v-for="r in pwRules" :key="r.label" class="flex items-center gap-1.5" :class="r.ok ? 'text-success' : 'text-subtle'">
+                <el-icon v-if="r.ok"><check></check></el-icon>
+                <span v-else class="inline-block h-3 w-3 rounded-full border-2 border-current" aria-hidden="true"></span>
+                {{ r.label }}<span class="sr-only">{{ r.ok ? '（已满足）' : '（未满足）' }}</span>
+              </li>
+            </ul>
+          </el-form-item>
+
+          <el-button type="primary" native-type="submit" size="large" :loading="submitting" class="mt-1.5 w-full">{{ submitting ? '注册中…' : '注册并登录' }}</el-button>
+        </el-form>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    const { createApp, ref, reactive, computed, watch, nextTick, onBeforeUnmount } = Vue;
+    const POOL = 'ABCDEFGHJKMNPQRSTUVWXY3456789';
+    const randomCaptcha = () => Array.from({ length: 4 }, () => POOL.charAt(Math.floor(Math.random() * POOL.length)));
+
+    const app = createApp({
+      setup() {
+        const formRef = ref();
+        const alertRef = ref();
+        const captchaInput = ref();
+        const codeInput = ref();
+        const form = reactive({ username: '', email: '', captcha: '', code: '', password: '' });
+        const emailError = ref('');
+        const codeError = ref('');
+        const captcha = ref(['M', '4', 'R', '8']);
+        const sending = ref(false);
+        const sentOnce = ref(false);
+        const countdown = ref(0);
+        const submitting = ref(false);
+        const done = ref(false);
+        let timer = null;
+
+        // 输入规范化：用户名转小写，图形验证码转大写，邮箱验证码只留数字
+        watch(() => form.username, (v) => { const x = v.toLowerCase(); if (x !== v) form.username = x; });
+        watch(() => form.captcha, (v) => { const x = v.toUpperCase(); if (x !== v) form.captcha = x; });
+        watch(() => form.code, (v) => { const x = v.replace(/\D/g, '').slice(0, 6); if (x !== v) form.code = x; });
+
+        const check = (fn) => (rule, value, cb) => { const msg = fn(value || ''); msg ? cb(new Error(msg)) : cb(); };
+        const rules = {
+          username: [{ trigger: 'blur', validator: check((v) =>
+            !v ? '请输入用户名'
+              : v.length < 3 || v.length > 32 ? '用户名需为 3–32 位'
+              : /^[a-z0-9_]+$/.test(v) ? '' : '用户名只能包含小写字母、数字或下划线') }],
+          email: [
+            { required: true, whitespace: true, message: '请输入邮箱', trigger: 'blur' },
+            { type: 'email', message: '请输入正确的邮箱地址', trigger: 'blur' },
+          ],
+          captcha: [
+            { required: true, whitespace: true, message: '请输入图形验证码', trigger: 'blur' },
+            { len: 4, message: '图形验证码为 4 位字符', trigger: 'blur' },
+          ],
+          code: [{ trigger: 'blur', validator: check((v) => !v ? '请输入邮箱验证码' : /^\d{6}$/.test(v) ? '' : '邮箱验证码为 6 位数字') }],
+          password: [{ trigger: 'blur', validator: check((v) =>
+            !v ? '请输入密码'
+              : v.length < 8 || v.length > 64 ? '密码需为 8–64 位'
+              : /[A-Za-z]/.test(v) && /\d/.test(v) ? '' : '密码需同时包含字母和数字') }],
+        };
+
+        const pwRules = computed(() => {
+          const v = form.password;
+          return [
+            { label: '8–64 位', ok: v.length >= 8 && v.length <= 64 },
+            { label: '包含字母', ok: /[A-Za-z]/.test(v) },
+            { label: '包含数字', ok: /\d/.test(v) },
+          ];
+        });
+
+        const sendLabel = computed(() =>
+          sending.value ? '发送中…' : countdown.value > 0 ? countdown.value + ' 秒后重发' : sentOnce.value ? '重新发送' : '发送验证码');
+
+        function refreshCaptcha() {
+          captcha.value = randomCaptcha();
+          form.captcha = '';
+          formRef.value?.clearValidate('captcha');
+        }
+
+        // 后端超限时会返回需等待的秒数，这里直接从该秒数开始倒计时
+        function startCountdown(seconds) {
+          clearInterval(timer);
+          countdown.value = seconds;
+          timer = setInterval(() => {
+            countdown.value -= 1;
+            if (countdown.value <= 0) clearInterval(timer);
+          }, 1000);
+        }
+
+        async function sendCode() {
+          // 发送前需要有效邮箱和图形验证码
+          const ok = await formRef.value.validateField(['email', 'captcha']).catch(() => false);
+          if (!ok) return;
+          sending.value = true;
+          setTimeout(() => {
+            sending.value = false;
+            if (form.email.trim().toLowerCase() === 'taken@example.com') {
+              emailError.value = '该邮箱已注册';
+              refreshCaptcha();
+              return;
+            }
+            sentOnce.value = true;
+            startCountdown(60);
+            codeInput.value?.focus();
+          }, 600);
+        }
+
+        async function onSubmit() {
+          done.value = false;
+          const ok = await formRef.value.validate().catch(() => false);
+          if (!ok) return;
+          submitting.value = true;
+          setTimeout(async () => {
+            submitting.value = false;
+            if (form.code !== '123456') {
+              codeError.value = '验证码错误';
+              codeInput.value?.focus();
+              return;
+            }
+            done.value = true;
+            await nextTick();
+            alertRef.value?.focus();
+          }, 800);
+        }
+
+        onBeforeUnmount(() => clearInterval(timer));
+
+        return {
+          formRef, alertRef, captchaInput, codeInput, form, rules, emailError, codeError,
+          captcha, captchaColors: ['#1E3A8A', '#1D4ED8', '#1E40AF', '#1E3A8A'], captchaTilt: [9, -10, 7, -6],
+          sending, countdown, sendLabel, submitting, done, pwRules,
+          refreshCaptcha, sendCode, onSubmit,
+          steps: [
+            { title: '填写用户名和邮箱', desc: '用户名用于登录和被好友查找，注册后不能修改' },
+            { title: '输入邮箱验证码', desc: '6 位数字，10 分钟内有效，只有最新一封有效' },
+            { title: '设置密码，直接登录', desc: '之后可用用户名或邮箱登录' },
+          ],
+        };
+      },
+    });
+    app.use(ElementPlus, { locale: ElementPlusLocaleZhCn });
+    for (const [name, comp] of Object.entries(ElementPlusIconsVue)) app.component(name, comp);
+    app.mount('#app');
+  </script>
+</body>
+</html>

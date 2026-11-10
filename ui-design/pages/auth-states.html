@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>表单状态与基础样式 · IM Mall</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700&family=Open+Sans:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/element-plus@2.9.1/dist/index.css">
+  <script src="https://cdn.jsdelivr.net/npm/vue@3.5.13/dist/vue.global.prod.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/element-plus@2.9.1/dist/index.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/element-plus@2.9.1/dist/locale/zh-cn.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@element-plus/icons-vue@2.3.1/dist/index.iife.min.js"></script>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script>
+    tailwind.config = {
+      corePlugins: { preflight: false },
+      theme: {
+        extend: {
+          colors: {
+            primary: { 50: '#EFF6FF', 100: '#DBEAFE', 200: '#BFDBFE', 300: '#93C5FD', 400: '#60A5FA', 600: '#2563EB', 700: '#1D4ED8', 800: '#1E40AF', 900: '#1E3A8A' },
+            ink: '#0F172A', muted: '#475569', subtle: '#64748B', line: '#E2E8F0', field: '#CBD5E1', canvas: '#F5F7FB', success: '#15803D', danger: '#DC2626', warning: '#B45309',
+          },
+          fontFamily: {
+            sans: ['"Open Sans"', '"Noto Sans SC"', 'system-ui', 'sans-serif'],
+            display: ['Poppins', '"Noto Sans SC"', 'system-ui', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'ui-monospace', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    *, ::before, ::after { box-sizing: border-box; border: 0 solid #E2E8F0; }
+    body { margin: 0; }
+    h1, h2, h3, p, ul, ol, dl, dd { margin: 0; }
+    ul, ol { padding: 0; list-style: none; }
+    a { color: inherit; text-decoration: none; }
+    button { font: inherit; color: inherit; background: none; padding: 0; cursor: pointer; }
+    [v-cloak] { display: none; }
+
+    :root {
+      --el-color-primary: #2563EB;
+      --el-color-primary-light-3: #6692F1;
+      --el-color-primary-light-5: #92B1F5;
+      --el-color-primary-light-7: #BED0F9;
+      --el-color-primary-light-8: #D3E0FB;
+      --el-color-primary-light-9: #E9EFFD;
+      --el-color-primary-dark-2: #1E4FBC;
+      --el-color-danger: #DC2626;
+      --el-color-danger-light-3: #E76767;
+      --el-color-danger-light-5: #EE9393;
+      --el-color-danger-light-7: #F5BEBE;
+      --el-color-danger-light-8: #F8D4D4;
+      --el-color-danger-light-9: #FCE9E9;
+      --el-color-danger-dark-2: #B01E1E;
+      --el-color-error: #DC2626;
+      --el-color-error-light-3: #E76767;
+      --el-color-error-light-5: #EE9393;
+      --el-color-error-light-7: #F5BEBE;
+      --el-color-error-light-8: #F8D4D4;
+      --el-color-error-light-9: #FCE9E9;
+      --el-color-error-dark-2: #B01E1E;
+      --el-border-radius-base: 10px;
+      --el-component-size-large: 48px;
+      --el-font-family: "Open Sans", "Noto Sans SC", system-ui, sans-serif;
+      --el-text-color-primary: #0F172A;
+      --el-text-color-regular: #334155;
+      --el-text-color-placeholder: #94A3B8;
+      --el-border-color: #CBD5E1;
+    }
+    .el-form-item__label { font-weight: 500; }
+    .el-input--large { font-size: 15px; }
+    .el-button--large { font-size: 15px; font-weight: 600; }
+    .el-button + .el-button { margin-left: 0; }
+    .el-alert { border: 1px solid #FECACA; border-radius: 10px; padding: 12px 14px; }
+    .el-alert--warning.is-light { border-color: #FDE68A; color: #92400E; }
+    .el-alert--error.is-light, .el-alert--error.is-light .el-alert__description { color: #B91C1C; }
+    .el-alert__title { font-size: 14px; line-height: 1.5; }
+    .el-link.el-link--danger { color: #B91C1C; }
+    /* 静态展示“聚焦”状态 */
+    .demo-focus .el-input__wrapper { box-shadow: 0 0 0 1px var(--el-color-primary) inset, 0 0 0 3px rgba(37, 99, 235, .18); }
+    .state-label { font-size: 12px; color: #64748B; }
+    :focus-visible { outline: 2px solid #2563EB; outline-offset: 2px; }
+  </style>
+</head>
+<body class="min-h-screen bg-canvas font-sans text-ink antialiased">
+  <main id="app" v-cloak class="mx-auto flex max-w-[1312px] flex-col gap-8 px-4 py-10 sm:px-8 lg:py-14">
+
+    <header class="flex flex-col gap-2">
+      <el-link type="primary" href="../index.html" :underline="false" class="!self-start"><el-icon class="mr-1"><arrow-left></arrow-left></el-icon>页面索引</el-link>
+      <h1 class="font-display text-[32px] font-bold">表单状态与基础样式</h1>
+      <p class="text-[15px] text-muted">登录、注册两页共用。组件全部是 Element Plus，主题通过 <code class="font-mono text-sm">--el-color-*</code> 等 CSS 变量覆盖；后续页面沿用同一套。</p>
+    </header>
+
+    <!-- 基础样式 -->
+    <section class="grid gap-6 lg:grid-cols-2" aria-label="基础样式">
+      <div class="flex flex-col gap-4 rounded-2xl border bg-white p-6">
+        <h2 class="text-[15px] font-semibold text-slate-700">颜色</h2>
+        <div class="grid grid-cols-3 gap-3 sm:grid-cols-6">
+          <div v-for="c in colors" :key="c.name" class="flex flex-col gap-1.5">
+            <div class="h-12 rounded-[10px] border" :style="{ background: c.hex, borderColor: c.border || c.hex }"></div>
+            <span class="text-xs font-semibold">{{ c.name }}</span>
+            <span class="font-mono text-xs text-subtle">{{ c.hex }}</span>
+          </div>
+        </div>
+      </div>
+      <div class="flex flex-col gap-3.5 rounded-2xl border bg-white p-6">
+        <h2 class="text-[15px] font-semibold text-slate-700">字号、圆角与尺寸</h2>
+        <dl class="grid grid-cols-[96px_1fr] items-baseline gap-x-4 gap-y-3">
+          <dt class="text-xs text-subtle">页面标题</dt><dd class="font-display text-[28px] font-bold">登录 <span class="font-sans text-xs font-normal text-subtle">Poppins 28 / 700</span></dd>
+          <dt class="text-xs text-subtle">正文 · 输入</dt><dd class="text-[15px]">使用用户名或邮箱登录 <span class="text-xs text-subtle">Open Sans + Noto Sans SC 15</span></dd>
+          <dt class="text-xs text-subtle">辅助说明</dt><dd class="text-[13px] text-subtle">3–32 位小写字母、数字或下划线 · 13</dd>
+          <dt class="text-xs text-subtle">圆角</dt><dd class="text-sm"><code class="font-mono">--el-border-radius-base: 10px</code> · 卡片 16 · 头像圆形</dd>
+          <dt class="text-xs text-subtle">控件</dt><dd class="text-sm">表单统一 <code class="font-mono">size="large"</code>，<code class="font-mono">--el-component-size-large: 48px</code></dd>
+        </dl>
+      </div>
+    </section>
+
+    <!-- 状态 -->
+    <section class="grid gap-6 md:grid-cols-2 xl:grid-cols-3" aria-label="组件状态">
+
+      <article class="flex flex-col gap-1 rounded-2xl border bg-white p-6">
+        <h2 class="mb-3 text-[15px] font-semibold text-slate-700">输入框</h2>
+        <el-form label-position="top" size="large">
+          <el-form-item label="默认"><el-input placeholder="请输入密码"></el-input></el-form-item>
+          <el-form-item label="聚焦"><el-input model-value="alice" class="demo-focus"></el-input></el-form-item>
+          <el-form-item label="错误" error="用户名只能包含小写字母、数字或下划线"><el-input model-value="Alice-01"></el-input></el-form-item>
+          <el-form-item label="禁用" class="!mb-0"><el-input model-value="alice" disabled></el-input></el-form-item>
+        </el-form>
+      </article>
+
+      <article class="flex flex-col gap-3 rounded-2xl border bg-white p-6">
+        <h2 class="text-[15px] font-semibold text-slate-700">登录失败（表单顶部 el-alert）</h2>
+        <p class="text-[13px] leading-relaxed text-subtle">后端返回真实原因，提示放在标题下方、表单之上，出现时获得焦点；同时换一张图形验证码。</p>
+        <el-alert type="error" :closable="false" show-icon>
+          <template #title>账号不存在，请检查用户名或邮箱，或<el-link type="danger" href="register.html" class="!align-baseline !font-semibold">注册新账号</el-link></template>
+        </el-alert>
+        <el-alert type="error" title="密码错误" :closable="false" show-icon></el-alert>
+        <el-alert type="error" title="账号已停用" :closable="false" show-icon></el-alert>
+        <el-alert type="warning" title="失败次数过多，请稍后再试" :closable="false" show-icon></el-alert>
+      </article>
+
+      <article class="flex flex-col gap-1 rounded-2xl border bg-white p-6">
+        <h2 class="mb-3 text-[15px] font-semibold text-slate-700">图形验证码</h2>
+        <el-form label-position="top" size="large">
+          <el-form-item label="错误或已过期 · 自动换一张并清空输入" error="图形验证码错误，已换一张">
+            <div class="flex w-full gap-2.5">
+              <el-input placeholder="4 位字符" class="min-w-0 flex-1"></el-input>
+              <div class="flex h-12 w-32 flex-none items-center justify-center rounded-[10px] border border-field bg-primary-50 font-serif text-[22px] font-bold tracking-[6px] text-primary-900">W3XH</div>
+            </div>
+          </el-form-item>
+          <el-form-item label="加载中">
+            <div class="flex w-full gap-2.5">
+              <el-input placeholder="4 位字符" class="min-w-0 flex-1"></el-input>
+              <div class="flex h-12 w-32 flex-none items-center justify-center gap-1.5 rounded-[10px] border bg-slate-100 text-[13px] text-subtle"><el-icon class="is-loading"><loading></loading></el-icon>加载中</div>
+            </div>
+          </el-form-item>
+          <el-form-item label="加载失败" class="!mb-0">
+            <div class="flex w-full gap-2.5">
+              <el-input placeholder="4 位字符" class="min-w-0 flex-1"></el-input>
+              <button type="button" class="flex h-12 w-32 flex-none items-center justify-center gap-1 rounded-[10px] border border-dashed border-primary-300 bg-white text-[13px] font-semibold text-primary-700"><el-icon><refresh></refresh></el-icon>点击重试</button>
+            </div>
+          </el-form-item>
+        </el-form>
+      </article>
+
+      <article class="flex flex-col gap-3.5 rounded-2xl border bg-white p-6">
+        <h2 class="text-[15px] font-semibold text-slate-700">发送邮箱验证码</h2>
+        <div class="grid grid-cols-2 gap-3.5">
+          <div class="flex flex-col gap-1.5"><span class="state-label">可发送</span><el-button type="primary" plain size="large" class="!text-sm">发送验证码</el-button></div>
+          <div class="flex flex-col gap-1.5"><span class="state-label">发送中</span><el-button type="primary" plain size="large" loading class="!text-sm">发送中…</el-button></div>
+          <div class="flex flex-col gap-1.5"><span class="state-label">倒计时（60 秒）</span><el-button type="info" plain size="large" disabled class="!text-sm">45 秒后重发</el-button></div>
+          <div class="flex flex-col gap-1.5"><span class="state-label">倒计时结束</span><el-button type="primary" plain size="large" class="!text-sm">重新发送</el-button></div>
+        </div>
+        <p class="text-[13px] leading-relaxed text-subtle">后端返回需等待的秒数时，按钮直接进入对应倒计时。邮箱无效或未填图形验证码时，不发送，并在对应字段下提示。</p>
+      </article>
+
+      <article class="flex flex-col gap-1 rounded-2xl border bg-white p-6">
+        <h2 class="mb-3 text-[15px] font-semibold text-slate-700">邮箱</h2>
+        <el-form label-position="top" size="large">
+          <el-form-item label="已注册（发送验证码或注册时返回）" error="该邮箱已注册"><el-input model-value="name@example.com"></el-input></el-form-item>
+          <el-form-item label="格式不正确" error="请输入正确的邮箱地址"><el-input model-value="name@example"></el-input></el-form-item>
+          <el-form-item label="发送过于频繁" class="!mb-0">
+            <el-input model-value="name@example.com"></el-input>
+            <p class="mt-1.5 text-[13px] text-warning">发送太频繁，请 38 秒后再试</p>
+          </el-form-item>
+        </el-form>
+      </article>
+
+      <article class="flex flex-col gap-1 rounded-2xl border bg-white p-6">
+        <h2 class="mb-3 text-[15px] font-semibold text-slate-700">邮箱验证码</h2>
+        <el-form label-position="top" size="large">
+          <el-form-item label="已发送">
+            <el-input model-value="482" input-style="letter-spacing: 4px"></el-input>
+            <p class="mt-1.5 flex w-full items-center gap-1.5 text-[13px] text-success"><el-icon><circle-check></circle-check></el-icon>验证码已发送，请查收邮件（也请看看垃圾箱）</p>
+          </el-form-item>
+          <el-form-item label="错误" error="验证码错误"><el-input model-value="482913" input-style="letter-spacing: 4px"></el-input></el-form-item>
+          <el-form-item label="已失效（过期、错误 5 次或已使用）" error="验证码已失效，请重新获取" class="!mb-0"><el-input model-value="482913" input-style="letter-spacing: 4px"></el-input></el-form-item>
+        </el-form>
+      </article>
+
+      <article class="flex flex-col gap-3.5 rounded-2xl border bg-white p-6">
+        <h2 class="text-[15px] font-semibold text-slate-700">按钮</h2>
+        <div class="flex flex-col gap-1.5"><span class="state-label">主按钮</span><el-button type="primary" size="large">登录</el-button></div>
+        <div class="flex flex-col gap-1.5"><span class="state-label">提交中（loading 时禁止重复提交）</span><el-button type="primary" size="large" loading>登录中…</el-button></div>
+        <div class="flex flex-col gap-1.5"><span class="state-label">禁用</span><el-button type="primary" size="large" disabled>登录</el-button></div>
+        <div class="flex flex-col gap-1.5"><span class="state-label">次要按钮</span><el-button size="large">取消</el-button></div>
+      </article>
+
+      <article class="flex flex-col gap-1 rounded-2xl border bg-white p-6">
+        <h2 class="mb-3 text-[15px] font-semibold text-slate-700">用户名</h2>
+        <el-form label-position="top" size="large">
+          <el-form-item label="长度不符" error="用户名需为 3–32 位"><el-input model-value="al"></el-input></el-form-item>
+          <el-form-item label="已被使用（提交注册后返回）" error="该用户名已被使用" class="!mb-0"><el-input model-value="alice"></el-input></el-form-item>
+        </el-form>
+      </article>
+
+      <article class="flex flex-col gap-1 rounded-2xl border bg-white p-6">
+        <h2 class="mb-3 text-[15px] font-semibold text-slate-700">密码规则（随输入实时勾选）</h2>
+        <el-form label-position="top" size="large">
+          <el-form-item label="部分满足">
+            <el-input model-value="abcdef" type="password" class="demo-focus"></el-input>
+            <ul class="mt-2 flex w-full flex-wrap gap-x-4 gap-y-1 text-[13px]">
+              <li class="flex items-center gap-1.5 text-subtle"><span class="inline-block h-3 w-3 rounded-full border-2 border-current" aria-hidden="true"></span>8–64 位</li>
+              <li class="flex items-center gap-1.5 text-success"><el-icon><check></check></el-icon>包含字母</li>
+              <li class="flex items-center gap-1.5 text-subtle"><span class="inline-block h-3 w-3 rounded-full border-2 border-current" aria-hidden="true"></span>包含数字</li>
+            </ul>
+          </el-form-item>
+          <el-form-item label="提交时仍未满足" error="密码需同时包含字母和数字" class="!mb-0"><el-input model-value="abcdefgh" type="password"></el-input></el-form-item>
+        </el-form>
+      </article>
+    </section>
+  </main>
+
+  <script>
+    const app = Vue.createApp({
+      setup() {
+        return {
+          colors: [
+            { name: '主色', hex: '#2563EB' },
+            { name: '品牌面', hex: '#1E40AF' },
+            { name: '选中', hex: '#EFF6FF', border: '#DBEAFE' },
+            { name: '正文', hex: '#0F172A' },
+            { name: '页面底色', hex: '#F5F7FB', border: '#E2E8F0' },
+            { name: '错误', hex: '#DC2626' },
+          ],
+        };
+      },
+    });
+    app.use(ElementPlus, { locale: ElementPlusLocaleZhCn });
+    for (const [name, comp] of Object.entries(ElementPlusIconsVue)) app.component(name, comp);
+    app.mount('#app');
+  </script>
+</body>
+</html>

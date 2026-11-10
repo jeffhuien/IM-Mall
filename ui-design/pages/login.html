@@ -1,0 +1,314 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>登录 · IM Mall</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700&family=Open+Sans:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/element-plus@2.9.1/dist/index.css">
+  <script src="https://cdn.jsdelivr.net/npm/vue@3.5.13/dist/vue.global.prod.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/element-plus@2.9.1/dist/index.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/element-plus@2.9.1/dist/locale/zh-cn.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@element-plus/icons-vue@2.3.1/dist/index.iife.min.js"></script>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script>
+    // Tailwind 只负责布局；关闭 Preflight，避免覆盖 Element Plus 按钮背景色。
+    tailwind.config = {
+      corePlugins: { preflight: false },
+      theme: {
+        extend: {
+          colors: {
+            primary: { 50: '#EFF6FF', 100: '#DBEAFE', 200: '#BFDBFE', 300: '#93C5FD', 400: '#60A5FA', 600: '#2563EB', 700: '#1D4ED8', 800: '#1E40AF', 900: '#1E3A8A' },
+            ink: '#0F172A', muted: '#475569', subtle: '#64748B', line: '#E2E8F0', field: '#CBD5E1', canvas: '#F5F7FB',
+          },
+          fontFamily: {
+            sans: ['"Open Sans"', '"Noto Sans SC"', 'system-ui', 'sans-serif'],
+            display: ['Poppins', '"Noto Sans SC"', 'system-ui', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'ui-monospace', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    /* 极简重置（代替 Preflight） */
+    *, ::before, ::after { box-sizing: border-box; border: 0 solid #E2E8F0; }
+    body { margin: 0; }
+    h1, h2, h3, p, ul, ol { margin: 0; }
+    ul, ol { padding: 0; list-style: none; }
+    a { color: inherit; text-decoration: none; }
+    button { font: inherit; color: inherit; background: none; padding: 0; cursor: pointer; }
+    [v-cloak] { display: none; }
+
+    /* Element Plus 主题：蓝色主色，错误色加深以满足 4.5:1 对比度 */
+    :root {
+      --el-color-primary: #2563EB;
+      --el-color-primary-light-3: #6692F1;
+      --el-color-primary-light-5: #92B1F5;
+      --el-color-primary-light-7: #BED0F9;
+      --el-color-primary-light-8: #D3E0FB;
+      --el-color-primary-light-9: #E9EFFD;
+      --el-color-primary-dark-2: #1E4FBC;
+      --el-color-danger: #DC2626;
+      --el-color-danger-light-3: #E76767;
+      --el-color-danger-light-5: #EE9393;
+      --el-color-danger-light-7: #F5BEBE;
+      --el-color-danger-light-8: #F8D4D4;
+      --el-color-danger-light-9: #FCE9E9;
+      --el-color-danger-dark-2: #B01E1E;
+      --el-color-error: #DC2626;
+      --el-color-error-light-3: #E76767;
+      --el-color-error-light-5: #EE9393;
+      --el-color-error-light-7: #F5BEBE;
+      --el-color-error-light-8: #F8D4D4;
+      --el-color-error-light-9: #FCE9E9;
+      --el-color-error-dark-2: #B01E1E;
+      --el-border-radius-base: 10px;
+      --el-component-size-large: 48px;
+      --el-font-family: "Open Sans", "Noto Sans SC", system-ui, sans-serif;
+      --el-text-color-primary: #0F172A;
+      --el-text-color-regular: #334155;
+      --el-text-color-placeholder: #94A3B8;
+      --el-border-color: #CBD5E1;
+    }
+    .el-form-item__label { font-weight: 500; }
+    .el-input--large { font-size: 15px; }
+    .el-button--large { font-size: 15px; font-weight: 600; }
+    .el-alert--error.is-light, .el-alert--error.is-light .el-alert__description { color: #B91C1C; }
+    .el-alert { border: 1px solid #FECACA; border-radius: 10px; padding: 12px 14px; }
+    .el-alert--success.is-light { border-color: #BBF7D0; }
+    .el-alert__title { font-size: 14px; line-height: 1.5; }
+    .el-divider__text { background-color: #F5F7FB; }
+    .el-link.el-link--danger { color: #B91C1C; }
+    :focus-visible { outline: 2px solid #2563EB; outline-offset: 2px; }
+    @media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition-duration: 0s !important; animation-duration: 0s !important; } }
+  </style>
+</head>
+<body class="min-h-screen bg-canvas font-sans text-ink antialiased">
+  <div id="app" v-cloak class="flex min-h-screen">
+
+    <!-- 品牌介绍区：大屏显示 -->
+    <aside class="hidden w-[46%] max-w-[680px] flex-col justify-between gap-12 bg-primary-800 px-14 py-12 text-white lg:flex">
+      <a href="login.html" class="flex items-center gap-3 self-start rounded-lg">
+        <span class="flex h-10 w-10 items-center justify-center rounded-xl bg-white">
+          <svg class="h-[22px] w-[22px] text-primary-800" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"></path><path d="M8.5 12h.01M12 12h.01M15.5 12h.01"></path></svg>
+        </span>
+        <span class="font-display text-xl font-semibold tracking-tight">IM Mall</span>
+      </a>
+
+      <div class="flex max-w-[520px] flex-col gap-8">
+        <div class="flex flex-col gap-3.5">
+          <h2 class="font-display text-[40px] font-bold leading-tight">聊天与购物，<br>在一个窗口里完成</h2>
+          <p class="text-base leading-relaxed text-primary-100">私聊、群聊实时收发，断线重连后自动补齐消息；商城入口就在侧边栏。</p>
+        </div>
+
+        <!-- 聊天预览（装饰） -->
+        <div class="flex flex-col gap-3 rounded-2xl bg-white p-[18px] text-ink shadow-[0_20px_40px_rgba(15,23,42,.25)]" aria-hidden="true">
+          <div class="flex items-center gap-2.5 border-b pb-3">
+            <div class="flex h-8 w-8 items-center justify-center rounded-[10px] bg-primary-100 text-[13px] font-bold text-primary-800">群</div>
+            <div class="flex flex-col">
+              <span class="text-sm font-semibold">周末出游小组</span>
+              <span class="text-xs text-subtle">3 位成员</span>
+            </div>
+          </div>
+          <div class="flex items-end gap-2">
+            <span class="flex h-7 w-7 flex-none items-center justify-center rounded-full bg-teal-100 text-xs font-bold text-teal-800">B</span>
+            <p class="max-w-[280px] rounded-[4px_14px_14px_14px] bg-slate-100 px-3 py-2 text-sm leading-normal">周六早上 9 点出发，大家记得带伞</p>
+          </div>
+          <div class="flex items-end gap-2">
+            <span class="flex h-7 w-7 flex-none items-center justify-center rounded-full bg-amber-100 text-xs font-bold text-amber-800">C</span>
+            <p class="max-w-[280px] rounded-[4px_14px_14px_14px] bg-slate-100 px-3 py-2 text-sm leading-normal">收到，我顺便去商城买个充电宝</p>
+          </div>
+          <div class="flex justify-end">
+            <p class="max-w-[280px] rounded-[14px_4px_14px_14px] bg-primary-600 px-3 py-2 text-sm leading-normal text-white">好，我订车</p>
+          </div>
+        </div>
+
+        <ul class="flex flex-col gap-3.5 text-[15px] text-primary-50">
+          <li class="flex items-center gap-3">
+            <el-icon :size="20" class="text-primary-300"><lightning></lightning></el-icon>
+            消息实时送达，刷新后历史完整
+          </li>
+          <li class="flex items-center gap-3">
+            <el-icon :size="20" class="text-primary-300"><user></user></el-icon>
+            先加好友，再发起私聊或建群
+          </li>
+          <li class="flex items-center gap-3">
+            <el-icon :size="20" class="text-primary-300"><shopping-bag></shopping-bag></el-icon>
+            内置商城入口，不必切换网站
+          </li>
+        </ul>
+      </div>
+
+      <p class="text-[13px] leading-relaxed text-primary-200">学习型演示项目。演示数据对所有访客可见，请勿填写真实敏感信息。</p>
+    </aside>
+
+    <!-- 表单区 -->
+    <main class="flex flex-1 items-center justify-center px-4 py-10 sm:px-6 lg:py-12">
+      <div class="flex w-full max-w-[420px] flex-col gap-7">
+
+        <!-- 小屏品牌 -->
+        <div class="flex items-center gap-2.5 lg:hidden">
+          <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-primary-600">
+            <svg class="h-5 w-5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"></path></svg>
+          </span>
+          <span class="font-display text-lg font-semibold">IM Mall</span>
+        </div>
+
+        <div class="flex flex-col gap-2">
+          <h1 class="font-display text-[28px] font-bold">登录</h1>
+          <p class="text-[15px] text-muted">使用用户名或邮箱登录，或从下方选择演示账号</p>
+        </div>
+
+        <!-- 登录失败的真实原因：放在表单之上 -->
+        <div ref="alertRef" tabindex="-1" v-if="alert.title">
+          <el-alert :type="alert.type" :closable="false" show-icon>
+            <template #title>{{ alert.title }}<el-link v-if="alert.link" type="danger" href="register.html" class="!align-baseline !font-semibold">注册新账号</el-link></template>
+          </el-alert>
+        </div>
+
+        <el-form ref="formRef" :model="form" :rules="rules" label-position="top" size="large" hide-required-asterisk @submit.prevent="onSubmit">
+          <el-form-item label="用户名或邮箱" prop="username">
+            <el-input v-model="form.username" placeholder="例如 alice 或 name@example.com" autocomplete="username" :prefix-icon="icons.User" @input="onUserInput"></el-input>
+          </el-form-item>
+
+          <el-form-item label="密码" prop="password">
+            <el-input v-model="form.password" type="password" show-password placeholder="请输入密码" autocomplete="current-password" :prefix-icon="icons.Lock"></el-input>
+          </el-form-item>
+
+          <el-form-item label="图形验证码" prop="captcha">
+            <div class="flex w-full gap-2.5">
+              <el-input v-model="form.captcha" maxlength="4" placeholder="4 位字符" autocomplete="off" class="min-w-0 flex-1" input-style="letter-spacing: 2px"></el-input>
+              <button type="button" @click="refreshCaptcha" aria-label="看不清，换一张" title="看不清，换一张"
+                      class="h-12 w-32 flex-none overflow-hidden rounded-[10px] border border-field bg-primary-50 transition-colors hover:border-primary-400">
+                <svg width="126" height="46" viewBox="0 0 126 46" aria-hidden="true">
+                  <path d="M4 30 C 30 10, 60 40, 122 14" stroke="#93C5FD" stroke-width="1.5" fill="none"></path>
+                  <path d="M6 12 C 40 36, 80 4, 120 34" stroke="#BFDBFE" stroke-width="1.5" fill="none"></path>
+                  <text v-for="(c, i) in captcha" :key="i" :x="18 + i * 25" y="32" font-family="Georgia, serif" font-size="24" font-weight="700"
+                        :fill="captchaColors[i]" :transform="'rotate(' + captchaTilt[i] + ' ' + (26 + i * 25) + ' 26)'">{{ c }}</text>
+                </svg>
+              </button>
+            </div>
+          </el-form-item>
+
+          <el-button type="primary" native-type="submit" size="large" :loading="loading" class="mt-1.5 w-full">{{ loading ? '登录中…' : '登录' }}</el-button>
+          <p class="mt-4 text-center text-sm text-muted">还没有账号？<el-link type="primary" href="register.html" :underline="false" class="!align-baseline !font-semibold">注册</el-link></p>
+        </el-form>
+
+        <!-- 演示账号 -->
+        <section aria-labelledby="demo-title" class="flex flex-col gap-3.5">
+          <el-divider class="!my-0"><h2 id="demo-title" class="text-[13px] font-medium text-subtle">演示账号 · 点击填入</h2></el-divider>
+          <div class="grid grid-cols-2 gap-2.5">
+            <button v-for="d in demos" :key="d.id" type="button" @click="pickDemo(d)" :aria-pressed="picked === d.id ? 'true' : 'false'"
+                    class="flex min-h-14 items-center gap-2.5 rounded-xl border px-3 py-2 text-left transition-colors"
+                    :class="picked === d.id ? 'border-primary-600 bg-primary-50 shadow-[0_0_0_3px_rgba(37,99,235,.15)]' : 'border-line bg-white hover:border-primary-300'">
+              <span class="flex h-9 w-9 flex-none items-center justify-center rounded-full text-sm font-bold" :class="d.avatar" aria-hidden="true">{{ d.name.charAt(0) }}</span>
+              <span class="flex min-w-0 flex-col">
+                <span class="text-sm font-semibold text-ink">{{ d.name }}</span>
+                <span class="text-xs text-subtle">{{ d.id }} · {{ d.note }}</span>
+              </span>
+            </button>
+          </div>
+          <p class="text-[13px] leading-relaxed text-subtle">演示账号初始密码均为 <code class="rounded-md bg-primary-50 px-1.5 py-0.5 font-mono text-xs text-primary-800">im-mall-demo</code>，填入后输入图形验证码即可登录。</p>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    const { createApp, ref, reactive, watch, nextTick } = Vue;
+    const DEMO_PASSWORD = 'im-mall-demo';
+    const POOL = 'ABCDEFGHJKMNPQRSTUVWXY3456789';
+    const randomCaptcha = () => Array.from({ length: 4 }, () => POOL.charAt(Math.floor(Math.random() * POOL.length)));
+
+    const app = createApp({
+      setup() {
+        const formRef = ref();
+        const alertRef = ref();
+        const form = reactive({ username: '', password: '', captcha: '' });
+        const loading = ref(false);
+        const alert = reactive({ type: 'error', title: '', link: false });
+        const picked = ref(null);
+        const captcha = ref(['K', '7', 'P', 'A']);
+
+        const rules = {
+          username: [{ required: true, whitespace: true, message: '请输入用户名或邮箱', trigger: 'blur' }],
+          password: [{ required: true, message: '请输入密码', trigger: 'blur' }],
+          captcha: [
+            { required: true, whitespace: true, message: '请输入图形验证码', trigger: 'blur' },
+            { len: 4, message: '图形验证码为 4 位字符', trigger: 'blur' },
+          ],
+        };
+
+        const demos = [
+          { id: 'alice', name: 'Alice', note: '已有好友', avatar: 'bg-primary-100 text-primary-800' },
+          { id: 'bob', name: 'Bob', note: '已有好友', avatar: 'bg-teal-100 text-teal-800' },
+          { id: 'carol', name: 'Carol', note: '已有好友', avatar: 'bg-amber-100 text-amber-800' },
+          { id: 'dave', name: 'Dave', note: '暂无好友', avatar: 'bg-violet-100 text-violet-800' },
+        ];
+
+        watch(() => form.captcha, (v) => { const up = v.toUpperCase(); if (up !== v) form.captcha = up; });
+
+        function refreshCaptcha() {
+          captcha.value = randomCaptcha();
+          form.captcha = '';
+          formRef.value?.clearValidate('captcha');
+        }
+
+        function pickDemo(d) {
+          picked.value = d.id;
+          form.username = d.id;
+          form.password = DEMO_PASSWORD;
+          alert.title = '';
+          formRef.value?.clearValidate(['username', 'password']);
+          nextTick(() => document.querySelector('input[placeholder="4 位字符"]')?.focus());
+        }
+
+        function onUserInput() { picked.value = null; }
+
+        async function showAlert(type, title, link = false) {
+          alert.type = type;
+          alert.title = title;
+          alert.link = link;
+          await nextTick();
+          alertRef.value?.focus();
+        }
+
+        async function onSubmit() {
+          alert.title = '';
+          const ok = await formRef.value.validate().catch(() => false);
+          if (!ok) return;
+          loading.value = true;
+          setTimeout(() => {
+            loading.value = false;
+            const name = form.username.trim().toLowerCase();
+            // 后端返回真实原因；失败后都换一张图形验证码。
+            if (!demos.some((d) => d.id === name)) {
+              showAlert('error', '账号不存在，请检查用户名或邮箱，或', true);
+            } else if (form.password !== DEMO_PASSWORD) {
+              showAlert('error', '密码错误');
+            } else {
+              ElementPlus.ElMessage.success('登录成功（静态原型，不会跳转）');
+              return;
+            }
+            refreshCaptcha();
+          }, 700);
+        }
+
+        return {
+          formRef, alertRef, form, rules, loading, alert, picked, demos, onSubmit, pickDemo, onUserInput, refreshCaptcha,
+          captcha,
+          captchaColors: ['#1E3A8A', '#1D4ED8', '#1E40AF', '#1E3A8A'],
+          captchaTilt: [-8, 10, -6, 12],
+          icons: ElementPlusIconsVue,
+        };
+      },
+    });
+    app.use(ElementPlus, { locale: ElementPlusLocaleZhCn });
+    for (const [name, comp] of Object.entries(ElementPlusIconsVue)) app.component(name, comp);
+    app.mount('#app');
+  </script>
+</body>
+</html>

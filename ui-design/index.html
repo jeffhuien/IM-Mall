@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>页面索引 · IM Mall 静态原型</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700&family=Open+Sans:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/element-plus@2.9.1/dist/index.css">
+  <script src="https://cdn.jsdelivr.net/npm/vue@3.5.13/dist/vue.global.prod.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/element-plus@2.9.1/dist/index.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/element-plus@2.9.1/dist/locale/zh-cn.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@element-plus/icons-vue@2.3.1/dist/index.iife.min.js"></script>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script>
+    tailwind.config = {
+      corePlugins: { preflight: false },
+      theme: {
+        extend: {
+          colors: {
+            primary: { 50: '#EFF6FF', 100: '#DBEAFE', 300: '#93C5FD', 600: '#2563EB', 700: '#1D4ED8', 800: '#1E40AF' },
+            ink: '#0F172A', muted: '#475569', subtle: '#64748B', line: '#E2E8F0', field: '#CBD5E1', canvas: '#F5F7FB',
+          },
+          fontFamily: {
+            sans: ['"Open Sans"', '"Noto Sans SC"', 'system-ui', 'sans-serif'],
+            display: ['Poppins', '"Noto Sans SC"', 'system-ui', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'ui-monospace', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    *, ::before, ::after { box-sizing: border-box; border: 0 solid #E2E8F0; }
+    body { margin: 0; }
+    h1, h2, h3, p, ul, ol { margin: 0; }
+    ul, ol { padding: 0; list-style: none; }
+    a { color: inherit; text-decoration: none; }
+    [v-cloak] { display: none; }
+    :root { --el-color-primary: #2563EB; --el-font-family: "Open Sans", "Noto Sans SC", system-ui, sans-serif; }
+    :focus-visible { outline: 2px solid #2563EB; outline-offset: 2px; }
+  </style>
+</head>
+<body class="min-h-screen bg-canvas font-sans text-ink antialiased">
+  <main id="app" v-cloak class="mx-auto flex max-w-3xl flex-col gap-8 px-4 py-12 sm:px-6">
+    <header class="flex flex-col gap-2">
+      <h1 class="font-display text-[32px] font-bold">IM Mall 静态原型</h1>
+      <p class="text-[15px] leading-relaxed text-muted">Vue 3 + Element Plus（全局构建，CDN 引入）+ Tailwind（只负责布局，关闭 Preflight）。一个页面一个 HTML 文件，双击即可打开；交互只在浏览器本地模拟，不连接后端。</p>
+    </header>
+
+    <section v-for="g in groups" :key="g.title" class="flex flex-col gap-3" :aria-label="g.title">
+      <h2 class="text-sm font-semibold text-subtle">{{ g.title }}</h2>
+      <ul class="flex flex-col gap-3">
+        <li v-for="p in g.pages" :key="p.href">
+          <a :href="p.href" class="flex items-center justify-between gap-4 rounded-2xl border bg-white px-5 py-4 transition-colors hover:border-primary-300">
+            <span class="flex flex-col gap-1"><span class="font-semibold">{{ p.name }}</span><span class="text-sm text-subtle">{{ p.desc }}</span></span>
+            <el-icon class="flex-none text-primary-600"><arrow-right></arrow-right></el-icon>
+          </a>
+        </li>
+      </ul>
+    </section>
+
+    <section class="flex flex-col gap-3 rounded-2xl border bg-white p-5" aria-labelledby="mock-title">
+      <h2 id="mock-title" class="text-sm font-semibold text-subtle">本地模拟规则</h2>
+      <ul class="list-disc space-y-1.5 pl-5 text-sm leading-relaxed text-muted" style="list-style: disc">
+        <li>登录：alice / bob / carol / dave + 密码 <code class="font-mono">im-mall-demo</code> 成功；其他用户名提示“账号不存在”，密码不对提示“密码错误”。图形验证码填任意 4 位即可。</li>
+        <li>注册：邮箱填 <code class="font-mono">taken@example.com</code> 发送验证码时提示“该邮箱已注册”；邮箱验证码 <code class="font-mono">123456</code> 视为正确。</li>
+        <li>消息：当前用户为 Alice。右下角“原型状态”可切换连接（已连接 / 已断开）、会话列表（有会话 / 加载中 / 为空），或模拟收到新消息；断开时发送会失败，点红色感叹号重试。</li>
+        <li>消息：给在线好友（如 Bob）发消息会显示“对方正在输入”并自动回复；消息里带“@AI 助手”或在 AI 助手会话中发送，会收到流式回复。图片、文件用本地文件选择器发送，只在本页内存中显示。</li>
+        <li>消息：Dave 演示“已不是好友”，商城助手演示只读服务号；会话和消息都支持右键菜单。</li>
+        <li>发起群聊：至少再选 2 位好友才能创建；黑名单好友不可选。从消息页群详情点“邀请”进入邀请模式，已在群中的好友显示为“已在群中”。</li>
+        <li>商城：默认“游客浏览”（单点登录待接入），加购和下单会提示登录；在“原型状态”切到“已接入”后可完整走通加购、结算、支付、确认收货。嵌入区的五种状态也在“原型状态”里切换。</li>
+        <li>个人资料：修改任一资料后出现“有未保存的修改”，可保存或撤销；修改密码会让其他登录设备下线；“通用”里的显示尺寸和发送快捷键与消息页共用本地设置。</li>
+        <li>收藏：点击卡片打开右侧详情；“多选”后可批量转发、设置标签、删除；新建笔记只校验正文不能为空，标签可直接输入新建。</li>
+        <li>联系人：Dave、Henry 有待处理的申请；在“添加好友”里搜索 Dave 会显示“同意对方申请”（互相申请直接成为好友）。昵称搜索 “a” 可看到分页；“原型状态”可模拟收到申请或对方同意。</li>
+      </ul>
+    </section>
+
+    <section v-if="todos.length" class="flex flex-col gap-3" aria-labelledby="todo-title">
+      <h2 id="todo-title" class="text-sm font-semibold text-subtle">待设计</h2>
+      <ul class="grid gap-2 text-sm text-muted sm:grid-cols-2">
+        <li v-for="t in todos" :key="t" class="rounded-xl border border-dashed border-field px-4 py-3">{{ t }}</li>
+      </ul>
+    </section>
+  </main>
+
+  <script>
+    const app = Vue.createApp({
+      setup() {
+        return {
+          groups: [
+            {
+              title: '01 登录与注册',
+              pages: [
+                { name: '登录', href: 'pages/login.html', desc: '用户名或邮箱 + 密码 + 图形验证码，演示账号点击填入' },
+                { name: '注册', href: 'pages/register.html', desc: '用户名、邮箱、图形验证码、邮箱验证码倒计时、密码规则实时勾选' },
+                { name: '表单状态与基础样式', href: 'pages/auth-states.html', desc: '颜色、字号、Element Plus 组件的各种状态与全部错误提示' },
+              ],
+            },
+            {
+              title: '02 消息与联系人',
+              pages: [
+                { name: '联系人', href: 'pages/friends.html', desc: '好友分组（在线数、黑名单）、群聊、新的朋友（收到 / 发出）、按昵称或用户名查找、可能认识的人、好友资料（备注、分组、共同群聊）' },
+                { name: '发起群聊 / 邀请成员', href: 'pages/group-create.html', desc: '按分组多选好友、已选列表、群名称自动生成、群头像与公告、群设置；?invite=群ID 进入邀请模式' },
+                { name: '消息（聊天主界面）', href: 'pages/chat.html', desc: '参考 QQ 桌面端：会话列表（未读、置顶、免打扰、草稿、@我）、多种消息、右键菜单、会话详情面板、音视频通话、AI 助手' },
+              ],
+            },
+            {
+              title: '04 我的',
+              pages: [
+                { name: '收藏', href: 'pages/favorites.html', desc: '分类与标签筛选、搜索与排序、多选批量操作、右键菜单、详情面板（文字、图片、文件、链接、语音、商品、笔记）、新建笔记、设置标签、转发到多个会话' },
+                { name: '个人资料与设置', href: 'pages/profile.html', desc: '个人资料（头像、昵称、签名等）、账号与安全（改密码、换邮箱、注销）、登录设备、消息通知、隐私、通用（显示尺寸、发送快捷键）、关于；#分区名 可直达' },
+              ],
+            },
+            {
+              title: '03 商城',
+              pages: [
+                { name: '商城', href: 'pages/mall.html', desc: 'MKSaas 嵌入区（地址栏、前进后退、新窗口打开）、单点登录状态、未配置 / 禁止嵌入 / 加载失败；模拟商城首页、详情、购物车、订单、支付、分享到聊天' },
+              ],
+            },
+          ],
+          todos: [],
+        };
+      },
+    });
+    app.use(ElementPlus, { locale: ElementPlusLocaleZhCn });
+    for (const [name, comp] of Object.entries(ElementPlusIconsVue)) app.component(name, comp);
+    app.mount('#app');
+  </script>
+</body>
+</html>

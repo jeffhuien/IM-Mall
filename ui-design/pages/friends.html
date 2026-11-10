@@ -1,0 +1,897 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>联系人 · IM Mall</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700&family=Open+Sans:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/element-plus@2.9.1/dist/index.css">
+  <script src="https://cdn.jsdelivr.net/npm/vue@3.5.13/dist/vue.global.prod.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/element-plus@2.9.1/dist/index.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/element-plus@2.9.1/dist/locale/zh-cn.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@element-plus/icons-vue@2.3.1/dist/index.iife.min.js"></script>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script>
+    // Tailwind 只负责布局；关闭 Preflight，避免覆盖 Element Plus 按钮背景色。
+    tailwind.config = {
+      corePlugins: { preflight: false },
+      theme: {
+        extend: {
+          colors: {
+            primary: { 50: '#EFF6FF', 100: '#DBEAFE', 200: '#BFDBFE', 300: '#93C5FD', 400: '#60A5FA', 600: '#2563EB', 700: '#1D4ED8', 800: '#1E40AF', 900: '#1E3A8A' },
+            ink: '#0F172A', muted: '#475569', subtle: '#64748B', line: '#E2E8F0', field: '#CBD5E1', canvas: '#F5F7FB', success: '#15803D', danger: '#DC2626', warning: '#B45309',
+          },
+          fontFamily: {
+            sans: ['"Open Sans"', '"Noto Sans SC"', 'system-ui', 'sans-serif'],
+            display: ['Poppins', '"Noto Sans SC"', 'system-ui', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'ui-monospace', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    /* 极简重置（代替 Preflight） */
+    *, ::before, ::after { box-sizing: border-box; border: 0 solid #E2E8F0; }
+    body { margin: 0; }
+    h1, h2, h3, p, ul, ol, dl, dd { margin: 0; }
+    ul, ol { padding: 0; list-style: none; }
+    a { color: inherit; text-decoration: none; }
+    button { font: inherit; color: inherit; background: none; padding: 0; cursor: pointer; }
+    [v-cloak] { display: none; }
+
+    /* Element Plus 主题：蓝色主色，错误色加深以满足 4.5:1 对比度 */
+    :root {
+      --el-color-primary: #2563EB;
+      --el-color-primary-light-3: #6692F1;
+      --el-color-primary-light-5: #92B1F5;
+      --el-color-primary-light-7: #BED0F9;
+      --el-color-primary-light-8: #D3E0FB;
+      --el-color-primary-light-9: #E9EFFD;
+      --el-color-primary-dark-2: #1E4FBC;
+      --el-color-danger: #DC2626;
+      --el-color-danger-light-3: #E76767;
+      --el-color-danger-light-5: #EE9393;
+      --el-color-danger-light-7: #F5BEBE;
+      --el-color-danger-light-8: #F8D4D4;
+      --el-color-danger-light-9: #FCE9E9;
+      --el-color-danger-dark-2: #B01E1E;
+      --el-color-error: #DC2626;
+      --el-color-error-light-3: #E76767;
+      --el-color-error-light-5: #EE9393;
+      --el-color-error-light-7: #F5BEBE;
+      --el-color-error-light-8: #F8D4D4;
+      --el-color-error-light-9: #FCE9E9;
+      --el-color-error-dark-2: #B01E1E;
+      --el-border-radius-base: 10px;
+      --el-component-size-large: 48px;
+      --el-font-family: "Open Sans", "Noto Sans SC", system-ui, sans-serif;
+      --el-text-color-primary: #0F172A;
+      --el-text-color-regular: #334155;
+      --el-text-color-placeholder: #94A3B8;
+      --el-border-color: #CBD5E1;
+    }
+    .el-input--large { font-size: 15px; }
+    .el-button--large { font-size: 15px; font-weight: 600; }
+    .el-form-item__label { font-weight: 500; }
+    :focus-visible { outline: 2px solid #2563EB; outline-offset: 2px; }
+    @media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition-duration: 0s !important; animation-duration: 0s !important; } }
+
+    /* ---------- 应用外壳 ---------- */
+    .scroll-y { overflow-y: auto; overscroll-behavior: contain; }
+    .icon-btn { display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 2px; height: 40px; min-width: 40px; padding: 0 8px; border-radius: 10px; color: #334155; transition: background-color .15s ease, color .15s ease; }
+    .icon-btn:hover, .icon-btn[aria-expanded="true"], .icon-btn[aria-pressed="true"] { background: #EEF2F7; color: #0F172A; }
+    .nav-item .el-badge__content { border: 2px solid #1E40AF; }
+    .size-radio .el-radio__label { flex: 1; }
+    .size-radio.el-radio.is-bordered { height: auto; padding: 10px 14px; margin-right: 0; width: 100%; }
+    .fade-enter-active, .fade-leave-active { transition: opacity .15s ease; }
+    .fade-enter-from, .fade-leave-to { opacity: 0; }
+
+    /* ---------- 本页 ---------- */
+    .info-row { display: flex; align-items: center; gap: 16px; min-height: 52px; padding: 8px 16px; font-size: 14px; }
+    .info-row + .info-row { border-top: 1px solid #EEF2F7; }
+    .info-row > dt { width: 72px; flex: none; color: #64748B; }
+    .info-row > dd { flex: 1; min-width: 0; }
+    .info-row .el-input__wrapper, .info-row .el-select__wrapper { box-shadow: none; padding-left: 0; background: transparent; }
+    .info-row .el-input__wrapper:hover, .info-row .el-select__wrapper:hover { box-shadow: 0 0 0 1px #E2E8F0 inset; padding-left: 8px; }
+    .info-row .el-input__wrapper.is-focus, .info-row .el-select__wrapper.is-focused { box-shadow: 0 0 0 1px var(--el-color-primary) inset; padding-left: 8px; }
+  </style>
+</head>
+<body class="bg-canvas font-sans text-ink antialiased">
+  <div id="app" v-cloak class="flex h-screen items-center justify-center overflow-hidden" :class="windowed ? 'lg:bg-[#DCE3EE]' : ''">
+
+   <!-- 应用窗口：PC 端按“显示尺寸”居中显示，小屏始终铺满。所有面板、浮层都在这个容器内部 -->
+   <div id="app-window" class="relative flex h-full min-h-0 w-full overflow-hidden bg-canvas lg:h-[var(--win-h)] lg:w-[var(--win-w)]" :style="winStyle"
+        :class="windowed ? 'lg:rounded-2xl lg:shadow-[0_24px_64px_rgba(15,23,42,.18)]' : ''">
+
+    <!-- ===== 1. 导航栏 ===== -->
+    <nav aria-label="主导航" class="flex w-16 flex-none flex-col items-center justify-between bg-primary-800 py-4 md:w-[72px]">
+      <div class="flex flex-col items-center gap-1.5">
+        <a href="chat.html" class="mb-3 flex h-10 w-10 items-center justify-center rounded-xl bg-white" aria-label="IM Mall">
+          <svg class="h-[22px] w-[22px] text-primary-800" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"></path><path d="M8.5 12h.01M12 12h.01M15.5 12h.01"></path></svg>
+        </a>
+        <a v-for="n in nav" :key="n.label" :href="n.href" :aria-current="n.current ? 'page' : null" :title="n.label"
+           class="nav-item flex w-12 flex-col items-center gap-1 rounded-xl py-2 text-[11px] font-medium transition-colors md:w-14"
+           :class="n.current ? 'bg-white/15 text-white' : 'text-primary-200 hover:bg-white/10 hover:text-white'">
+          <el-badge :value="n.badge" :max="99" :hidden="!n.badge">
+            <el-icon :size="22"><component :is="icons[n.icon]"></component></el-icon>
+          </el-badge>
+          {{ n.label }}
+        </a>
+      </div>
+
+      <div class="flex flex-col items-center gap-3">
+        <el-popover placement="right-end" :width="300" trigger="click">
+          <template #reference>
+            <button type="button" aria-label="显示尺寸" title="显示尺寸" class="flex h-11 w-11 items-center justify-center rounded-xl text-primary-200 transition-colors hover:bg-white/10 hover:text-white">
+              <el-icon :size="22"><full-screen></full-screen></el-icon>
+            </button>
+          </template>
+          <div class="flex flex-col gap-3">
+            <div>
+              <p class="text-sm font-semibold text-ink">显示尺寸</p>
+              <p class="mt-0.5 text-xs leading-relaxed text-subtle">界面在浏览器中的显示大小，浏览器宽度 ≥ 1024px 时生效</p>
+            </div>
+            <el-radio-group v-model="winSize" aria-label="显示尺寸" class="!flex !flex-col !items-stretch gap-1.5">
+              <el-radio v-for="s in sizes" :key="s.value" :value="s.value" border class="size-radio">
+                <span class="flex w-full items-center justify-between gap-3">
+                  <span class="font-medium">{{ s.label }}</span>
+                  <span class="font-mono text-xs text-subtle">{{ s.desc }}</span>
+                </span>
+              </el-radio>
+            </el-radio-group>
+          </div>
+        </el-popover>
+
+        <a href="profile.html#general" aria-label="设置" title="设置" class="flex h-11 w-11 items-center justify-center rounded-xl text-primary-200 transition-colors hover:bg-white/10 hover:text-white">
+          <el-icon :size="22"><setting></setting></el-icon>
+        </a>
+
+        <el-dropdown trigger="click" placement="right-end" @command="onMeCommand">
+          <button type="button" :aria-label="'当前账号 Alice，状态：' + myStatusInfo.label + '，打开账号菜单'" class="relative flex h-11 w-11 items-center justify-center rounded-full bg-primary-100 text-sm font-bold text-primary-800">
+            A
+            <span class="absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-primary-800" :class="myStatusInfo.dot" aria-hidden="true"></span>
+          </button>
+          <template #dropdown>
+            <div class="flex items-center gap-3 border-b px-4 py-3">
+              <span class="flex h-10 w-10 items-center justify-center rounded-full bg-primary-100 text-sm font-bold text-primary-800" aria-hidden="true">A</span>
+              <div>
+                <p class="text-sm font-semibold">Alice</p>
+                <p class="text-xs text-subtle">@alice · {{ myStatusInfo.label }}</p>
+              </div>
+            </div>
+            <el-dropdown-menu>
+              <el-dropdown-item v-for="st in statuses" :key="st.value" :command="'status:' + st.value">
+                <span class="flex w-40 items-center gap-2">
+                  <span class="h-2.5 w-2.5 rounded-full" :class="st.dot" aria-hidden="true"></span>
+                  <span class="flex-1">{{ st.label }}</span>
+                  <el-icon v-if="myStatus === st.value" class="text-primary-600" aria-label="当前"><check></check></el-icon>
+                </span>
+              </el-dropdown-item>
+              <el-dropdown-item command="profile" :icon="icons.User" divided>个人资料</el-dropdown-item>
+              <el-dropdown-item command="logout" :icon="icons.SwitchButton">退出登录</el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
+      </div>
+    </nav>
+
+    <!-- ===== 2. 联系人列表 ===== -->
+    <section aria-labelledby="contacts-title" class="w-full flex-none flex-col border-r bg-white md:flex md:w-[300px] xl:w-[320px]"
+             :class="mobileDetail ? 'hidden' : 'flex'">
+      <header class="flex flex-col gap-3 px-3 pb-2 pt-4">
+        <h1 id="contacts-title" class="sr-only">联系人</h1>
+        <div class="flex items-center gap-2">
+          <el-input v-model="listKeyword" placeholder="搜索联系人" :prefix-icon="icons.Search" clearable aria-label="搜索联系人" class="flex-1"></el-input>
+          <el-dropdown trigger="click" placement="bottom-end" @command="onPlusCommand">
+            <el-button :icon="icons.Plus" aria-label="新建" class="!h-8 !w-8 !p-0"></el-button>
+            <template #dropdown>
+              <el-dropdown-menu>
+                <el-dropdown-item command="add" :icon="icons.User">添加好友</el-dropdown-item>
+                <el-dropdown-item command="group" :icon="icons.ChatLineRound">发起群聊</el-dropdown-item>
+              </el-dropdown-menu>
+            </template>
+          </el-dropdown>
+        </div>
+      </header>
+
+      <!-- 入口：新的朋友、添加好友 -->
+      <div class="flex flex-col px-2">
+        <button type="button" @click="select('requests')" :aria-current="view === 'requests' ? 'true' : null"
+                class="flex items-center gap-3 rounded-xl px-2 py-2.5 text-left transition-colors" :class="view === 'requests' ? 'bg-primary-50' : 'hover:bg-slate-100'">
+          <span class="flex h-11 w-11 flex-none items-center justify-center rounded-full bg-primary-600 text-white" aria-hidden="true"><el-icon :size="20"><user-filled></user-filled></el-icon></span>
+          <span class="flex-1 text-[15px] font-medium">新的朋友</span>
+          <span v-if="pendingCount" class="flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-danger px-1.5 text-[11px] font-semibold text-white" :aria-label="pendingCount + ' 条待处理申请'">{{ pendingCount }}</span>
+          <el-icon class="text-subtle"><arrow-right></arrow-right></el-icon>
+        </button>
+        <button type="button" @click="select('add')" :aria-current="view === 'add' ? 'true' : null"
+                class="flex items-center gap-3 rounded-xl px-2 py-2.5 text-left transition-colors" :class="view === 'add' ? 'bg-primary-50' : 'hover:bg-slate-100'">
+          <span class="flex h-11 w-11 flex-none items-center justify-center rounded-full bg-emerald-600 text-white" aria-hidden="true"><el-icon :size="20"><plus></plus></el-icon></span>
+          <span class="flex-1 text-[15px] font-medium">添加好友</span>
+          <el-icon class="text-subtle"><arrow-right></arrow-right></el-icon>
+        </button>
+      </div>
+
+      <!-- 好友 / 群聊 切换 -->
+      <div class="mx-3 mt-2 flex rounded-[10px] bg-slate-100 p-1" role="tablist" aria-label="联系人类型">
+        <button v-for="t in tabs" :key="t.value" type="button" role="tab" :aria-selected="tab === t.value ? 'true' : 'false'" @click="tab = t.value"
+                class="h-9 flex-1 rounded-lg text-sm font-medium transition-colors" :class="tab === t.value ? 'bg-white text-ink shadow-sm' : 'text-muted hover:text-ink'">
+          {{ t.label }}<span class="ml-1 text-xs font-normal text-subtle">{{ t.count }}</span>
+        </button>
+      </div>
+
+      <!-- 加载中 -->
+      <div v-if="listState === 'loading'" class="flex flex-col px-2 pt-2" aria-busy="true" aria-label="联系人加载中">
+        <div v-for="i in 7" :key="i" class="px-2 py-2.5">
+          <el-skeleton animated>
+            <template #template>
+              <div class="flex items-center gap-3">
+                <el-skeleton-item variant="circle" style="width: 40px; height: 40px; flex: none"></el-skeleton-item>
+                <div class="flex flex-1 flex-col gap-2">
+                  <el-skeleton-item variant="text" style="width: 40%"></el-skeleton-item>
+                  <el-skeleton-item variant="text" style="width: 70%"></el-skeleton-item>
+                </div>
+              </div>
+            </template>
+          </el-skeleton>
+        </div>
+      </div>
+
+      <!-- 好友（按分组折叠） -->
+      <div v-else-if="tab === 'friends'" class="scroll-y flex-1 pb-3 pt-2" role="tabpanel" aria-label="好友">
+        <div v-if="!friendCount && listState === 'empty'" class="flex flex-col items-center px-6 pt-10 text-center">
+          <el-empty :image-size="88" description=" ">
+            <template #description>
+              <p class="text-[15px] font-semibold text-ink">还没有好友</p>
+              <p class="mt-1 text-[13px] text-subtle">按昵称或用户名查找，发送好友申请</p>
+            </template>
+            <el-button type="primary" @click="select('add')">添加好友</el-button>
+          </el-empty>
+        </div>
+        <template v-else>
+          <div v-for="g in friendGroups" :key="g.name">
+            <button type="button" class="flex w-full items-center gap-1.5 px-3 py-2 text-left text-[13px] text-muted hover:bg-slate-50" :aria-expanded="g.open ? 'true' : 'false'" @click="toggleGroup(g.name)">
+              <el-icon class="transition-transform" :class="g.open ? 'rotate-90' : ''" aria-hidden="true"><arrow-right></arrow-right></el-icon>
+              <span class="flex-1 font-medium">{{ g.name }}</span>
+              <span class="text-xs text-subtle">{{ g.blocked ? g.items.length : g.onlineCount + '/' + g.items.length }}</span>
+            </button>
+            <ul v-if="g.open">
+              <li v-for="f in g.items" :key="f.id">
+                <button type="button" @click="select('friend', f.id)" :aria-current="view === 'friend' && selectedId === f.id ? 'true' : null"
+                        class="flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors"
+                        :class="view === 'friend' && selectedId === f.id ? 'bg-primary-50' : 'hover:bg-slate-100'">
+                  <span class="relative flex-none">
+                    <span class="flex h-10 w-10 items-center justify-center rounded-full text-sm font-bold" :class="[users[f.id].avatar, f.group === BLOCKED ? 'opacity-50' : '']" aria-hidden="true">{{ initialOf(f.id) }}</span>
+                    <span v-if="users[f.id].online && f.group !== BLOCKED" class="absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-white bg-emerald-500" aria-hidden="true"></span>
+                  </span>
+                  <span class="flex min-w-0 flex-1 flex-col">
+                    <span class="truncate text-[15px] font-medium" :class="view === 'friend' && selectedId === f.id ? 'text-primary-800' : 'text-ink'">
+                      {{ f.remark || users[f.id].name }}<span v-if="f.remark" class="ml-1 text-xs font-normal text-subtle">({{ users[f.id].name }})</span>
+                    </span>
+                    <span class="truncate text-xs text-subtle">
+                      <template v-if="f.group === BLOCKED">已加入黑名单</template>
+                      <template v-else>[{{ users[f.id].online ? '在线' : '离线' }}] {{ users[f.id].sign || '这个人很懒，什么都没写' }}</template>
+                    </span>
+                  </span>
+                </button>
+              </li>
+              <li v-if="!g.items.length" class="px-4 py-2 text-xs text-subtle">分组里还没有好友</li>
+            </ul>
+          </div>
+          <p v-if="listKeyword && !filteredFriends.length" class="px-3 py-10 text-center text-[13px] text-subtle">没有找到“{{ listKeyword }}”</p>
+        </template>
+      </div>
+
+      <!-- 群聊 -->
+      <ul v-else class="scroll-y flex-1 pb-3 pt-2" role="tabpanel" aria-label="群聊">
+        <li v-for="g in filteredGroups" :key="g.id">
+          <button type="button" @click="select('group', g.id)" :aria-current="view === 'group' && selectedId === g.id ? 'true' : null"
+                  class="flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors"
+                  :class="view === 'group' && selectedId === g.id ? 'bg-primary-50' : 'hover:bg-slate-100'">
+            <span class="flex h-10 w-10 flex-none items-center justify-center rounded-xl bg-primary-600 text-sm font-bold text-white" aria-hidden="true">{{ g.name.charAt(0) }}</span>
+            <span class="flex min-w-0 flex-1 flex-col">
+              <span class="truncate text-[15px] font-medium">{{ g.name }}</span>
+              <span class="truncate text-xs text-subtle">{{ g.members.length }} 人<span v-if="g.owner === me"> · 我创建的</span></span>
+            </span>
+          </button>
+        </li>
+        <li v-if="!filteredGroups.length" class="px-3 py-10 text-center text-[13px] text-subtle">没有找到相关群聊</li>
+      </ul>
+
+      <footer class="border-t px-4 py-2.5 text-xs text-subtle">好友 {{ friendCount }} / 500</footer>
+    </section>
+
+    <!-- ===== 3. 详情区 ===== -->
+    <main class="relative min-w-0 flex-1 flex-col bg-canvas md:flex" :class="mobileDetail ? 'flex' : 'hidden'">
+      <header class="flex h-16 flex-none items-center gap-2 border-b px-3 md:px-6">
+        <button type="button" @click="mobileDetail = false" aria-label="返回联系人列表" class="icon-btn md:hidden">
+          <el-icon :size="20"><arrow-left></arrow-left></el-icon>
+        </button>
+        <h2 class="truncate text-[17px] font-semibold">{{ detailTitle }}</h2>
+      </header>
+
+      <div class="scroll-y flex-1 px-4 py-6 md:px-8">
+
+        <!-- 好友资料 -->
+        <div v-if="view === 'friend' && selectedFriend" class="mx-auto flex max-w-[600px] flex-col gap-4">
+          <el-alert v-if="selectedFriend.group === BLOCKED" type="warning" :closable="false" show-icon title="已加入黑名单：你不会收到对方的消息和好友申请。"></el-alert>
+
+          <div class="flex flex-col items-center gap-4 rounded-2xl bg-white px-6 py-7 text-center sm:flex-row sm:text-left">
+            <span class="relative flex-none">
+              <span class="flex h-20 w-20 items-center justify-center rounded-full text-2xl font-bold" :class="users[selectedId].avatar" aria-hidden="true">{{ initialOf(selectedId) }}</span>
+              <span v-if="users[selectedId].online && selectedFriend.group !== BLOCKED" class="absolute bottom-1 right-1 h-4 w-4 rounded-full border-[3px] border-white bg-emerald-500" aria-hidden="true"></span>
+            </span>
+            <div class="flex min-w-0 flex-1 flex-col gap-1">
+              <p class="truncate font-display text-xl font-semibold">{{ selectedFriend.remark || users[selectedId].name }}</p>
+              <p class="text-sm text-subtle">
+                <span v-if="selectedFriend.remark">昵称：{{ users[selectedId].name }} · </span>@{{ selectedId }} · {{ users[selectedId].online ? '在线' : '离线' }}
+              </p>
+              <p class="text-sm text-muted">{{ users[selectedId].sign || '这个人很懒，什么都没写' }}</p>
+            </div>
+          </div>
+
+          <div v-if="selectedFriend.group !== BLOCKED" class="grid grid-cols-3 gap-3">
+            <a href="chat.html" class="flex flex-col items-center gap-1.5 rounded-2xl bg-primary-600 py-3.5 text-sm font-semibold text-white transition-colors hover:bg-primary-700">
+              <el-icon :size="22"><chat-dot-round></chat-dot-round></el-icon>发消息
+            </a>
+            <a href="chat.html" class="flex flex-col items-center gap-1.5 rounded-2xl bg-white py-3.5 text-sm font-medium text-ink transition-colors hover:bg-slate-50">
+              <el-icon :size="22"><phone></phone></el-icon>语音通话
+            </a>
+            <a href="chat.html" class="flex flex-col items-center gap-1.5 rounded-2xl bg-white py-3.5 text-sm font-medium text-ink transition-colors hover:bg-slate-50">
+              <el-icon :size="22"><video-camera></video-camera></el-icon>视频通话
+            </a>
+          </div>
+
+          <dl class="overflow-hidden rounded-2xl bg-white">
+            <div class="info-row">
+              <dt><label for="f-remark">备注</label></dt>
+              <dd><el-input id="f-remark" v-model="selectedFriend.remark" maxlength="32" placeholder="添加备注名"></el-input></dd>
+            </div>
+            <div class="info-row">
+              <dt><label for="f-group">分组</label></dt>
+              <dd>
+                <el-select id="f-group" v-model="selectedFriend.group" filterable allow-create default-first-option placeholder="选择或输入新分组" :disabled="selectedFriend.group === BLOCKED">
+                  <el-option v-for="name in groupNames" :key="name" :label="name" :value="name"></el-option>
+                </el-select>
+              </dd>
+            </div>
+            <div class="info-row">
+              <dt>共同群聊</dt>
+              <dd class="flex flex-wrap gap-1.5">
+                <el-tag v-for="g in mutualGroups" :key="g.id" type="info" effect="plain" class="cursor-pointer" @click="select('group', g.id)">{{ g.name }}</el-tag>
+                <span v-if="!mutualGroups.length" class="text-subtle">暂无</span>
+              </dd>
+            </div>
+            <div class="info-row"><dt>来源</dt><dd class="text-muted">{{ selectedFriend.source }}</dd></div>
+            <div class="info-row"><dt>成为好友</dt><dd class="text-muted">{{ selectedFriend.since }}</dd></div>
+          </dl>
+
+          <div class="overflow-hidden rounded-2xl bg-white">
+            <el-popconfirm v-if="selectedFriend.group !== BLOCKED" title="加入黑名单后将不再收到对方的消息，确定？" confirm-button-text="加入" cancel-button-text="取消" confirm-button-type="danger" width="260" @confirm="block">
+              <template #reference>
+                <button type="button" class="info-row w-full text-left text-danger hover:bg-slate-50">加入黑名单</button>
+              </template>
+            </el-popconfirm>
+            <button v-else type="button" class="info-row w-full text-left text-primary-700 hover:bg-slate-50" @click="unblock">移出黑名单</button>
+            <el-popconfirm title="删除后双方将解除好友关系，已有私聊仅可查看历史，确定删除？" confirm-button-text="删除" cancel-button-text="取消" confirm-button-type="danger" width="280" @confirm="removeFriend">
+              <template #reference>
+                <button type="button" class="info-row w-full text-left text-danger hover:bg-slate-50">删除好友</button>
+              </template>
+            </el-popconfirm>
+          </div>
+        </div>
+
+        <!-- 群聊资料 -->
+        <div v-else-if="view === 'group' && selectedGroup" class="mx-auto flex max-w-[600px] flex-col gap-4">
+          <div class="flex flex-col items-center gap-4 rounded-2xl bg-white px-6 py-7 text-center sm:flex-row sm:text-left">
+            <span class="flex h-20 w-20 flex-none items-center justify-center rounded-3xl bg-primary-600 text-2xl font-bold text-white" aria-hidden="true">{{ selectedGroup.name.charAt(0) }}</span>
+            <div class="flex min-w-0 flex-1 flex-col gap-1">
+              <p class="truncate font-display text-xl font-semibold">{{ selectedGroup.name }}</p>
+              <p class="text-sm text-subtle">群号 {{ selectedGroup.groupNo }} · {{ selectedGroup.members.length }} 名成员</p>
+              <p class="text-sm text-muted">群主：{{ users[selectedGroup.owner].name }}<span v-if="selectedGroup.owner === me">（我）</span></p>
+            </div>
+            <el-button type="primary" size="large" tag="a" href="chat.html" :icon="icons.ChatDotRound">发消息</el-button>
+          </div>
+
+          <div class="rounded-2xl bg-white p-4">
+            <p class="text-[15px] font-semibold">群成员</p>
+            <ul class="mt-3 grid grid-cols-4 gap-x-2 gap-y-3 sm:grid-cols-6">
+              <li v-for="id in selectedGroup.members" :key="id" class="flex min-w-0 flex-col items-center gap-1">
+                <span class="flex h-11 w-11 items-center justify-center rounded-full text-sm font-bold" :class="users[id].avatar" aria-hidden="true">{{ initialOf(id) }}</span>
+                <span class="w-full truncate text-center text-xs text-muted">{{ users[id].name }}</span>
+              </li>
+            </ul>
+          </div>
+
+          <div class="flex flex-col gap-2">
+            <span class="px-1 text-[13px] text-subtle">群公告</span>
+            <p class="rounded-2xl bg-white p-4 text-sm leading-relaxed" :class="selectedGroup.announcement ? '' : 'text-subtle'">{{ selectedGroup.announcement || '暂无群公告' }}</p>
+          </div>
+        </div>
+
+        <!-- 新的朋友 -->
+        <div v-else-if="view === 'requests'" class="mx-auto flex max-w-[640px] flex-col gap-4">
+          <div class="flex items-center justify-between gap-3">
+            <el-radio-group v-model="reqTab">
+              <el-radio-button value="received">收到的<span v-if="pendingCount">（{{ pendingCount }}）</span></el-radio-button>
+              <el-radio-button value="sent">发出的</el-radio-button>
+            </el-radio-group>
+            <el-button link type="primary" @click="select('add')">添加好友</el-button>
+          </div>
+
+          <ul v-if="reqList.length" class="overflow-hidden rounded-2xl bg-white">
+            <li v-for="r in reqList" :key="r.id" class="flex items-start gap-3 border-b px-4 py-4 last:border-b-0">
+              <span class="flex h-11 w-11 flex-none items-center justify-center rounded-full text-sm font-bold" :class="users[r.user].avatar" aria-hidden="true">{{ initialOf(r.user) }}</span>
+              <div class="flex min-w-0 flex-1 flex-col gap-1">
+                <p class="flex flex-wrap items-baseline gap-x-2">
+                  <span class="text-[15px] font-semibold">{{ users[r.user].name }}</span>
+                  <span class="text-xs text-subtle">@{{ r.user }} · {{ r.time }}</span>
+                </p>
+                <p class="text-[13px] text-muted">{{ r.dir === 'received' ? '请求添加你为好友' : '你请求添加对方为好友' }}<span v-if="r.via"> · 来自{{ r.via }}</span></p>
+                <p v-if="r.message" class="mt-1 rounded-lg bg-slate-50 px-3 py-2 text-[13px] leading-relaxed text-ink">“{{ r.message }}”</p>
+              </div>
+              <div class="flex flex-none items-center gap-2 self-center">
+                <template v-if="r.status === 'pending' && r.dir === 'received'">
+                  <el-button @click="rejectReq(r)">拒绝</el-button>
+                  <el-button type="primary" @click="acceptReq(r)">同意</el-button>
+                </template>
+                <el-tag v-else-if="r.status === 'pending'" type="primary" effect="plain">等待验证</el-tag>
+                <el-tag v-else-if="r.status === 'accepted'" type="success" effect="plain">已同意</el-tag>
+                <template v-else-if="r.status === 'rejected'">
+                  <el-tag type="info" effect="plain">{{ r.dir === 'received' ? '已拒绝' : '对方已拒绝' }}</el-tag>
+                  <el-button v-if="r.dir === 'sent'" link type="primary" @click="openAdd(r.user)">重新申请</el-button>
+                </template>
+                <el-tag v-else type="info" effect="plain">已过期</el-tag>
+              </div>
+            </li>
+          </ul>
+          <el-empty v-else :image-size="96" :description="reqTab === 'received' ? '暂时没有新的好友申请' : '还没有发出过好友申请'"></el-empty>
+        </div>
+
+        <!-- 添加好友 -->
+        <div v-else-if="view === 'add'" class="mx-auto flex max-w-[640px] flex-col gap-4">
+          <form class="flex flex-col gap-3 rounded-2xl bg-white p-4" @submit.prevent="doSearch" role="search">
+            <el-radio-group v-model="searchMode" size="small" aria-label="查找方式">
+              <el-radio-button value="nick">按昵称（模糊）</el-radio-button>
+              <el-radio-button value="username">按用户名（精确）</el-radio-button>
+            </el-radio-group>
+            <div class="flex gap-2">
+              <el-input v-model="searchText" size="large" maxlength="32" clearable :prefix-icon="icons.Search" aria-label="查找关键词"
+                        :placeholder="searchMode === 'nick' ? '输入昵称，例如 Mia' : '输入完整用户名，例如 mia'" class="flex-1"></el-input>
+              <el-button type="primary" size="large" native-type="submit" :loading="searching">查找</el-button>
+            </div>
+            <p v-if="searchError" class="text-[13px] text-danger">{{ searchError }}</p>
+            <p class="text-xs text-subtle">不支持按邮箱查找。今日还可发送 {{ 50 - sentToday }} 条好友申请。</p>
+          </form>
+
+          <!-- 查找结果 -->
+          <template v-if="searched">
+            <div class="flex items-center justify-between px-1 text-[13px] text-subtle">
+              <span>找到 {{ searchResults.length }} 个用户</span>
+            </div>
+            <ul v-if="searchResults.length" class="overflow-hidden rounded-2xl bg-white">
+              <li v-for="u in pagedResults" :key="u.id" class="flex items-center gap-3 border-b px-4 py-3 last:border-b-0">
+                <span class="flex h-11 w-11 flex-none items-center justify-center rounded-full text-sm font-bold" :class="users[u.id].avatar" aria-hidden="true">{{ initialOf(u.id) }}</span>
+                <span class="flex min-w-0 flex-1 flex-col">
+                  <span class="truncate text-[15px] font-medium">{{ users[u.id].name }}</span>
+                  <span class="truncate text-xs text-subtle">@{{ u.id }}<span v-if="u.mutual"> · {{ u.mutual }}</span></span>
+                </span>
+                <el-button v-if="u.relation === 'self'" disabled>这是你自己</el-button>
+                <el-button v-else-if="u.relation === 'friend'" @click="select('friend', u.id)">查看资料</el-button>
+                <el-tag v-else-if="u.relation === 'sent'" type="primary" effect="plain">等待验证</el-tag>
+                <el-button v-else-if="u.relation === 'incoming'" type="primary" @click="acceptReq(incomingFrom(u.id))">同意对方申请</el-button>
+                <el-button v-else type="primary" plain :icon="icons.Plus" @click="openAdd(u.id)">添加</el-button>
+              </li>
+            </ul>
+            <el-empty v-else :image-size="88" :description="searchMode === 'nick' ? '没有昵称包含“' + lastQuery + '”的用户' : '没有用户名为“' + lastQuery + '”的用户'"></el-empty>
+            <el-pagination v-if="searchResults.length > pageSize" v-model:current-page="page" :page-size="pageSize" :total="searchResults.length" layout="prev, pager, next" background class="justify-center"></el-pagination>
+          </template>
+
+          <!-- 可能认识的人 -->
+          <template v-else>
+            <p class="px-1 text-[13px] font-medium text-subtle">可能认识的人</p>
+            <ul class="grid gap-3 sm:grid-cols-2">
+              <li v-for="u in recommends" :key="u.id" class="flex items-center gap-3 rounded-2xl bg-white p-4">
+                <span class="flex h-11 w-11 flex-none items-center justify-center rounded-full text-sm font-bold" :class="users[u.id].avatar" aria-hidden="true">{{ initialOf(u.id) }}</span>
+                <span class="flex min-w-0 flex-1 flex-col">
+                  <span class="truncate text-[15px] font-medium">{{ users[u.id].name }}</span>
+                  <span class="truncate text-xs text-subtle">{{ u.reason }}</span>
+                </span>
+                <el-tag v-if="relationOf(u.id) === 'sent'" type="primary" effect="plain">等待验证</el-tag>
+                <el-button v-else-if="relationOf(u.id) === 'incoming'" type="primary" size="small" @click="acceptReq(incomingFrom(u.id))">同意</el-button>
+                <el-button v-else-if="relationOf(u.id) === 'friend'" size="small" @click="select('friend', u.id)">查看</el-button>
+                <el-button v-else type="primary" plain size="small" @click="openAdd(u.id)">添加</el-button>
+              </li>
+            </ul>
+          </template>
+        </div>
+
+        <!-- 未选择 -->
+        <div v-else class="flex h-full flex-col items-center justify-center text-center">
+          <el-empty :image-size="120" description="选择一个联系人查看资料"></el-empty>
+        </div>
+      </div>
+    </main>
+
+    <!-- ===== 添加好友弹窗：覆盖应用窗口 ===== -->
+    <transition name="fade">
+      <div v-if="addTarget" class="absolute inset-0 z-40 flex items-center justify-center bg-slate-900/40 p-4" @click.self="addTarget = null" @keydown.esc="addTarget = null">
+        <form role="dialog" aria-modal="true" aria-labelledby="add-title" class="flex w-full max-w-[440px] flex-col gap-5 rounded-2xl bg-white p-6 shadow-[0_24px_64px_rgba(15,23,42,.2)]" @submit.prevent="sendRequest">
+          <div class="flex items-start justify-between gap-3">
+            <h3 id="add-title" class="text-lg font-semibold">添加好友</h3>
+            <button type="button" class="icon-btn -mr-2 -mt-2" aria-label="关闭" @click="addTarget = null"><el-icon :size="18"><close></close></el-icon></button>
+          </div>
+          <div class="flex items-center gap-3 rounded-xl bg-slate-50 p-3">
+            <span class="flex h-11 w-11 flex-none items-center justify-center rounded-full text-sm font-bold" :class="users[addTarget].avatar" aria-hidden="true">{{ initialOf(addTarget) }}</span>
+            <span class="flex flex-col">
+              <span class="text-[15px] font-semibold">{{ users[addTarget].name }}</span>
+              <span class="text-xs text-subtle">@{{ addTarget }}</span>
+            </span>
+          </div>
+          <el-form label-position="top" :model="addForm" @submit.prevent>
+            <el-form-item label="验证消息">
+              <el-input ref="addMsgRef" v-model="addForm.message" type="textarea" :rows="3" maxlength="200" show-word-limit resize="none" placeholder="介绍一下自己"></el-input>
+            </el-form-item>
+            <el-form-item label="备注名">
+              <el-input v-model="addForm.remark" maxlength="32" placeholder="选填"></el-input>
+            </el-form-item>
+            <el-form-item label="分组" class="!mb-0">
+              <el-select v-model="addForm.group" filterable allow-create default-first-option class="w-full">
+                <el-option v-for="name in groupNames" :key="name" :label="name" :value="name"></el-option>
+              </el-select>
+            </el-form-item>
+          </el-form>
+          <div class="flex justify-end gap-2">
+            <el-button @click="addTarget = null">取消</el-button>
+            <el-button type="primary" native-type="submit" :loading="sending">发送申请</el-button>
+          </div>
+        </form>
+      </div>
+    </transition>
+   </div>
+
+    <!-- 原型控制：用于切换演示状态，不属于产品界面 -->
+    <div class="fixed bottom-4 right-4 z-50">
+      <el-popover placement="top-end" :width="268" trigger="click">
+        <template #reference>
+          <el-button round :icon="icons.Operation">原型状态</el-button>
+        </template>
+        <div class="flex flex-col gap-4">
+          <p class="text-xs text-subtle">原型控制，不属于产品界面</p>
+          <div class="flex flex-col gap-2">
+            <span class="text-[13px] font-semibold">联系人列表</span>
+            <el-radio-group v-model="listState" size="small">
+              <el-radio-button value="ready">有数据</el-radio-button>
+              <el-radio-button value="loading">加载中</el-radio-button>
+              <el-radio-button value="empty">无好友</el-radio-button>
+            </el-radio-group>
+          </div>
+          <el-button size="small" @click="simulateRequest">模拟收到好友申请</el-button>
+          <el-button size="small" class="!ml-0" @click="simulateAccepted">模拟对方同意了我的申请</el-button>
+        </div>
+      </el-popover>
+    </div>
+  </div>
+
+  <script>
+    const { createApp, ref, reactive, computed, watch, nextTick } = Vue;
+    const ME = 'alice';
+    const BLOCKED = '黑名单';
+
+    // ---------- 演示数据 ----------
+    const users = {
+      alice: { name: 'Alice', avatar: 'bg-primary-100 text-primary-800', online: true, sign: '今天也要好好写代码' },
+      bob: { name: 'Bob', avatar: 'bg-teal-100 text-teal-800', online: true, sign: '周末爬山，工作日写 Python' },
+      carol: { name: 'Carol', avatar: 'bg-amber-100 text-amber-800', online: false, sign: '咖啡续命中' },
+      dave: { name: 'Dave', avatar: 'bg-violet-100 text-violet-800', online: true, sign: '新来的，请多关照' },
+      erin: { name: 'Erin', avatar: 'bg-rose-100 text-rose-800', online: true, sign: '摄影爱好者' },
+      frank: { name: 'Frank', avatar: 'bg-sky-100 text-sky-800', online: false, sign: '' },
+      grace: { name: 'Grace', avatar: 'bg-emerald-100 text-emerald-800', online: true, sign: '后端 / 数据库' },
+      henry: { name: 'Henry', avatar: 'bg-orange-100 text-orange-800', online: false, sign: '' },
+      ivy: { name: 'Ivy', avatar: 'bg-fuchsia-100 text-fuchsia-800', online: true, sign: 'Vue 爱好者' },
+      jack: { name: 'Jack', avatar: 'bg-lime-100 text-lime-800', online: false, sign: '' },
+      kate: { name: 'Kate', avatar: 'bg-cyan-100 text-cyan-800', online: true, sign: '前端学习交流群群主' },
+      leo: { name: 'Leo', avatar: 'bg-indigo-100 text-indigo-800', online: false, sign: '' },
+      mia: { name: 'Mia', avatar: 'bg-pink-100 text-pink-800', online: true, sign: '产品经理' },
+      nora: { name: 'Nora', avatar: 'bg-yellow-100 text-yellow-800', online: false, sign: '' },
+      oscar: { name: 'Oscar', avatar: 'bg-stone-200 text-stone-800', online: true, sign: '' },
+      paul: { name: 'Paul', avatar: 'bg-red-100 text-red-800', online: false, sign: '' },
+      amy: { name: 'Amy', avatar: 'bg-teal-100 text-teal-800', online: true, sign: '' },
+      aaron: { name: 'Aaron', avatar: 'bg-sky-100 text-sky-800', online: false, sign: '' },
+    };
+    const initialOf = (id) => users[id].name.charAt(0);
+
+    const groups = [
+      { id: 'g-trip', name: '周末出游小组', groupNo: '6280 1934', owner: 'alice', members: ['alice', 'bob', 'carol', 'dave', 'erin'], announcement: '周六 9:00 公司楼下集合，记得带伞和充电宝。' },
+      { id: 'g-dev', name: '项目讨论', groupNo: '7731 0285', owner: 'carol', members: ['carol', 'alice', 'bob', 'frank', 'grace', 'henry'], announcement: '' },
+      { id: 'g-fe', name: '前端学习交流群', groupNo: '5102 6648', owner: 'kate', members: ['kate', 'leo', 'ivy', 'jack', 'alice', 'bob', 'erin', 'frank', 'grace', 'henry', 'dave'], announcement: '提问前先搜索聊天记录；代码请用代码块或文件发送。' },
+    ];
+
+    const app = createApp({
+      setup() {
+        const me = ME;
+        const toast = (message, type = 'info') => ElementPlus.ElMessage({ message, type, grouping: true });
+        const go = (href) => { location.href = href; };
+
+        // ---------- 应用外壳：显示尺寸、我的状态 ----------
+        const SIZE_KEY = 'imMall.windowSize';
+        const sizes = [
+          { value: 'full', label: '铺满浏览器', desc: '100%' },
+          { value: 'large', label: '大', desc: '1440 × 900', w: 1440, h: 900 },
+          { value: 'standard', label: '标准', desc: '1280 × 800', w: 1280, h: 800 },
+          { value: 'compact', label: '紧凑', desc: '1100 × 720', w: 1100, h: 720 },
+        ];
+        let savedSize = null;
+        try { savedSize = localStorage.getItem(SIZE_KEY); } catch (e) { /* 隐私模式等情况下不可用 */ }
+        const winSize = ref(sizes.some((x) => x.value === savedSize) ? savedSize : 'standard');
+        watch(winSize, (v) => { try { localStorage.setItem(SIZE_KEY, v); } catch (e) { /* 忽略 */ } });
+        const windowed = computed(() => winSize.value !== 'full');
+        const winStyle = computed(() => {
+          const x = sizes.find((i) => i.value === winSize.value);
+          if (!x.w) return { '--win-w': '100vw', '--win-h': '100vh' };
+          return { '--win-w': 'min(' + x.w + 'px, calc(100vw - 48px))', '--win-h': 'min(' + x.h + 'px, calc(100vh - 48px))' };
+        });
+        const statuses = [
+          { value: 'online', label: '在线', dot: 'bg-emerald-500' },
+          { value: 'busy', label: '忙碌', dot: 'bg-rose-500' },
+          { value: 'away', label: '离开', dot: 'bg-amber-400' },
+          { value: 'invisible', label: '隐身', dot: 'bg-slate-400' },
+        ];
+        const myStatus = ref('online');
+        const myStatusInfo = computed(() => statuses.find((s) => s.value === myStatus.value));
+        function onMeCommand(cmd) {
+          if (cmd.startsWith('status:')) { myStatus.value = cmd.slice(7); return; }
+          if (cmd === 'profile') go('profile.html');
+          if (cmd === 'logout') go('login.html');
+        }
+
+        // ---------- 好友与分组 ----------
+        const friends = ref([
+          { id: 'bob', group: '我的好友', remark: '', source: '通过用户名搜索添加', since: '2026年10月28日' },
+          { id: 'carol', group: '我的好友', remark: 'Carol（设计）', source: '通过昵称搜索添加', since: '2026年10月28日' },
+          { id: 'grace', group: '同事', remark: '', source: '来自群聊「项目讨论」', since: '2026年11月3日' },
+          { id: 'kate', group: '同事', remark: '', source: '来自群聊「前端学习交流群」', since: '2026年11月5日' },
+          { id: 'erin', group: '出游搭子', remark: '', source: '来自群聊「周末出游小组」', since: '2026年11月7日' },
+          { id: 'ivy', group: '出游搭子', remark: '', source: '通过用户名搜索添加', since: '2026年11月8日' },
+          { id: 'jack', group: BLOCKED, remark: '', source: '来自群聊「前端学习交流群」', since: '2026年11月1日' },
+        ]);
+        const extraGroups = ref(['我的好友', '同事', '出游搭子']);
+        const groupNames = computed(() => {
+          const set = new Set(extraGroups.value);
+          friends.value.forEach((f) => { if (f.group !== BLOCKED) set.add(f.group); });
+          return [...set];
+        });
+        const openGroups = ref(['我的好友', '同事', '出游搭子']);
+        function toggleGroup(name) {
+          openGroups.value = openGroups.value.includes(name) ? openGroups.value.filter((n) => n !== name) : [...openGroups.value, name];
+        }
+        const listKeyword = ref('');
+        const listState = ref('ready');
+        const filteredFriends = computed(() => {
+          if (listState.value === 'empty') return [];
+          const k = listKeyword.value.trim().toLowerCase();
+          return friends.value.filter((f) => !k || [users[f.id].name, f.remark, f.id].some((t) => t && t.toLowerCase().includes(k)));
+        });
+        const friendGroups = computed(() => {
+          const names = [...groupNames.value, BLOCKED];
+          return names.map((name) => {
+            const items = filteredFriends.value.filter((f) => f.group === name)
+              .sort((a, b) => (users[b.id].online - users[a.id].online) || users[a.id].name.localeCompare(users[b.id].name));
+            return { name, items, blocked: name === BLOCKED, onlineCount: items.filter((f) => users[f.id].online).length, open: openGroups.value.includes(name) || !!listKeyword.value };
+          }).filter((g) => !(g.blocked && !g.items.length) && !(listKeyword.value && !g.items.length));
+        });
+        const friendCount = computed(() => (listState.value === 'empty' ? 0 : friends.value.filter((f) => f.group !== BLOCKED).length));
+        const isFriend = (id) => friends.value.some((f) => f.id === id);
+
+        const filteredGroups = computed(() => {
+          const k = listKeyword.value.trim().toLowerCase();
+          return groups.filter((g) => !k || g.name.toLowerCase().includes(k));
+        });
+        const tab = ref('friends');
+        const tabs = computed(() => [
+          { value: 'friends', label: '好友', count: friendCount.value },
+          { value: 'groups', label: '群聊', count: groups.length },
+        ]);
+
+        // ---------- 当前视图 ----------
+        const view = ref('friend');              // friend | group | requests | add
+        const selectedId = ref('bob');
+        const mobileDetail = ref(window.innerWidth >= 768);
+        function select(v, id = null) {
+          view.value = v;
+          selectedId.value = id;
+          mobileDetail.value = true;
+          if (v === 'group') tab.value = 'groups';
+          if (v === 'friend') tab.value = 'friends';
+        }
+        function onPlusCommand(cmd) { if (cmd === 'add') select('add'); else go('group-create.html'); }
+        const selectedFriend = computed(() => (view.value === 'friend' ? friends.value.find((f) => f.id === selectedId.value) : null));
+        const selectedGroup = computed(() => (view.value === 'group' ? groups.find((g) => g.id === selectedId.value) : null));
+        const mutualGroups = computed(() => groups.filter((g) => g.members.includes(selectedId.value)));
+        const detailTitle = computed(() => {
+          if (view.value === 'requests') return '新的朋友';
+          if (view.value === 'add') return '添加好友';
+          if (selectedFriend.value) return '好友资料';
+          if (selectedGroup.value) return '群聊资料';
+          return '联系人';
+        });
+
+        function block() {
+          const f = selectedFriend.value;
+          f.prevGroup = f.group;
+          f.group = BLOCKED;
+          toast('已加入黑名单', 'success');
+        }
+        function unblock() {
+          const f = selectedFriend.value;
+          f.group = f.prevGroup || '我的好友';
+          toast('已移出黑名单', 'success');
+        }
+        function removeFriend() {
+          const id = selectedId.value;
+          friends.value = friends.value.filter((f) => f.id !== id);
+          toast('已删除好友 ' + users[id].name, 'success');
+          const next = friends.value.find((f) => f.group !== BLOCKED);
+          if (next) select('friend', next.id); else { view.value = null; }
+        }
+
+        // ---------- 好友申请 ----------
+        let rid = 100;
+        const requests = ref([
+          { id: ++rid, dir: 'received', user: 'dave', message: '我是 Dave，周末出游小组的，加个好友方便联系', via: '群聊「周末出游小组」', time: '10:20', status: 'pending' },
+          { id: ++rid, dir: 'received', user: 'henry', message: '项目讨论群里的 Henry', via: '群聊「项目讨论」', time: '昨天', status: 'pending' },
+          { id: ++rid, dir: 'received', user: 'leo', message: '你好', via: '用户名搜索', time: '11月6日', status: 'accepted' },
+          { id: ++rid, dir: 'received', user: 'frank', message: '', via: '昵称搜索', time: '11月4日', status: 'rejected' },
+          { id: ++rid, dir: 'sent', user: 'mia', message: '你好，我是 Alice', via: '', time: '09:40', status: 'pending' },
+          { id: ++rid, dir: 'sent', user: 'nora', message: '一起学习前端吧', via: '', time: '11月5日', status: 'rejected' },
+          { id: ++rid, dir: 'sent', user: 'paul', message: '', via: '', time: '10月20日', status: 'expired' },
+        ]);
+        const reqTab = ref('received');
+        const reqList = computed(() => requests.value.filter((r) => r.dir === reqTab.value));
+        const pendingCount = computed(() => requests.value.filter((r) => r.dir === 'received' && r.status === 'pending').length);
+        const sentToday = computed(() => requests.value.filter((r) => r.dir === 'sent' && /^\d{2}:\d{2}$/.test(r.time)).length);
+        const incomingFrom = (id) => requests.value.find((r) => r.dir === 'received' && r.user === id && r.status === 'pending');
+
+        function addFriend(id, group = '我的好友', remark = '') {
+          if (isFriend(id)) return;
+          friends.value.push({ id, group, remark, source: '好友申请', since: '今天' });
+        }
+        function acceptReq(r) {
+          if (!r) return;
+          r.status = 'accepted';
+          addFriend(r.user);
+          toast('已添加 ' + users[r.user].name + ' 为好友，可以开始聊天了', 'success');
+        }
+        function rejectReq(r) { r.status = 'rejected'; }
+
+        // ---------- 查找 ----------
+        const searchMode = ref('nick');
+        const searchText = ref('');
+        const searchError = ref('');
+        const searching = ref(false);
+        const searched = ref(false);
+        const lastQuery = ref('');
+        const searchResults = ref([]);
+        const page = ref(1);
+        const pageSize = 5;
+        const pagedResults = computed(() => searchResults.value.slice((page.value - 1) * pageSize, page.value * pageSize));
+        watch(searchMode, () => { searchError.value = ''; });
+        watch(searchText, (v) => { if (!v) { searched.value = false; searchError.value = ''; } });
+
+        function relationOf(id) {
+          if (id === me) return 'self';
+          if (isFriend(id)) return 'friend';
+          if (incomingFrom(id)) return 'incoming';
+          if (requests.value.some((r) => r.dir === 'sent' && r.user === id && r.status === 'pending')) return 'sent';
+          return 'none';
+        }
+        const mutualOf = (id) => {
+          const g = groups.find((x) => x.members.includes(id) && x.members.includes(me));
+          return g ? '共同群聊：' + g.name : '';
+        };
+        function doSearch() {
+          const q = searchText.value.trim();
+          // 只校验一项：关键词不能为空
+          if (!q) { searchError.value = '请输入要查找的昵称或用户名'; return; }
+          searchError.value = '';
+          searching.value = true;
+          setTimeout(() => {
+            searching.value = false;
+            searched.value = true;
+            lastQuery.value = q;
+            page.value = 1;
+            const k = q.toLowerCase();
+            const ids = Object.keys(users).filter((id) => (searchMode.value === 'nick' ? users[id].name.toLowerCase().includes(k) : id === k));
+            searchResults.value = ids.map((id) => ({ id, relation: relationOf(id), mutual: mutualOf(id) }));
+          }, 500);
+        }
+        // 结果里的关系随申请状态实时更新
+        watch([requests, friends], () => {
+          searchResults.value = searchResults.value.map((u) => ({ ...u, relation: relationOf(u.id) }));
+        }, { deep: true });
+
+        const recommends = computed(() => [
+          { id: 'dave', reason: '共同群聊：周末出游小组' },
+          { id: 'henry', reason: '共同群聊：项目讨论' },
+          { id: 'leo', reason: '共同群聊：前端学习交流群' },
+          { id: 'frank', reason: '3 个共同好友' },
+        ]);
+
+        // ---------- 添加好友弹窗 ----------
+        const addTarget = ref(null);
+        const addForm = reactive({ message: '', remark: '', group: '我的好友' });
+        const addMsgRef = ref();
+        const sending = ref(false);
+        function openAdd(id) {
+          addTarget.value = id;
+          addForm.message = '你好，我是 Alice';
+          addForm.remark = '';
+          addForm.group = '我的好友';
+          nextTick(() => addMsgRef.value && addMsgRef.value.focus());
+        }
+        function sendRequest() {
+          const id = addTarget.value;
+          sending.value = true;
+          setTimeout(() => {
+            sending.value = false;
+            if (!extraGroups.value.includes(addForm.group)) extraGroups.value.push(addForm.group);
+            // 对方也向我发过申请：后发出的一方直接视为同意
+            const incoming = incomingFrom(id);
+            if (incoming) {
+              incoming.status = 'accepted';
+              addFriend(id, addForm.group, addForm.remark);
+              toast('对方也向你发送过申请，已直接成为好友', 'success');
+            } else {
+              requests.value.unshift({ id: ++rid, dir: 'sent', user: id, message: addForm.message.trim(), via: '', time: nowLabel(), status: 'pending', group: addForm.group, remark: addForm.remark });
+              toast('好友申请已发送，等待对方验证', 'success');
+            }
+            addTarget.value = null;
+          }, 500);
+        }
+        function nowLabel() {
+          const d = new Date();
+          return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+        }
+
+        // ---------- 原型：实时通知 ----------
+        function simulateRequest() {
+          const pool = ['oscar', 'amy', 'aaron'].filter((id) => !isFriend(id) && !incomingFrom(id));
+          const id = pool[0];
+          if (!id) { toast('演示用户都已处理过了'); return; }
+          requests.value.unshift({ id: ++rid, dir: 'received', user: id, message: '你好，在群里看到你，加个好友', via: '用户名搜索', time: nowLabel(), status: 'pending' });
+          toast(users[id].name + ' 请求添加你为好友');
+        }
+        function simulateAccepted() {
+          const r = requests.value.find((x) => x.dir === 'sent' && x.status === 'pending');
+          if (!r) { toast('没有等待验证的申请'); return; }
+          r.status = 'accepted';
+          addFriend(r.user, r.group || '我的好友', r.remark || '');
+          toast(users[r.user].name + ' 已同意你的好友申请', 'success');
+        }
+
+        return {
+          me, users, initialOf, BLOCKED, groups, toast, go,
+          sizes, winSize, windowed, winStyle, statuses, myStatus, myStatusInfo, onMeCommand,
+          friends, groupNames, friendGroups, filteredFriends, friendCount, toggleGroup, listKeyword, listState, filteredGroups, tab, tabs,
+          view, selectedId, mobileDetail, select, onPlusCommand, selectedFriend, selectedGroup, mutualGroups, detailTitle, block, unblock, removeFriend,
+          requests, reqTab, reqList, pendingCount, sentToday, incomingFrom, acceptReq, rejectReq,
+          searchMode, searchText, searchError, searching, searched, lastQuery, searchResults, page, pageSize, pagedResults, doSearch, relationOf, recommends,
+          addTarget, addForm, addMsgRef, sending, openAdd, sendRequest, simulateRequest, simulateAccepted,
+          icons: ElementPlusIconsVue,
+          nav: computed(() => [
+            { label: '消息', href: 'chat.html', icon: 'ChatDotRound', badge: 3 },
+            { label: '联系人', href: 'friends.html', icon: 'User', current: true, badge: pendingCount.value },
+            { label: '商城', href: 'mall.html', icon: 'ShoppingBag' },
+            { label: '收藏', href: 'favorites.html', icon: 'Star' },
+          ]),
+        };
+      },
+    });
+    app.use(ElementPlus, { locale: ElementPlusLocaleZhCn });
+    for (const [name, comp] of Object.entries(ElementPlusIconsVue)) app.component(name, comp);
+    app.mount('#app');
+  </script>
+</body>
+</html>
