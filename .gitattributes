@@ -1,0 +1,4 @@
+# 文本文件在仓库和工作区一律使用 LF，不受各人 core.autocrlf 设置影响。
+# 格式化工具（oxfmt、ruff）和代码生成器（unplugin、vue-router、openapi-typescript）都输出 LF；
+# 工作区若按 CRLF 检出，生成文件每次重新生成都会显示为已修改。
+* text=auto eol=lf

@@ -31,3 +31,6 @@ logs/
 !.vscode/extensions.json
 Thumbs.db
 Desktop.ini
+
+# unplugin-auto-import 在 vite dev/build/test 时生成；内容随本次编译过的页面变化，不追踪。
+apps/web/src/auto-imports.d.ts

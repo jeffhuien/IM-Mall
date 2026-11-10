@@ -152,7 +152,7 @@ infra/local/mysql-init/    容器首次初始化时执行的 SQL（创建测试�
 | pnpm gen:api-client | 根目录 | API 运行时，从 /api/openapi.json 重新生成共享类型 |
 | pnpm gen:error-codes | 根目录 | 修改 app/core/error_codes.py 后，重新生成前端错误码常量（后端测试会检查两者一致） |
 | pnpm build:web | 根目录 | 构建前端 |
-| pnpm typecheck:web | 根目录 | vue-tsc 类型检查 |
+| pnpm typecheck:web | 根目录 | vue-tsc 类型检查。`src/auto-imports.d.ts` 不入库，新克隆后先运行一次 `pnpm dev:web`、`pnpm build:web` 或 `pnpm test:web` 生成它 |
 | pnpm test:web | 根目录 | vitest 测试（单次运行；在 apps/web 下执行 pnpm test 为监听模式） |
 | pnpm typecheck:im-core / pnpm test:im-core | 根目录 | packages/im-core 的类型检查与测试 |
 
