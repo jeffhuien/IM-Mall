@@ -3,8 +3,10 @@
     "target": "ES2022",
     "module": "ESNext",
     "moduleResolution": "Bundler",
-    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
     "strict": true,
+    // 应用内页面的脚本照搬 ui-design 原型，是 JS：允许导入，但不做类型检查（未开启 checkJs）。
+    "allowJs": true,
     "noUnusedLocals": true,
     "noEmit": true,
     "isolatedModules": true,

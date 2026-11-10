@@ -4,7 +4,7 @@
 |---|---|---|
 | [PRD/](PRD/README.md) | 项目简介、阶段路线与中间件选型、多端规划、各阶段业务 PRD | 了解项目做什么、开发某个阶段之前 |
 | [design/](design/README.md) | 各阶段的技术方案：协议、表设计、接口与前后端对接、测试计划 | 交给实现 agent 编码之前 |
-| [engineering/](engineering/Monorepo目录与集成边界.md) | 仓库结构、工具分工、外部集成边界等工程文档；[接口规范](engineering/接口规范.md)（RESTful、统一响应结构、错误码、分页）；[日志规范](engineering/日志规范.md)（格式、自动附加的 request_id 与 user_id、不得记录的内容）；[Redis 使用规范](engineering/Redis使用规范.md)（键命名、过期、数据丢失与故障时的行为、测试） | 新增目录、包或外部集成时；设计或实现任何接口、新增日志、读写 Redis 之前 |
+| [engineering/](engineering/Monorepo目录与集成边界.md) | 仓库结构、工具分工、外部集成边界等工程文档；[接口规范](engineering/接口规范.md)（RESTful、统一响应结构、错误码、分页）；[日志规范](engineering/日志规范.md)（格式、自动附加的 request_id 与 user_id、不得记录的内容）；[Redis 使用规范](engineering/Redis使用规范.md)（键命名、过期、数据丢失与故障时的行为、测试）；[前端主题与样式约定](engineering/前端主题与设计令牌.md)（按 ui-design 原型一比一实现、样式加载顺序、颜色与字体类名） | 新增目录、包或外部集成时；设计或实现任何接口、新增日志、读写 Redis、编写前端页面之前 |
 | [learning/](learning/README.md) | 后端学习章节、基础知识与配套案例索引 | 学习某个技术点时 |
 | [archive/](archive/IM商城项目完整计划-旧版.md) | 已被取代的旧文档，只保留不再更新 | 对照历史决策时 |
 

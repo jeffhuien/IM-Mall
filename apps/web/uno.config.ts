@@ -1,23 +1,43 @@
-import type { IconifyJSON } from "@iconify/types";
-import { defineConfig, presetAttributify, presetIcons, presetWind4 } from "unocss";
+import { defineConfig, presetWind3 } from "unocss";
 
-// 预设取自 Vitesse Lite 模板；未使用其网页字体预设（Google Fonts 在国内访问不稳定）。
-// presetWind4 的重置样式对按钮等元素使用低优先级选择器，不会覆盖 Element Plus 组件样式。
-// 暗色模式使用 html.dark 类，与 Element Plus 的暗色主题一致。
+// 与 ui-design 原型的 Tailwind 3.4（CDN）保持一致：presetWind3 兼容 Tailwind v3 的类名与默认值，
+// theme 取自原型 <head> 里的 tailwind.config，模板中的类名可以从原型直接照搬。
+// 原型关闭了 Preflight，用 styles/main.css 中的极简重置代替。
 export default defineConfig({
-  presets: [
-    presetWind4(),
-    presetAttributify(),
-    // 图标以类名使用，如 i-carbon-chat；图标集由 @iconify-json/* 包提供。
-    presetIcons({
-      scale: 1.2,
-      warn: true,
-      // 显式注册图标集，不依赖自动从 node_modules 查找：preset-icons 检测到 VSCODE_CWD 时会认为运行在
-      // UnoCSS 的 VS Code 插件中并跳过本地查找，而 VS Code 内置终端也会设置该变量，导致在其中运行
-      // dev/build 时图标全部加载失败。新增图标集时安装 @iconify-json/<名称> 并在此登记。
-      collections: {
-        carbon: () => import("@iconify-json/carbon/icons.json", { with: { type: "json" } }).then(i => i.default as IconifyJSON),
+  presets: [presetWind3()],
+  // 头像配色、状态点等类名写在 .ts 的数据里，也需要扫描。
+  content: {
+    pipeline: {
+      include: [/\.(vue|ts|html)($|\?)/],
+    },
+  },
+  theme: {
+    colors: {
+      primary: {
+        50: "#EFF6FF",
+        100: "#DBEAFE",
+        200: "#BFDBFE",
+        300: "#93C5FD",
+        400: "#60A5FA",
+        600: "#2563EB",
+        700: "#1D4ED8",
+        800: "#1E40AF",
+        900: "#1E3A8A",
       },
-    }),
-  ],
+      ink: "#0F172A",
+      muted: "#475569",
+      subtle: "#64748B",
+      line: "#E2E8F0",
+      field: "#CBD5E1",
+      canvas: "#F5F7FB",
+      success: "#15803D",
+      danger: "#DC2626",
+      warning: "#B45309",
+    },
+    fontFamily: {
+      sans: '"Open Sans","Noto Sans SC",system-ui,sans-serif',
+      display: 'Poppins,"Noto Sans SC",system-ui,sans-serif',
+      mono: '"JetBrains Mono",ui-monospace,monospace',
+    },
+  },
 });

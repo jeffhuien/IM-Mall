@@ -69,16 +69,15 @@ function button(wrapper: VueWrapper, text: string) {
   return found;
 }
 
-const CAPTCHA = 'placeholder="图形验证码"';
+const CAPTCHA = 'placeholder="4 位字符"';
 
 async function fillForSubmit(wrapper: VueWrapper) {
   await input(wrapper, 'autocomplete="username"').setValue("alice");
   await input(wrapper, 'autocomplete="email"').setValue("alice@example.com");
   await input(wrapper, 'autocomplete="one-time-code"').setValue("123456");
-  const passwords = wrapper.findAll('input[autocomplete="new-password"]');
-  await passwords[0]!.setValue("secret123");
-  await passwords[1]!.setValue("secret123");
-  return passwords;
+  const password = input(wrapper, 'autocomplete="new-password"');
+  await password.setValue("secret123");
+  return password;
 }
 
 describe("注册页", () => {
@@ -94,18 +93,26 @@ describe("注册页", () => {
     wrapper.unmount();
   });
 
+  it("用户名输入大写时自动转为小写", async () => {
+    const wrapper = await mountPage(RegisterPage, "/register");
+    await input(wrapper, 'autocomplete="username"').setValue("Alice_2026");
+    await settle();
+
+    expect((input(wrapper, 'autocomplete="username"').element as HTMLInputElement).value).toBe("alice_2026");
+    wrapper.unmount();
+  });
+
   it("同一个错误连续返回两次，第二次仍显示在字段下", async () => {
     mocks.register.mockRejectedValue(new ApiError(409, ErrorCode.AUTH_USERNAME_TAKEN, "用户名已被使用"));
     const wrapper = await mountPage(RegisterPage, "/register");
-    const passwords = await fillForSubmit(wrapper);
+    const password = await fillForSubmit(wrapper);
 
     await wrapper.find("form").trigger("submit");
     await settle();
     expect(fieldError(wrapper, 'autocomplete="username"')).toBe("用户名已被使用");
 
     // 只改密码、不改用户名，再次提交：提交前的前端校验会先隐藏服务端错误。
-    await passwords[0]!.setValue("secret456");
-    await passwords[1]!.setValue("secret456");
+    await password.setValue("secret456");
     await wrapper.find("form").trigger("submit");
     await settle();
 
@@ -120,12 +127,14 @@ describe("注册页", () => {
     await input(wrapper, 'autocomplete="email"').setValue("new@example.com");
     await input(wrapper, CAPTCHA).setValue("ab3k");
 
-    await button(wrapper, "获取验证码").trigger("click");
+    await button(wrapper, "发送验证码").trigger("click");
     await settle();
 
-    expect(mocks.sendCode).toHaveBeenCalledWith("/v1/auth/send-email-code", { email: "new@example.com", purpose: "register", captcha: { id: "cap-1", code: "ab3k" } });
+    // 输入时已转为大写
+    expect(mocks.sendCode).toHaveBeenCalledWith("/v1/auth/send-email-code", { email: "new@example.com", purpose: "register", captcha: { id: "cap-1", code: "AB3K" } });
     expect((input(wrapper, CAPTCHA).element as HTMLInputElement).value).toBe("");
     expect(captchaCount).toBe(2);
+    expect(wrapper.text()).toContain("秒后重发");
     wrapper.unmount();
   });
 
@@ -135,7 +144,7 @@ describe("注册页", () => {
     await input(wrapper, 'autocomplete="email"').setValue("new@example.com");
     await input(wrapper, CAPTCHA).setValue("zzzz");
 
-    await button(wrapper, "获取验证码").trigger("click");
+    await button(wrapper, "发送验证码").trigger("click");
     await settle();
 
     expect(fieldError(wrapper, CAPTCHA)).toBe("图形验证码错误或已失效");
@@ -149,7 +158,7 @@ describe("注册页", () => {
     await input(wrapper, 'autocomplete="email"').setValue("taken@example.com");
     await input(wrapper, CAPTCHA).setValue("ab3k");
 
-    await button(wrapper, "获取验证码").trigger("click");
+    await button(wrapper, "发送验证码").trigger("click");
     await settle();
     expect(fieldError(wrapper, 'autocomplete="email"')).toBe("该邮箱已注册");
 
@@ -161,7 +170,7 @@ describe("注册页", () => {
 });
 
 describe("登录页", () => {
-  it("表单登录带上图形验证码，失败后换一张", async () => {
+  it("表单登录带上图形验证码，失败后提示原因并换一张", async () => {
     mocks.get.mockRejectedValue(new Error("offline"));
     mocks.login.mockRejectedValue(new ApiError(400, ErrorCode.AUTH_BAD_CREDENTIALS, "密码错误"));
     const wrapper = await mountPage(LoginPage, "/login");
@@ -172,9 +181,24 @@ describe("登录页", () => {
     await wrapper.find("form").trigger("submit");
     await settle();
 
-    expect(mocks.login).toHaveBeenCalledWith("newbie", "secret123", { id: "cap-1", code: "ab3k" });
+    expect(mocks.login).toHaveBeenCalledWith("newbie", "secret123", { id: "cap-1", code: "AB3K" });
     expect(wrapper.text()).toContain("密码错误");
     expect(captchaCount).toBe(2);
+    wrapper.unmount();
+  });
+
+  it("账号不存在时附带注册链接", async () => {
+    mocks.get.mockRejectedValue(new Error("offline"));
+    mocks.login.mockRejectedValue(new ApiError(400, ErrorCode.AUTH_ACCOUNT_NOT_FOUND, "账号不存在"));
+    const wrapper = await mountPage(LoginPage, "/login");
+    await input(wrapper, 'autocomplete="username"').setValue("nobody");
+    await input(wrapper, 'autocomplete="current-password"').setValue("secret123");
+    await input(wrapper, CAPTCHA).setValue("ab3k");
+
+    await wrapper.find("form").trigger("submit");
+    await settle();
+
+    expect(wrapper.text()).toContain("账号不存在，请检查用户名或邮箱，或注册新账号");
     wrapper.unmount();
   });
 
@@ -183,10 +207,13 @@ describe("登录页", () => {
     mocks.login.mockResolvedValue(undefined);
     const wrapper = await mountPage(LoginPage, "/login");
 
-    await wrapper.find("button.demo-account").trigger("click");
+    const demo = wrapper.findAll("button").find(item => item.text().includes("Alice"))!;
+    expect(demo.text()).toContain("alice · 已有好友");
+    await demo.trigger("click");
     await settle();
 
     expect(mocks.login).not.toHaveBeenCalled();
+    expect(demo.attributes("aria-pressed")).toBe("true");
     expect((input(wrapper, 'autocomplete="username"').element as HTMLInputElement).value).toBe("alice");
     expect((input(wrapper, 'autocomplete="current-password"').element as HTMLInputElement).value).toBe("im-mall-demo");
     expect(document.activeElement).toBe(input(wrapper, CAPTCHA).element);
@@ -195,7 +222,7 @@ describe("登录页", () => {
     await wrapper.find("form").trigger("submit");
     await settle();
 
-    expect(mocks.login).toHaveBeenCalledWith("alice", "im-mall-demo", { id: "cap-1", code: "ab3k" });
+    expect(mocks.login).toHaveBeenCalledWith("alice", "im-mall-demo", { id: "cap-1", code: "AB3K" });
     wrapper.unmount();
   });
 });

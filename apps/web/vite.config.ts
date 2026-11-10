@@ -15,8 +15,9 @@ import VueRouter from "vue-router/vite";
 // 开发时通过同源代理访问 FastAPI，和线上“同一域名反向代理”的部署形态一致，避免跨域配置。
 const apiTarget = process.env.VITE_API_PROXY_TARGET ?? "http://127.0.0.1:8000";
 
-// Element Plus 按需引入 SCSS 源码样式，编译时读取 src/styles/element/index.scss 中覆盖的主题变量。
-const elementResolver = ElementPlusResolver({ importStyle: "sass" });
+// Element Plus 组件按需引入，但样式不按需：与 ui-design 原型一样在 main.ts 里一次性引入完整样式，
+// 再用 :root 上的 --el-* 变量覆盖主题（styles/main.css），保证组件样式先于页面样式与工具类加载。
+const elementResolver = ElementPlusResolver({ importStyle: false });
 
 export default defineConfig({
   resolve: {
@@ -41,11 +42,6 @@ export default defineConfig({
     // 跑 vitest 时不加载，避免注入测试环境。
     !process.env.VITEST && VueDevTools(),
   ],
-  css: {
-    preprocessorOptions: {
-      scss: { additionalData: `@use "~/styles/element/index.scss" as *;` },
-    },
-  },
   server: {
     port: 5173,
     proxy: {
@@ -57,7 +53,8 @@ export default defineConfig({
   },
   test: {
     environment: "jsdom",
-    // 组件测试会按需引入 Element Plus 的 SCSS 样式：交给 Vite 处理（测试中忽略样式），而不是由 Node 直接加载而报错。
+    setupFiles: ["test/setup.ts"],
+    // Element Plus 的 ESM 产物交给 Vite 处理，而不是由 Node 直接加载。
     server: { deps: { inline: ["element-plus"] } },
   },
 });

@@ -3,18 +3,17 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>IM Mall 在线演示</title>
+    <title>IM Mall</title>
+    <!-- 字体与 ui-design 原型相同；加载失败时回退到系统字体 -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700&family=Open+Sans:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap"
+      rel="stylesheet"
+    />
   </head>
-  <body class="text-gray-800 bg-gray-50 dark:text-gray-100 dark:bg-hex-121212">
+  <body class="bg-canvas font-sans text-ink antialiased">
     <div id="app"></div>
-    <script>
-      // 在应用加载前应用暗色模式，避免首屏闪烁；键名与 useDark 默认的 vueuse-color-scheme 一致。
-      (function () {
-        const prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
-        const setting = localStorage.getItem("vueuse-color-scheme") || "auto";
-        if (setting === "dark" || (prefersDark && setting !== "light")) document.documentElement.classList.add("dark");
-      })();
-    </script>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

@@ -1,16 +1,162 @@
-:root {
-  font-family: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
-  line-height: 1.5;
-}
+/*
+ * 全局基础样式：整段取自 ui-design/pages/login.html、chat.html 的 <style>，不要自行改写。
+ * 加载顺序与原型一致：Element Plus 完整样式 → 本文件 → pages.css → UnoCSS 工具类（见 main.ts）。
+ */
 
-html,
-body,
-#app {
-  height: 100%;
+/* 极简重置（代替 Preflight） */
+*,
+::before,
+::after {
+  box-sizing: border-box;
+  border: 0 solid #e2e8f0;
+}
+body {
   margin: 0;
+}
+h1,
+h2,
+h3,
+p,
+ul,
+ol {
+  margin: 0;
+}
+ul,
+ol {
   padding: 0;
+  list-style: none;
+}
+/* 原型（Tailwind CDN）中 dl、dd 渲染为无外边距，这里显式对齐 */
+dl,
+dd {
+  margin: 0;
+}
+a {
+  color: inherit;
+  text-decoration: none;
+}
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  padding: 0;
+  cursor: pointer;
 }
 
-html.dark {
-  color-scheme: dark;
+/* Element Plus 主题：蓝色主色，错误色加深以满足 4.5:1 对比度 */
+:root {
+  --el-color-primary: #2563eb;
+  --el-color-primary-light-3: #6692f1;
+  --el-color-primary-light-5: #92b1f5;
+  --el-color-primary-light-7: #bed0f9;
+  --el-color-primary-light-8: #d3e0fb;
+  --el-color-primary-light-9: #e9effd;
+  --el-color-primary-dark-2: #1e4fbc;
+  --el-color-danger: #dc2626;
+  --el-color-danger-light-3: #e76767;
+  --el-color-danger-light-5: #ee9393;
+  --el-color-danger-light-7: #f5bebe;
+  --el-color-danger-light-8: #f8d4d4;
+  --el-color-danger-light-9: #fce9e9;
+  --el-color-danger-dark-2: #b01e1e;
+  --el-color-error: #dc2626;
+  --el-color-error-light-3: #e76767;
+  --el-color-error-light-5: #ee9393;
+  --el-color-error-light-7: #f5bebe;
+  --el-color-error-light-8: #f8d4d4;
+  --el-color-error-light-9: #fce9e9;
+  --el-color-error-dark-2: #b01e1e;
+  --el-border-radius-base: 10px;
+  --el-component-size-large: 48px;
+  --el-font-family: "Open Sans", "Noto Sans SC", system-ui, sans-serif;
+  --el-text-color-primary: #0f172a;
+  --el-text-color-regular: #334155;
+  --el-text-color-placeholder: #94a3b8;
+  --el-border-color: #cbd5e1;
+}
+.el-form-item__label {
+  font-weight: 500;
+}
+.el-input--large {
+  font-size: 15px;
+}
+.el-button--large {
+  font-size: 15px;
+  font-weight: 600;
+}
+:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    transition-duration: 0s !important;
+    animation-duration: 0s !important;
+  }
+}
+
+/* ---------- 应用外壳（各应用内页面共用） ---------- */
+.scroll-y {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.icon-btn {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  height: 40px;
+  min-width: 40px;
+  padding: 0 8px;
+  border-radius: 10px;
+  color: #334155;
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease;
+}
+.icon-btn:hover:not(:disabled),
+.icon-btn[aria-expanded="true"],
+.icon-btn[aria-pressed="true"] {
+  background: #eef2f7;
+  color: #0f172a;
+}
+.icon-btn:disabled {
+  color: #94a3b8;
+  cursor: not-allowed;
+}
+.nav-item .el-badge__content {
+  border: 2px solid #1e40af;
+}
+.size-radio .el-radio__label {
+  flex: 1;
+}
+.size-radio.el-radio.is-bordered {
+  height: auto;
+  padding: 10px 14px;
+  margin-right: 0;
+  width: 100%;
+}
+
+/* 侧边面板（在应用窗口内部滑出）与浮层淡入 */
+.panel-enter-active,
+.panel-leave-active {
+  transition:
+    transform 0.2s ease,
+    opacity 0.2s ease;
+}
+.panel-enter-from,
+.panel-leave-to {
+  transform: translateX(24px);
+  opacity: 0;
+}
+.fade-enter-active,
+.fade-leave-active {
+  transition: opacity 0.15s ease;
+}
+.fade-enter-from,
+.fade-leave-to {
+  opacity: 0;
 }

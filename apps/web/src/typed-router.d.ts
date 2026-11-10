@@ -45,6 +45,13 @@ declare module 'vue-router/auto-routes' {
       { all: ParamValue<false> },
       | never
     >,
+    '/favorites': RouteRecordInfo<
+      '/favorites',
+      '/favorites',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
     '/friends': RouteRecordInfo<
       '/friends',
       '/friends',
@@ -52,9 +59,30 @@ declare module 'vue-router/auto-routes' {
       Record<never, never>,
       | never
     >,
+    '/group-create': RouteRecordInfo<
+      '/group-create',
+      '/group-create',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
     '/login': RouteRecordInfo<
       '/login',
       '/login',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    '/mall': RouteRecordInfo<
+      '/mall',
+      '/mall',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    '/profile': RouteRecordInfo<
+      '/profile',
+      '/profile',
       Record<never, never>,
       Record<never, never>,
       | never
@@ -95,6 +123,14 @@ declare module 'vue-router/auto-routes' {
       pathParamNames:
         | 'all'
     }
+    'src/pages/favorites.vue': {
+      routes:
+        | '/favorites'
+      views:
+        | never
+      pathParamNames:
+        | never
+    }
     'src/pages/friends.vue': {
       routes:
         | '/friends'
@@ -103,9 +139,33 @@ declare module 'vue-router/auto-routes' {
       pathParamNames:
         | never
     }
+    'src/pages/group-create.vue': {
+      routes:
+        | '/group-create'
+      views:
+        | never
+      pathParamNames:
+        | never
+    }
     'src/pages/login.vue': {
       routes:
         | '/login'
+      views:
+        | never
+      pathParamNames:
+        | never
+    }
+    'src/pages/mall.vue': {
+      routes:
+        | '/mall'
+      views:
+        | never
+      pathParamNames:
+        | never
+    }
+    'src/pages/profile.vue': {
+      routes:
+        | '/profile'
       views:
         | never
       pathParamNames:

@@ -1,3 +1,4 @@
+import * as ElementPlusIconsVue from "@element-plus/icons-vue";
 import { createApp } from "vue";
 import { createRouter, createWebHistory } from "vue-router";
 import { routes } from "vue-router/auto-routes";
@@ -5,8 +6,11 @@ import App from "./App.vue";
 import { auth } from "./api/client";
 import { redirectToLoginOnSignOut, safeRedirectPath } from "./composables/useAuth";
 
-import "./styles/element/dark.scss";
+// 样式加载顺序与 ui-design 原型一致：Element Plus 完整样式 → 全局重置与主题变量 → 各页样式 → UnoCSS 工具类。
+// oxlint-disable-next-line import/no-unassigned-import -- 只为引入样式的副作用
+import "element-plus/dist/index.css";
 import "./styles/main.css";
+import "./styles/pages.css";
 import "uno.css";
 
 declare module "vue-router" {
@@ -37,4 +41,9 @@ router.beforeEach(async to => {
 
 redirectToLoginOnSignOut(router);
 
-createApp(App).use(router).mount("#app");
+const app = createApp(App);
+// 与原型相同，全局注册全部图标，模板里可以直接写 <arrow-left></arrow-left>。
+for (const [name, comp] of Object.entries(ElementPlusIconsVue)) app.component(name, comp);
+// 收藏页用 <link-icon>：Link 与原生 <link> 标签重名。
+app.component("LinkIcon", ElementPlusIconsVue.Link);
+app.use(router).mount("#app");

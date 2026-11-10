@@ -3,57 +3,54 @@ import { ErrorCode } from "@im-mall/api-client";
 import { ApiError } from "@im-mall/im-core";
 import type { FormInstance, FormItemRule, FormRules } from "element-plus";
 import { http } from "~/api/client";
-import CaptchaInput from "~/components/CaptchaInput.vue";
 
+// 由 ui-design/pages/register.html 移植：模板与样式类保持一致，发送邮箱验证码与注册走真实接口（docs/design/P1-02）。
+// 注册成功后直接处于登录状态，跳到 redirect 或首页。
 definePage({ meta: { public: true, guestOnly: true } });
 
-// 邮箱注册：填图形验证码后发送邮箱验证码，再提交注册；成功后直接处于登录状态（docs/design/P1-02）。
 const route = useRoute();
 const router = useRouter();
 const { register } = useAuth();
 
 const formRef = ref<FormInstance>();
-const form = reactive({ username: "", email: "", captcha: "", code: "", password: "", confirmPassword: "" });
+const alertRef = ref<HTMLElement>();
+const codeInput = ref<{ focus: () => void }>();
+const form = reactive({ username: "", email: "", captcha: "", code: "", password: "" });
 type Field = keyof typeof form;
-// 图形验证码只在发送邮箱验证码时使用，提交注册时不校验它（发送后它已作废并被清空）。
-const SUBMIT_FIELDS: Field[] = ["username", "email", "code", "password", "confirmPassword"];
-const captchaRef = ref<InstanceType<typeof CaptchaInput> | null>(null);
-
-const matchPassword: FormItemRule["validator"] = (_rule, value: string, callback) => {
-  if (value !== form.password) callback(new Error("两次输入的密码不一致"));
-  else callback();
-};
-
-const rules: FormRules<typeof form> = {
-  username: [
-    { required: true, message: "请设置用户名", trigger: "blur" },
-    { pattern: /^[A-Za-z0-9_]{3,32}$/, message: "用户名为 3～32 位字母、数字或下划线", trigger: "blur" },
-  ],
-  email: [
-    { required: true, message: "请输入邮箱", trigger: "blur" },
-    { type: "email", message: "邮箱格式不正确", trigger: "blur" },
-  ],
-  captcha: [
-    { required: true, message: "请输入图形验证码", trigger: "blur" },
-    { len: 4, message: "图形验证码为 4 位", trigger: "blur" },
-  ],
-  code: [
-    { required: true, message: "请输入验证码", trigger: "blur" },
-    { pattern: /^\d{6}$/, message: "验证码为 6 位数字", trigger: "blur" },
-  ],
-  password: [
-    { required: true, message: "请设置密码", trigger: "blur" },
-    { min: 8, max: 64, message: "密码长度为 8～64 位", trigger: "blur" },
-    { pattern: /^(?=.*[A-Za-z])(?=.*\d)/, message: "密码需同时包含字母和数字", trigger: "blur" },
-  ],
-  confirmPassword: [
-    { required: true, message: "请再次输入密码", trigger: "blur" },
-    { validator: matchPassword, trigger: "blur" },
-  ],
-};
 
 // 服务端返回的字段错误，显示在对应输入框下；该字段被修改后清除。
 const serverErrors = reactive<Partial<Record<Field, string>>>({});
+const sending = ref(false);
+const sentOnce = ref(false);
+const countdown = ref(0);
+const submitting = ref(false);
+const errorText = ref("");
+let timer: ReturnType<typeof setInterval> | undefined;
+
+const { captcha, state: captchaState, failure: captchaFailure, refresh: refreshCaptchaImage, answer } = useCaptcha(toRef(form, "captcha"));
+
+// 输入规范化：用户名转小写，图形验证码转大写，邮箱验证码只留数字
+watch(
+  () => form.username,
+  v => {
+    const x = v.toLowerCase();
+    if (x !== v) form.username = x;
+  },
+);
+watch(
+  () => form.captcha,
+  v => {
+    const x = v.toUpperCase();
+    if (x !== v) form.captcha = x;
+  },
+);
+watch(
+  () => form.code,
+  v => {
+    const x = v.replace(/\D/g, "").slice(0, 6);
+    if (x !== v) form.code = x;
+  },
+);
 for (const field of Object.keys(form) as Field[]) {
   watch(
     () => form[field],
@@ -61,10 +58,58 @@ for (const field of Object.keys(form) as Field[]) {
   );
 }
 
+const validateWith =
+  (fn: (v: string) => string): FormItemRule["validator"] =>
+  (_rule, value: string, cb) => {
+    const msg = fn(value || "");
+    if (msg) cb(new Error(msg));
+    else cb();
+  };
+const rules: FormRules<typeof form> = {
+  username: [
+    {
+      trigger: "blur",
+      validator: validateWith(v => (!v ? "请输入用户名" : v.length < 3 || v.length > 32 ? "用户名需为 3–32 位" : /^[a-z0-9_]+$/.test(v) ? "" : "用户名只能包含小写字母、数字或下划线")),
+    },
+  ],
+  email: [
+    { required: true, whitespace: true, message: "请输入邮箱", trigger: "blur" },
+    { type: "email", message: "请输入正确的邮箱地址", trigger: "blur" },
+  ],
+  captcha: [
+    { required: true, whitespace: true, message: "请输入图形验证码", trigger: "blur" },
+    { len: 4, message: "图形验证码为 4 位字符", trigger: "blur" },
+  ],
+  code: [{ trigger: "blur", validator: validateWith(v => (!v ? "请输入邮箱验证码" : /^\d{6}$/.test(v) ? "" : "邮箱验证码为 6 位数字")) }],
+  password: [
+    {
+      trigger: "blur",
+      validator: validateWith(v => (!v ? "请输入密码" : v.length < 8 || v.length > 64 ? "密码需为 8–64 位" : /[A-Za-z]/.test(v) && /\d/.test(v) ? "" : "密码需同时包含字母和数字")),
+    },
+  ],
+};
+
+const pwRules = computed(() => {
+  const v = form.password;
+  return [
+    { label: "8–64 位", ok: v.length >= 8 && v.length <= 64 },
+    { label: "包含字母", ok: /[A-Za-z]/.test(v) },
+    { label: "包含数字", ok: /\d/.test(v) },
+  ];
+});
+
+const sendLabel = computed(() => (sending.value ? "发送中…" : countdown.value > 0 ? countdown.value + " 秒后重发" : sentOnce.value ? "重新发送" : "发送验证码"));
+
+/** 换一张图形验证码；等清空输入触发的 watch 执行完，之后写入的服务端错误才不会被它清掉。 */
+async function refreshCaptcha() {
+  refreshCaptchaImage();
+  formRef.value?.clearValidate("captcha");
+  await nextTick();
+}
+
 /**
- * 发请求前清除这些字段的服务端错误（不传则清除全部），并等界面更新一次。
- * el-form-item 只在 error 属性的值变化时才显示它，而请求前的前端校验通过时会隐藏服务端错误；
- * 不先清空的话，后端再次返回同样的错误时值没有变化，界面上就什么也不显示。
+ * 发请求前清除这些字段的服务端错误（不传则清除全部），并等界面更新一次：
+ * el-form-item 只在 error 属性的值变化时才显示它，不先清空的话，后端再次返回同样的错误时界面上什么也不显示。
  */
 async function clearServerErrors(...fields: Field[]) {
   for (const field of fields.length > 0 ? fields : (Object.keys(serverErrors) as Field[])) delete serverErrors[field];
@@ -96,102 +141,186 @@ function showFieldErrors(error: unknown): boolean {
   return false;
 }
 
-// 验证码重发倒计时：发送成功后 60 秒；被限流时按服务端返回的等待秒数。
-const RESEND_SECONDS = 60;
-const countdown = useCountdown(RESEND_SECONDS);
-const sending = ref(false);
-
-/**
- * 图形验证码校验一次即作废（无论对错）：每次发送后换一张。
- * 等清空输入触发的 watch 先执行完，之后写入的服务端错误才不会被它清掉。
- */
-async function renewCaptcha() {
-  captchaRef.value?.refresh();
-  await nextTick();
+// 后端超限时会返回需等待的秒数，这里直接从该秒数开始倒计时
+function startCountdown(seconds: number) {
+  clearInterval(timer);
+  countdown.value = seconds;
+  timer = setInterval(() => {
+    countdown.value -= 1;
+    if (countdown.value <= 0) clearInterval(timer);
+  }, 1000);
 }
 
 async function sendCode() {
-  if (!(await formRef.value?.validateField(["email", "captcha"]).catch(() => false))) return;
+  // 发送前需要有效邮箱和图形验证码
+  const ok = await formRef.value?.validateField(["email", "captcha"]).catch(() => false);
+  if (!ok) return;
   await clearServerErrors("email", "captcha");
   sending.value = true;
   try {
-    const body = { email: form.email, purpose: "register", captcha: captchaRef.value?.answer() };
-    await http.post("/v1/auth/send-email-code", body, { skipAuth: true });
-    await renewCaptcha();
-    countdown.start(RESEND_SECONDS);
-    ElMessage.success("验证码已发送，请查收邮件");
+    await http.post("/v1/auth/send-email-code", { email: form.email.trim(), purpose: "register", captcha: answer() }, { skipAuth: true });
+    await refreshCaptcha();
+    sentOnce.value = true;
+    startCountdown(60);
+    codeInput.value?.focus();
   } catch (error) {
-    await renewCaptcha();
+    // 图形验证码校验一次即作废（无论对错），失败后也换一张。
+    await refreshCaptcha();
     const retryAfter = error instanceof ApiError && error.code === ErrorCode.AUTH_EMAIL_CODE_RATE_LIMITED ? (error.data as { retryAfter?: number } | null)?.retryAfter : undefined;
-    if (retryAfter) countdown.start(retryAfter);
+    if (retryAfter) startCountdown(retryAfter);
     if (!showFieldErrors(error)) ElMessage.error(describeError(error));
   } finally {
     sending.value = false;
   }
 }
 
-const submitting = ref(false);
-const errorText = ref("");
-
-async function submit() {
-  if (!(await formRef.value?.validateField(SUBMIT_FIELDS).catch(() => false))) return;
+async function onSubmit() {
+  errorText.value = "";
+  // 图形验证码只在发送邮箱验证码时使用，提交注册时不校验它（发送后它已作废并被清空）。
+  const ok = await formRef.value?.validateField(["username", "email", "code", "password"]).catch(() => false);
+  if (!ok) return;
   await clearServerErrors();
   submitting.value = true;
-  errorText.value = "";
   try {
-    await register({ username: form.username, email: form.email, code: form.code, password: form.password });
+    await register({ username: form.username, email: form.email.trim(), code: form.code, password: form.password });
+    ElMessage.success("注册成功，已自动登录");
     await router.replace(safeRedirectPath(route.query.redirect));
   } catch (error) {
-    if (!showFieldErrors(error)) errorText.value = describeError(error);
+    if (showFieldErrors(error)) {
+      if (serverErrors.code) codeInput.value?.focus();
+    } else {
+      errorText.value = describeError(error);
+      await nextTick();
+      alertRef.value?.focus();
+    }
   } finally {
     submitting.value = false;
   }
 }
+
+onBeforeUnmount(() => clearInterval(timer));
+
+const loginHref = computed(() => "/login" + (route.query.redirect ? "?redirect=" + encodeURIComponent(String(route.query.redirect)) : ""));
+
+const steps = [
+  { title: "填写用户名和邮箱", desc: "用户名用于登录和被好友查找，注册后不能修改" },
+  { title: "输入邮箱验证码", desc: "6 位数字，10 分钟内有效，只有最新一封有效" },
+  { title: "设置密码，直接登录", desc: "之后可用用户名或邮箱登录" },
+];
 </script>
 
 <template>
-  <AuthLayout title="创建账号" subtitle="使用邮箱注册 IM Mall">
-    <el-form ref="formRef" :model="form" :rules="rules" size="large" @submit.prevent="submit">
-      <el-form-item prop="username" :error="serverErrors.username">
-        <el-input v-model="form.username" placeholder="用户名（3～32 位字母、数字或下划线）" autocomplete="username">
-          <template #prefix><div class="i-carbon-user" /></template>
-        </el-input>
-      </el-form-item>
-      <el-form-item prop="email" :error="serverErrors.email">
-        <el-input v-model="form.email" placeholder="邮箱" autocomplete="email" inputmode="email">
-          <template #prefix><div class="i-carbon-email" /></template>
-        </el-input>
-      </el-form-item>
-      <el-form-item prop="captcha" :error="serverErrors.captcha">
-        <CaptchaInput ref="captchaRef" v-model="form.captcha" />
-      </el-form-item>
-      <el-form-item prop="code" :error="serverErrors.code">
-        <div class="w-full flex gap-2">
-          <el-input v-model="form.code" placeholder="6 位邮箱验证码" maxlength="6" inputmode="numeric" autocomplete="one-time-code" class="flex-1">
-            <template #prefix><div class="i-carbon-security" /></template>
-          </el-input>
-          <el-button class="!ml-0 w-28 shrink-0" :loading="sending" :disabled="countdown.isActive.value" @click="sendCode">
-            {{ countdown.isActive.value ? countdown.remaining.value + " 秒后重发" : "获取验证码" }}
-          </el-button>
-        </div>
-      </el-form-item>
-      <el-form-item prop="password" :error="serverErrors.password">
-        <el-input v-model="form.password" type="password" placeholder="设置密码（8 位以上，含字母和数字）" autocomplete="new-password" show-password>
-          <template #prefix><div class="i-carbon-locked" /></template>
-        </el-input>
-      </el-form-item>
-      <el-form-item prop="confirmPassword">
-        <el-input v-model="form.confirmPassword" type="password" placeholder="确认密码" autocomplete="new-password" show-password>
-          <template #prefix><div class="i-carbon-locked" /></template>
-        </el-input>
-      </el-form-item>
-      <el-alert v-if="errorText" :title="errorText" type="error" :closable="false" show-icon class="mb-5" />
-      <el-button type="primary" native-type="submit" :loading="submitting" class="w-full">注册并登录</el-button>
-    </el-form>
+  <div class="page-auth flex min-h-screen">
+    <!-- 品牌介绍区：大屏显示 -->
+    <aside class="hidden w-[46%] max-w-[680px] flex-col justify-between gap-12 bg-primary-800 px-14 py-12 text-white lg:flex">
+      <a :href="loginHref" class="flex items-center gap-3 self-start rounded-lg">
+        <span class="flex h-10 w-10 items-center justify-center rounded-xl bg-white">
+          <svg class="h-[22px] w-[22px] text-primary-800" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"></path>
+            <path d="M8.5 12h.01M12 12h.01M15.5 12h.01"></path>
+          </svg>
+        </span>
+        <span class="font-display text-xl font-semibold tracking-tight">IM Mall</span>
+      </a>
 
-    <p class="mb-0 mt-8 text-center text-sm text-[var(--el-text-color-secondary)]">
-      已有账号？
-      <RouterLink :to="{ path: '/login', query: route.query }" class="text-[var(--el-color-primary)] font-medium no-underline hover:underline">直接登录</RouterLink>
-    </p>
-  </AuthLayout>
+      <div class="flex max-w-[520px] flex-col gap-8">
+        <div class="flex flex-col gap-3.5">
+          <h2 class="font-display text-[40px] font-bold leading-tight">注册只需要<br />一个邮箱</h2>
+          <p class="text-base leading-relaxed text-primary-100">注册是可选的。只想看看效果，直接用登录页的演示账号就行。</p>
+        </div>
+
+        <ol class="flex flex-col">
+          <li v-for="(s, i) in steps" :key="i" class="flex gap-4 py-4" :class="i < steps.length - 1 ? 'border-b border-primary-200/25' : ''">
+            <span class="flex h-8 w-8 flex-none items-center justify-center rounded-full bg-white text-sm font-bold text-primary-800">{{ i + 1 }}</span>
+            <span class="flex flex-col gap-1">
+              <span class="text-base font-semibold">{{ s.title }}</span>
+              <span class="text-sm leading-relaxed text-primary-200">{{ s.desc }}</span>
+            </span>
+          </li>
+        </ol>
+
+        <div class="flex items-start gap-3 rounded-xl border border-primary-200/30 bg-white/[.08] px-4 py-3.5">
+          <el-icon :size="20" class="mt-px flex-none text-primary-300"><lock></lock></el-icon>
+          <p class="text-sm leading-relaxed text-primary-50">邮箱是我们采集的唯一个人信息，不会展示给其他用户，日志中也不记录完整地址。</p>
+        </div>
+      </div>
+
+      <p class="text-[13px] leading-relaxed text-primary-200">学习型演示项目。演示数据对所有访客可见，请勿填写真实敏感信息。</p>
+    </aside>
+
+    <!-- 表单区 -->
+    <main class="flex flex-1 items-center justify-center px-4 py-10 sm:px-6 lg:py-12">
+      <div class="flex w-full max-w-[420px] flex-col gap-7">
+        <a :href="loginHref" class="flex items-center gap-2.5 self-start rounded-lg lg:hidden">
+          <span class="flex h-9 w-9 items-center justify-center rounded-xl bg-primary-600">
+            <svg class="h-5 w-5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"></path>
+            </svg>
+          </span>
+          <span class="font-display text-lg font-semibold">IM Mall</span>
+        </a>
+
+        <div class="flex flex-col gap-2">
+          <h1 class="font-display text-[28px] font-bold">创建账号</h1>
+          <p class="text-[15px] text-muted">已有账号？<el-link type="primary" :href="loginHref" underline="never" class="!align-baseline !font-semibold">去登录</el-link></p>
+        </div>
+
+        <div v-if="errorText" ref="alertRef" tabindex="-1">
+          <el-alert type="error" :title="errorText" :closable="false" show-icon></el-alert>
+        </div>
+
+        <el-form ref="formRef" :model="form" :rules="rules" label-position="top" size="large" hide-required-asterisk @submit.prevent="onSubmit">
+          <el-form-item label="用户名" prop="username" :error="serverErrors.username">
+            <el-input v-model="form.username" placeholder="例如 alice_2026" autocomplete="username" maxlength="32"></el-input>
+            <p class="form-help">3–32 位小写字母、数字或下划线，输入大写会自动转为小写</p>
+          </el-form-item>
+
+          <el-form-item label="邮箱" prop="email" :error="serverErrors.email">
+            <el-input v-model="form.email" type="email" placeholder="name@example.com" autocomplete="email"></el-input>
+          </el-form-item>
+
+          <el-form-item label="图形验证码" prop="captcha" :error="serverErrors.captcha">
+            <div class="flex w-full gap-2.5">
+              <el-input v-model="form.captcha" maxlength="4" placeholder="4 位字符" autocomplete="off" class="min-w-0 flex-1" input-style="letter-spacing: 2px"></el-input>
+              <button
+                type="button"
+                :aria-label="captchaState === 'failed' ? '图形验证码加载失败，点击重试' : '看不清，换一张'"
+                :title="captchaState === 'failed' ? captchaFailure : '看不清，换一张'"
+                class="flex h-12 w-32 flex-none items-center justify-center overflow-hidden rounded-[10px] border border-field bg-primary-50 text-xs text-subtle transition-colors hover:border-primary-400"
+                @click="refreshCaptcha"
+              >
+                <img v-if="captchaState === 'ready' && captcha" :src="captcha.image" alt="图形验证码" class="block h-full w-full object-cover" />
+                <span v-else-if="captchaState === 'loading'">加载中…</span>
+                <span v-else>加载失败，点击重试</span>
+              </button>
+            </div>
+            <p class="form-help">发送邮箱验证码前需要先填写</p>
+          </el-form-item>
+
+          <el-form-item label="邮箱验证码" prop="code" :error="serverErrors.code">
+            <div class="flex w-full gap-2.5">
+              <el-input ref="codeInput" v-model="form.code" maxlength="6" inputmode="numeric" placeholder="6 位数字" autocomplete="one-time-code" class="min-w-0 flex-1" input-style="letter-spacing: 4px"></el-input>
+              <el-button class="!w-32 flex-none !text-sm" :type="countdown > 0 ? 'info' : 'primary'" plain :disabled="countdown > 0" :loading="sending" @click="sendCode">{{ sendLabel }}</el-button>
+            </div>
+            <p v-if="countdown > 0 && sentOnce" role="status" class="mt-1.5 flex w-full items-center gap-1.5 text-[13px] text-success">
+              <el-icon><circle-check></circle-check></el-icon>验证码已发送，请查收邮件（也请看看垃圾箱）
+            </p>
+          </el-form-item>
+
+          <el-form-item label="密码" prop="password" :error="serverErrors.password">
+            <el-input v-model="form.password" type="password" show-password placeholder="设置登录密码" autocomplete="new-password" maxlength="64"></el-input>
+            <ul class="mt-2 flex w-full flex-wrap gap-x-4 gap-y-1 text-[13px]" aria-label="密码规则">
+              <li v-for="r in pwRules" :key="r.label" class="flex items-center gap-1.5" :class="r.ok ? 'text-success' : 'text-subtle'">
+                <el-icon v-if="r.ok"><check></check></el-icon>
+                <span v-else class="inline-block h-3 w-3 rounded-full border-2 border-current" aria-hidden="true"></span>
+                {{ r.label }}<span class="sr-only">{{ r.ok ? "（已满足）" : "（未满足）" }}</span>
+              </li>
+            </ul>
+          </el-form-item>
+
+          <el-button type="primary" native-type="submit" size="large" :loading="submitting" class="mt-1.5 w-full">{{ submitting ? "注册中…" : "注册并登录" }}</el-button>
+        </el-form>
+      </div>
+    </main>
+  </div>
 </template>
