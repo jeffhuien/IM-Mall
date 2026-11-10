@@ -4,7 +4,7 @@
 |---|---|---|
 | [PRD/](PRD/README.md) | 项目简介、阶段路线与中间件选型、多端规划、各阶段业务 PRD | 了解项目做什么、开发某个阶段之前 |
 | [design/](design/README.md) | 各阶段的技术方案：协议、表设计、接口与前后端对接、测试计划 | 交给实现 agent 编码之前 |
-| [engineering/](engineering/Monorepo目录与集成边界.md) | 仓库结构、工具分工、外部集成边界等工程文档；[接口规范](engineering/接口规范.md)（RESTful、统一响应结构、错误码、分页）；[日志规范](engineering/日志规范.md)（格式、自动附加的 request_id 与 user_id、不得记录的内容） | 新增目录、包或外部集成时；设计或实现任何接口、新增日志之前 |
+| [engineering/](engineering/Monorepo目录与集成边界.md) | 仓库结构、工具分工、外部集成边界等工程文档；[接口规范](engineering/接口规范.md)（RESTful、统一响应结构、错误码、分页）；[日志规范](engineering/日志规范.md)（格式、自动附加的 request_id 与 user_id、不得记录的内容）；[Redis 使用规范](engineering/Redis使用规范.md)（键命名、过期、数据丢失与故障时的行为、测试） | 新增目录、包或外部集成时；设计或实现任何接口、新增日志、读写 Redis 之前 |
 | [learning/](learning/README.md) | 后端学习章节、基础知识与配套案例索引 | 学习某个技术点时 |
 | [archive/](archive/IM商城项目完整计划-旧版.md) | 已被取代的旧文档，只保留不再更新 | 对照历史决策时 |
 
@@ -17,7 +17,7 @@
 - **认证：** FastAPI 签发的 JWT access token + 可轮换 refresh token，三端统一使用 Bearer token。
 - **接口：** RESTful，业务接口前缀 /api/v1，统一响应结构 {code, data, msg, requestId} 与 6 位整数错误码，见[接口规范](engineering/接口规范.md)。
 - **实时通信：** REST + Socket.IO（python-socketio + socket.io-client）；SSE 用于单向通知（P3）。
-- **中间件：** Redis（P2，跨实例广播、在线状态、限流、令牌吊销）；RabbitMQ + aio-pika worker（P3，Outbox、离线通知、重试与死信）；MinIO（P3，图片与文件）；Prometheus + Grafana（P4）。
+- **中间件：** Redis（P1 起：图形验证码、登录与发送限流、令牌吊销、Socket.IO 跨进程广播；P2：在线状态、未读数）；RabbitMQ + aio-pika worker（P3，Outbox、离线通知、重试与死信）；MinIO（P3，图片与文件）；Prometheus + Grafana（P4）。
 - **客户端：** Web 为 Vue 3 + TypeScript，基于 Vitesse Lite 模板，UI 使用 Element Plus（通用控件）+ UnoCSS（布局与 IM 核心界面）；后续增加 Electron + Vue 3 桌面端和 React Native（Expo）移动端，共用框架无关的 packages/im-core。
 - **商城：** 外部 MKSaas 通过 iframe 嵌入；用户同步和 SSO 按 MKSaas 实际提供的接口实现，宿主不直接连接其数据库。
 
