@@ -10,7 +10,7 @@ type Check = { label: string; path: string; state: string };
 
 const checks = ref<Check[]>([
   { label: "API 存活", path: "/health", state: "检查中" },
-  { label: "数据库就绪", path: "/ready", state: "检查中" },
+  { label: "依赖就绪（数据库、Redis）", path: "/ready", state: "检查中" },
 ]);
 
 onMounted(() => {

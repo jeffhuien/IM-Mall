@@ -32,7 +32,7 @@ apps/web/                  Vue 3 + TypeScript + Vite，基于 Vitesse Lite 模�
   uno.config.ts            UnoCSS 配置（Wind4、属性化写法、图标）
 packages/api-client/       从 FastAPI OpenAPI 生成的共享类型（src/schema.d.ts 为生成文件）；实时事件类型手写在 src/events.ts
 packages/im-core/          各端共享、与平台无关的客户端核心：AuthSession（令牌管理、单飞刷新）、基于 axios 的 HttpClient（附加令牌、401 刷新重试、解开统一响应结构）与好友的 FriendsApi / FriendStore
-infra/local/compose.yaml   本地 MySQL（第一阶段唯一基础设施依赖）
+infra/local/compose.yaml   本地 MySQL 与 Redis（第一阶段的基础设施依赖）
 infra/local/mysql-init/    容器首次初始化时执行的 SQL（创建测试库 im_mall_test）
 ~~~
 
@@ -65,6 +65,14 @@ infra/local/mysql-init/    容器首次初始化时执行的 SQL（创建测试�
 
    Docker 跑在 WSL 时，在 WSL 中进入仓库目录（如 /mnt/g/后端学习/im-mall-platform）执行命令；Windows 侧通过 127.0.0.1 加端口访问。WSL 空闲时会自动关闭、数据库随之停止，重新进入 WSL 后设置了 restart 策略的容器会自动启动。
 
+   准备 Redis（8.x，必需依赖，见 docs/engineering/Redis使用规范.md）。仓库编排已包含它（127.0.0.1:6379）；使用已有 MySQL、不用仓库编排时，单独运行一个同样配置的容器：
+
+   ~~~bash
+   docker run -d --name im-mall-redis --restart unless-stopped -p 127.0.0.1:6379:6379      redis:8 redis-server --maxmemory 100mb --maxmemory-policy noeviction
+   ~~~
+
+   开发使用 0 号库；后端测试使用 15 号库，每个测试开始前清空。
+
 2. 启动 API：
 
    ~~~bash
@@ -82,7 +90,7 @@ infra/local/mysql-init/    容器首次初始化时执行的 SQL（创建测试�
 
    接口文档：http://127.0.0.1:8000/api/docs（production 环境关闭），调试需要鉴权的接口时，先调用 `POST /api/v1/auth/login` 登录，再把返回的 accessToken 粘贴到右上角 Authorize。
 
-   **P1 只能单进程运行**：uvicorn 不要加 `--workers`。登录失败次数限制保存在进程内存中，多进程会让限制被放大（P2 迁移到 Redis 后解除）。
+   **暂时只能单进程运行**：uvicorn 不要加 `--workers`。图形验证码已存入 Redis，多个进程共用；登录失败次数限制仍保存在进程内存中，多进程会让限制被放大（P1-01 1.7 迁移到 Redis 后解除）。
 
 3. 启动 Web（仓库根目录）：
 
@@ -91,7 +99,7 @@ infra/local/mysql-init/    容器首次初始化时执行的 SQL（创建测试�
    pnpm dev:web               # http://127.0.0.1:5173，/api（含 /api/socket.io）代理到 8000
    ~~~
 
-   未登录时进入登录页，点击 Alice、Bob、Carol、Dave 即填入账号和密码，输入图形验证码后登录；首页显示当前用户、修改昵称与退出按钮、带待处理申请角标的“好友”入口，以及 API 存活与数据库就绪状态。
+   未登录时进入登录页，点击 Alice、Bob、Carol、Dave 即填入账号和密码，输入图形验证码后登录；首页显示当前用户、修改昵称与退出按钮、带待处理申请角标的“好友”入口，以及 API 存活与依赖（数据库、Redis）就绪状态。
 
 ### 演示账号
 
@@ -121,6 +129,7 @@ infra/local/mysql-init/    容器首次初始化时执行的 SQL（创建测试�
 | 变量 | 必填 | 说明 |
 |---|---|---|
 | DATABASE_URL | 是 | 必须是 mysql+aiomysql:// 连接串，建议带 ?charset=utf8mb4；连接建立时会话时区固定为 UTC |
+| REDIS_URL | 是 | `redis://[:密码@]主机:端口/库号`，本地为 redis://127.0.0.1:6379/0；生产环境必须带密码。存放图形验证码等临时数据，见 docs/engineering/Redis使用规范.md |
 | JWT_SECRET | 是 | access token（JWT，HS256）签名密钥，至少 32 字符；线上由密钥管理注入。更换后已签发的 access token 失效，客户端会用 refresh token 无感恢复 |
 | DEMO_PASSWORD | 否 | 演示账号共用的公开密码，默认 im-mall-demo，至少 8 字符 |
 | ACCESS_TOKEN_TTL_SECONDS / REFRESH_TOKEN_TTL_DAYS / AUTH_SESSION_MAX_DAYS | 否 | access token、refresh token、登录会话（绝对）有效期，默认 900 秒 / 7 天 / 30 天 |
@@ -141,7 +150,7 @@ infra/local/mysql-init/    容器首次初始化时执行的 SQL（创建测试�
 
 | 命令 | 位置 | 作用 |
 |---|---|---|
-| uv run pytest | apps/server | 后端测试；需要 im_mall_test 库，默认连接 im_mall:local-only@127.0.0.1:3307，可用 DATABASE_URL 环境变量覆盖。数据库不可用时测试失败而不是跳过 |
+| uv run pytest | apps/server | 后端测试；需要 im_mall_test 库（默认连接 im_mall:local-only@127.0.0.1:3307，可用 DATABASE_URL 环境变量覆盖）和 Redis（默认 redis://127.0.0.1:6379/15，可用 REDIS_URL 覆盖，测试会清空该库）。数据库或 Redis 不可用时测试失败而不是跳过 |
 | uv run python -m app.scripts.seed_demo_users | apps/server | 创建或重置演示账号，补齐预置好友关系（幂等） |
 | uv run python -m app.scripts.reset_password <用户名或邮箱> | apps/server | 开发调试用：重置用户密码（交互输入或 `-p`），默认吊销其登录会话，`--keep-sessions` 保留；生产环境拒绝执行 |
 | uv run ruff check . / uv run ruff format . | apps/server | Python lint 与格式化 |

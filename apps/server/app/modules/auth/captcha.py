@@ -1,15 +1,14 @@
-"""图形验证码（字符型）：生成图片与一次性校验，保护登录和发送邮箱验证码。
+"""图形验证码（字符型）：生成图片与一次性校验，保护登录和发送邮箱验证码（P1-02 2.5 节）。
 
-答案只存在进程内（与登录失败计数相同，P1 只能单进程运行）；P2 实现 CaptchaStore 换成 Redis 即可。
+答案存在 Redis 中，多个 API 进程共用，进程重启不影响已发出的验证码。Redis 不可用时生成和校验
+都返回 503000：没有存储就无法校验，不能放行（Redis 使用规范第 4 节）。
 """
 
 import base64
 import hmac
 import io
+import logging
 import secrets
-import time
-from collections import OrderedDict
-from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Protocol
 from uuid import uuid4
@@ -17,12 +16,23 @@ from uuid import uuid4
 import anyio
 from captcha.image import ImageCaptcha
 
+from app.core.error_codes import ErrorCode
+from app.core.errors import AppError
+from app.core.rate_limit import SlidingWindowLimiter
+from app.core.redis import Redis, RedisError, redis_unavailable
+
+logger = logging.getLogger("im_mall.auth")
+
 # 去掉容易看错的 I、O、0、1。
 ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 LENGTH = 4
 TTL_SECONDS = 120
-# 未使用的验证码最多保留这么多条，满了淘汰最早的，防止反复请求把内存撑大。
-MAX_ENTRIES = 10_000
+KEY_PREFIX = "im:auth:captcha:"
+# 同一 IP 每分钟最多生成的张数。前端约每 115 秒自动换一张，正常使用远达不到；
+# 防止反复请求占满 Redis 内存（替代原来进程内的 1 万条上限）。
+ISSUE_LIMIT = 30
+ISSUE_WINDOW_SECONDS = 60
+ISSUE_RATE_KEY_PREFIX = "im:auth:captcha_rl:"
 
 # 前端显示为 112×40，这里按 2 倍尺寸生成，高分屏上也清晰。
 # 库的默认字号 (42, 50, 56) 是为 160×60 设计的，画布变化时要按高度调整，否则字会超出画布被裁掉。
@@ -41,46 +51,47 @@ class CaptchaStore(Protocol):
         ...
 
 
-class InMemoryCaptchaStore:
-    """按插入顺序保存，先插入的先过期。单事件循环运行，不需要加锁。"""
+class RedisCaptchaStore:
+    """SET ... EX 保存答案；GETDEL 取出并删除，同一验证码的并发请求只有一个能取到答案。"""
 
-    def __init__(
-        self,
-        *,
-        ttl_seconds: float = TTL_SECONDS,
-        max_entries: int = MAX_ENTRIES,
-        clock: Callable[[], float] = time.monotonic,
-    ):
+    def __init__(self, redis: Redis, *, ttl_seconds: int = TTL_SECONDS):
+        self._redis = redis
         self._ttl = ttl_seconds
-        self._max_entries = max_entries
-        self._clock = clock
-        self._entries: OrderedDict[str, tuple[str, float]] = OrderedDict()
-
-    def _purge(self, now: float) -> None:
-        while self._entries:
-            _, expires_at = next(iter(self._entries.values()))
-            if expires_at > now:
-                break
-            self._entries.popitem(last=False)
 
     async def put(self, answer: str) -> str:
-        now = self._clock()
-        self._purge(now)
-        while len(self._entries) >= self._max_entries:
-            self._entries.popitem(last=False)
         captcha_id = uuid4().hex
-        self._entries[captcha_id] = (answer, now + self._ttl)
+        try:
+            await self._redis.set(KEY_PREFIX + captcha_id, answer, ex=self._ttl)
+        except RedisError as exc:
+            raise redis_unavailable("captcha_put", exc) from exc
         return captcha_id
 
     async def verify(self, captcha_id: str, code: str) -> bool:
-        entry = self._entries.pop(captcha_id, None)
-        if entry is None:
-            return False
-        answer, expires_at = entry
-        if expires_at <= self._clock():
+        try:
+            answer = await self._redis.getdel(KEY_PREFIX + captcha_id)
+        except RedisError as exc:
+            raise redis_unavailable("captcha_verify", exc) from exc
+        if answer is None:
+            # 不存在、已过期或已使用。
             return False
         # 先编码：compare_digest 不接受含非 ASCII 字符的 str。
         return hmac.compare_digest(answer.encode(), code.strip().upper().encode())
+
+
+async def check_issue_rate(limiter: SlidingWindowLimiter, ip: str) -> None:
+    """同一 IP 生成过于频繁时抛 429000（带 retryAfter）；Redis 不可用时抛 503000。"""
+    try:
+        wait = await limiter.hit(ISSUE_RATE_KEY_PREFIX + ip, ISSUE_LIMIT, ISSUE_WINDOW_SECONDS)
+    except RedisError as exc:
+        raise redis_unavailable("captcha_rate_limit", exc) from exc
+    if wait is not None:
+        logger.info("auth_captcha_rate_limited ip=%s retry_after=%s", ip, wait)
+        raise AppError(
+            ErrorCode.TOO_MANY_REQUESTS,
+            "获取验证码过于频繁，请稍后再试",
+            data={"retryAfter": wait},
+            headers={"Retry-After": str(wait)},
+        )
 
 
 @dataclass(frozen=True)

@@ -12,6 +12,7 @@ from app.api.router import api_router
 from app.core.config import Settings, get_settings
 from app.core.errors import register_exception_handlers
 from app.core.logging import configure_logging
+from app.core.redis import create_redis
 from app.core.request_context import request_id_var, user_id_var
 from app.db.session import create_engine, create_session_factory
 from app.modules.auth.context import create_auth_context
@@ -35,12 +36,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.settings = settings
         app.state.engine = engine
         app.state.session_factory = create_session_factory(engine)
-        app.state.auth = create_auth_context(settings)
+        app.state.redis = create_redis(settings)
+        app.state.auth = create_auth_context(settings, app.state.redis)
         # P1-04 换成 Socket.IO 实现。
         app.state.realtime = NoopPublisher()
         try:
             yield
         finally:
+            await app.state.redis.aclose()
             await engine.dispose()
 
     app = FastAPI(

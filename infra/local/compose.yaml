@@ -1,5 +1,5 @@
-# 第一阶段正式应用的本地依赖：只有宿主 MySQL。
-# Redis / RabbitMQ 不属于第一阶段（见 docs/PRD/P1-在线演示版.md 4.2）；学习用的完整依赖在 examples/compose.yaml。
+# 第一阶段正式应用的本地依赖：宿主 MySQL 与 Redis（ADR-007）。
+# RabbitMQ 不属于第一阶段（见 docs/PRD/P1-在线演示版.md 4.2）；学习用的完整依赖在 examples/compose.yaml。
 # 启动：docker compose -f infra/local/compose.yaml up -d --wait
 name: im-mall-local
 
@@ -21,6 +21,20 @@ services:
       - ./mysql-init:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:8
+    restart: unless-stopped
+    # 内存上限 100 MB；写满时报错而不是淘汰键（吊销记录被淘汰比报错更危险），见 Redis 使用规范 3.2 节。
+    command: ["redis-server", "--maxmemory", "100mb", "--maxmemory-policy", "noeviction"]
+    ports:
+      # 只绑定本机，不对外开放。
+      - "127.0.0.1:6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
       interval: 5s
       timeout: 3s
       retries: 20

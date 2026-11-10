@@ -24,6 +24,9 @@ class Settings(BaseSettings):
     database_max_overflow: int = Field(default=5, ge=0)
     database_pool_timeout_seconds: float = Field(default=5.0, gt=0)
 
+    # 必需依赖（ADR-007）：图形验证码等临时数据，规则见 docs/engineering/Redis使用规范.md。
+    redis_url: str
+
     jwt_secret: SecretStr = Field(min_length=32)
     access_token_ttl_seconds: int = Field(default=900, ge=60)
     refresh_token_ttl_days: int = Field(default=7, ge=1)
@@ -57,6 +60,13 @@ class Settings(BaseSettings):
     def require_aiomysql(cls, value: str) -> str:
         if not value.startswith("mysql+aiomysql://"):
             raise ValueError("DATABASE_URL must use the mysql+aiomysql:// driver")
+        return value
+
+    @field_validator("redis_url")
+    @classmethod
+    def require_redis_scheme(cls, value: str) -> str:
+        if not value.startswith(("redis://", "rediss://")):
+            raise ValueError("REDIS_URL must start with redis:// or rediss://")
         return value
 
     @model_validator(mode="after")

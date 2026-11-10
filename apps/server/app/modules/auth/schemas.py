@@ -59,8 +59,19 @@ NewPassword = Annotated[
 class CaptchaAnswer(ApiModel):
     """图形验证码的 ID 与用户输入的字符。"""
 
-    id: str = Field(min_length=1, max_length=64)
-    code: str = Field(min_length=1, max_length=16)
+    id: str = Field(
+        min_length=1,
+        max_length=64,
+        description="图形验证码 ID：`POST /api/v1/captchas` 返回的 `data.id`",
+        examples=["9f1c2b0e4d6a4b7e8c3f5a1d2e7b6c90"],
+    )
+    code: str = Field(
+        min_length=1,
+        max_length=16,
+        description="用户看图输入的 4 位字符，不区分大小写。验证码校验一次即作废（无论对错），"
+        "每次提交后都要重新获取",
+        examples=["ab3k"],
+    )
 
 
 class CaptchaData(ApiModel):
@@ -72,9 +83,19 @@ class CaptchaData(ApiModel):
 
 class LoginRequest(ApiModel):
     # 用户名或邮箱：含 @ 时按邮箱查找。上限与邮箱长度一致。
-    username: str = Field(min_length=1, max_length=254)
-    password: str = Field(min_length=1, max_length=128)
-    captcha: CaptchaAnswer
+    username: str = Field(
+        min_length=1,
+        max_length=254,
+        description="用户名或邮箱，含 @ 时按邮箱查找；不区分大小写，首尾空白会被去掉",
+        examples=["alice"],
+    )
+    password: str = Field(
+        min_length=1,
+        max_length=128,
+        description="密码。演示账号（alice、bob、carol、dave）的密码为 im-mall-demo",
+        examples=["im-mall-demo"],
+    )
+    captcha: CaptchaAnswer = Field(description="图形验证码，所有账号登录都必须提供")
 
 
 class SendEmailCodeRequest(ApiModel):
@@ -96,10 +117,16 @@ class RefreshTokenRequest(ApiModel):
 
 
 class TokenPair(ApiModel):
-    access_token: str
-    token_type: Literal["Bearer"] = "Bearer"
-    expires_in: int
-    refresh_token: str
+    access_token: str = Field(
+        description="access token（JWT）。请求需要登录的接口时放在请求头 "
+        "`Authorization: Bearer <accessToken>` 中"
+    )
+    token_type: Literal["Bearer"] = Field(default="Bearer", description="令牌类型，固定为 Bearer")
+    expires_in: int = Field(description="access token 的有效期（秒），默认 900", examples=[900])
+    refresh_token: str = Field(
+        description="refresh token。过期前用它调用 `POST /api/v1/auth/refresh` 换取新的令牌对；"
+        "每次刷新都会轮换，旧的随即失效。只发给刷新和退出接口，不要放进 Authorization 头"
+    )
 
 
 class DemoAccount(ApiModel):

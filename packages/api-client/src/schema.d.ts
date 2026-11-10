@@ -50,6 +50,8 @@ export interface paths {
         /**
          * Create Captcha
          * @description 生成图形验证码：4 位字符，不区分大小写，2 分钟内有效，校验一次即作废（无论对错）。
+         *
+         *     同一 IP 1 分钟内最多 30 张，超出返回 429000。
          */
         post: operations["create_captcha_api_v1_captchas_post"];
         delete?: never;
@@ -67,7 +69,34 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Login */
+        /**
+         * 登录
+         * @description 用户名（或邮箱）+ 密码 + 图形验证码登录，成功后新建一个登录会话并返回令牌对。
+         *
+         *     **调用步骤**
+         *
+         *     1. `POST /api/v1/captchas` 获取图形验证码，得到 `data.id` 和图片 `data.image`
+         *        （data URL，可直接粘贴到浏览器地址栏查看）。
+         *     2. 调用本接口，`captcha.id` 填第 1 步的 ID，`captcha.code` 填图片上的字符。
+         *     3. 成功后把 `data.accessToken` 放进请求头 `Authorization: Bearer <accessToken>`，
+         *        调用需要登录的接口；它约 15 分钟（`expiresIn` 秒）后过期，过期后用 `refreshToken`
+         *        调用 `POST /api/v1/auth/refresh` 换取新的令牌对。
+         *
+         *     **校验顺序与错误码**
+         *
+         *     | 顺序 | 检查 | 失败时 |
+         *     |---|---|---|
+         *     | 1 | 请求体字段齐全、长度合法 | 422000，`data.fields` 列出字段 |
+         *     | 2 | 10 分钟内同一用户名 + IP 失败少于 5 次、同一 IP 少于 20 次 | 429100，带 `retryAfter` |
+         *     | 3 | 图形验证码正确（无论对错都会作废，**不计入**失败次数） | 400103 |
+         *     | 4 | 账号存在 | 400104 |
+         *     | 5 | 密码正确 | 400100 |
+         *     | 6 | 账号未停用（密码正确后才检查） | 403100 |
+         *
+         *     第 4～6 步的失败都计入失败次数。Redis 不可用时无法校验验证码，返回 503000。
+         *
+         *     响应带 `Cache-Control: no-store`，令牌不会被缓存。
+         */
         post: operations["login_api_v1_auth_login_post"];
         delete?: never;
         options?: never;
@@ -521,9 +550,17 @@ export interface components {
          * @description 图形验证码的 ID 与用户输入的字符。
          */
         CaptchaAnswer: {
-            /** Id */
+            /**
+             * Id
+             * @description 图形验证码 ID：`POST /api/v1/captchas` 返回的 `data.id`
+             * @example 9f1c2b0e4d6a4b7e8c3f5a1d2e7b6c90
+             */
             id: string;
-            /** Code */
+            /**
+             * Code
+             * @description 用户看图输入的 4 位字符，不区分大小写。验证码校验一次即作废（无论对错），每次提交后都要重新获取
+             * @example ab3k
+             */
             code: string;
         };
         /** CaptchaData */
@@ -644,10 +681,19 @@ export interface components {
         };
         /** LoginRequest */
         LoginRequest: {
-            /** Username */
+            /**
+             * Username
+             * @description 用户名或邮箱，含 @ 时按邮箱查找；不区分大小写，首尾空白会被去掉
+             * @example alice
+             */
             username: string;
-            /** Password */
+            /**
+             * Password
+             * @description 密码。演示账号（alice、bob、carol、dave）的密码为 im-mall-demo
+             * @example im-mall-demo
+             */
             password: string;
+            /** @description 图形验证码，所有账号登录都必须提供 */
             captcha: components["schemas"]["CaptchaAnswer"];
         };
         /** PageData[UserSearchResult] */
@@ -672,6 +718,8 @@ export interface components {
             status: string;
             /** Database */
             database: string;
+            /** Redis */
+            redis: string;
         };
         /** RefreshTokenRequest */
         RefreshTokenRequest: {
@@ -717,17 +765,28 @@ export interface components {
         };
         /** TokenPair */
         TokenPair: {
-            /** Accesstoken */
+            /**
+             * Accesstoken
+             * @description access token（JWT）。请求需要登录的接口时放在请求头 `Authorization: Bearer <accessToken>` 中
+             */
             accessToken: string;
             /**
              * Tokentype
+             * @description 令牌类型，固定为 Bearer
              * @default Bearer
              * @constant
              */
             tokenType: "Bearer";
-            /** Expiresin */
+            /**
+             * Expiresin
+             * @description access token 的有效期（秒），默认 900
+             * @example 900
+             */
             expiresIn: number;
-            /** Refreshtoken */
+            /**
+             * Refreshtoken
+             * @description refresh token。过期前用它调用 `POST /api/v1/auth/refresh` 换取新的令牌对；每次刷新都会轮换，旧的随即失效。只发给刷新和退出接口，不要放进 Authorization 头
+             */
             refreshToken: string;
         };
         /** UpdateProfileRequest */
@@ -848,6 +907,24 @@ export interface operations {
                     "application/json": components["schemas"]["ApiResponse_CaptchaData_"];
                 };
             };
+            /** @description 429000 请求过于频繁，请稍后再试 */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 503000 服务暂不可用，请稍后重试 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
         };
     };
     login_api_v1_auth_login_post: {
@@ -901,6 +978,15 @@ export interface operations {
             };
             /** @description 429100 尝试次数过多，请稍后再试 */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 503000 服务暂不可用，请稍后重试 */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -970,6 +1056,15 @@ export interface operations {
             };
             /** @description 502000 外部服务暂时不可用，请稍后重试 */
             502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 503000 服务暂不可用，请稍后重试 */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

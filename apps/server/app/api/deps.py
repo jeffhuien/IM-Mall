@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.error_codes import ErrorCode
 from app.core.errors import AppError
+from app.core.redis import Redis
 from app.core.request_context import user_id_var
 from app.modules.auth.identity import AuthError, resolve_user
 from app.modules.realtime.publisher import RealtimePublisher
@@ -53,6 +54,14 @@ CurrentUserDep = Annotated[User, Depends(get_current_user)]
 
 # 需要登录的接口在 responses 中列出这些错误码。
 AUTH_ERRORS = (ErrorCode.UNAUTHENTICATED, ErrorCode.TOKEN_EXPIRED, ErrorCode.TOKEN_INVALID)
+
+
+def get_redis(request: Request) -> Redis:
+    return request.app.state.redis
+
+
+# lifespan 中创建的 Redis 客户端（连接池），见 docs/engineering/Redis使用规范.md 第 2 节。
+RedisDep = Annotated[Redis, Depends(get_redis)]
 
 
 def get_realtime(request: Request) -> RealtimePublisher:

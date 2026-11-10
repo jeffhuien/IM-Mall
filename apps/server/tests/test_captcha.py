@@ -5,41 +5,52 @@ import base64
 from datetime import UTC, datetime
 
 import pytest
+from fastapi.testclient import TestClient
 
+from app.core.config import get_settings
 from app.core.error_codes import ErrorCode
 from app.core.errors import AppError
+from app.core.redis import create_redis
+from app.main import create_app
 from app.modules.auth import registration
-from app.modules.auth.captcha import ALPHABET, LENGTH, InMemoryCaptchaStore, issue_captcha
+from app.modules.auth.captcha import (
+    ALPHABET,
+    ISSUE_LIMIT,
+    KEY_PREFIX,
+    LENGTH,
+    RedisCaptchaStore,
+    issue_captcha,
+)
 from app.modules.auth.models import EmailCodePurpose
 from app.modules.users.models import User
 from tests.helpers import known_captcha, known_captcha_answer
 
 PASSWORD = "secret-pass-123"
+# 没有服务监听的端口：连接立即被拒绝，模拟 Redis 不可用。
+DEAD_REDIS_URL = "redis://127.0.0.1:1/0"
 
-
-class Clock:
-    def __init__(self):
-        self.now = 1000.0
-
-    def __call__(self) -> float:
-        return self.now
+# 存储与接口都读写测试用的 Redis 库，db 标记让每个测试开始前清空它。
+pytestmark = pytest.mark.db
 
 
 # ---- 存储 ----
 
 
 @pytest.mark.anyio
-async def test_verify_is_case_insensitive_and_one_time():
-    store = InMemoryCaptchaStore()
+async def test_verify_is_case_insensitive_and_one_time(redis_client):
+    store = RedisCaptchaStore(redis_client)
     captcha_id = await store.put("AB3K")
 
+    assert await redis_client.get(KEY_PREFIX + captcha_id) == "AB3K"
+    assert 0 < await redis_client.ttl(KEY_PREFIX + captcha_id) <= 120
     assert await store.verify(captcha_id, " ab3k ")
     assert not await store.verify(captcha_id, "AB3K")
+    assert await redis_client.exists(KEY_PREFIX + captcha_id) == 0
 
 
 @pytest.mark.anyio
-async def test_wrong_answer_also_consumes_captcha():
-    store = InMemoryCaptchaStore()
+async def test_wrong_answer_also_consumes_captcha(redis_client):
+    store = RedisCaptchaStore(redis_client)
     captcha_id = await store.put("AB3K")
 
     assert not await store.verify(captcha_id, "XXXX")
@@ -47,11 +58,12 @@ async def test_wrong_answer_also_consumes_captcha():
 
 
 @pytest.mark.anyio
-async def test_expired_unknown_and_non_ascii_answers_fail():
-    clock = Clock()
-    store = InMemoryCaptchaStore(ttl_seconds=120, clock=clock)
+async def test_expired_unknown_and_non_ascii_answers_fail(redis_client):
+    store = RedisCaptchaStore(redis_client)
     captcha_id = await store.put("AB3K")
-    clock.now += 120
+    # 让 Redis 中的键立即过期，等同于 120 秒后。
+    await redis_client.pexpire(KEY_PREFIX + captcha_id, 1)
+    await asyncio.sleep(0.05)
 
     assert not await store.verify(captcha_id, "AB3K")
     assert not await store.verify("unknown", "AB3K")
@@ -59,31 +71,52 @@ async def test_expired_unknown_and_non_ascii_answers_fail():
 
 
 @pytest.mark.anyio
-async def test_store_is_bounded():
-    clock = Clock()
-    store = InMemoryCaptchaStore(ttl_seconds=120, max_entries=3, clock=clock)
-    ids = [await store.put("AAAA") for _ in range(4)]
-
-    # 满了淘汰最早的一条。
-    assert not await store.verify(ids[0], "AAAA")
-    assert await store.verify(ids[3], "AAAA")
-
-    # 过期的条目在下次写入时清理。
-    clock.now += 121
-    await store.put("BBBB")
-    assert len(store._entries) == 1
+async def test_stores_with_separate_clients_share_captchas(redis_client):
+    """多个 API 进程共用同一个 Redis：一个进程发出的验证码可以在另一个进程校验。"""
+    other_client = create_redis(get_settings())
+    try:
+        captcha_id = await RedisCaptchaStore(redis_client).put("AB3K")
+        assert await RedisCaptchaStore(other_client).verify(captcha_id, "ab3k")
+    finally:
+        await other_client.aclose()
 
 
 @pytest.mark.anyio
-async def test_issue_captcha_renders_small_webp_and_stores_answer():
+async def test_concurrent_verifies_let_only_one_pass(redis_client):
+    store = RedisCaptchaStore(redis_client)
+    captcha_id = await store.put("AB3K")
+
+    results = await asyncio.gather(*(store.verify(captcha_id, "AB3K") for _ in range(20)))
+
+    assert results.count(True) == 1
+
+
+@pytest.mark.anyio
+async def test_store_returns_503_when_redis_is_unavailable():
+    dead = create_redis(get_settings().model_copy(update={"redis_url": DEAD_REDIS_URL}))
+    store = RedisCaptchaStore(dead)
+    try:
+        with pytest.raises(AppError) as put_error:
+            await store.put("AB3K")
+        with pytest.raises(AppError) as verify_error:
+            await store.verify("any", "AB3K")
+    finally:
+        await dead.aclose()
+
+    assert put_error.value.code is ErrorCode.SERVICE_UNAVAILABLE
+    assert verify_error.value.code is ErrorCode.SERVICE_UNAVAILABLE
+
+
+@pytest.mark.anyio
+async def test_issue_captcha_renders_small_webp_and_stores_answer(redis_client):
     answers: list[str] = []
 
-    class RecordingStore(InMemoryCaptchaStore):
+    class RecordingStore(RedisCaptchaStore):
         async def put(self, answer: str) -> str:
             answers.append(answer)
             return await super().put(answer)
 
-    store = RecordingStore()
+    store = RecordingStore(redis_client)
     issued = await issue_captcha(store)
 
     prefix = "data:image/webp;base64,"
@@ -111,12 +144,40 @@ def test_create_captcha_endpoint(client):
     assert response.headers["Cache-Control"] == "no-store"
 
 
+def test_create_captcha_is_rate_limited_per_ip(client):
+    for _ in range(ISSUE_LIMIT):
+        assert client.post("/api/v1/captchas").status_code == 201
+
+    response = client.post("/api/v1/captchas")
+
+    assert response.status_code == 429
+    body = response.json()
+    assert body["code"] == ErrorCode.TOO_MANY_REQUESTS
+    assert body["msg"] == "获取验证码过于频繁，请稍后再试"
+    assert 1 <= body["data"]["retryAfter"] <= 60
+    assert response.headers["Retry-After"] == str(body["data"]["retryAfter"])
+
+
+def test_captcha_endpoints_return_503_when_redis_is_unavailable(create_user):
+    create_user("alice", PASSWORD)
+    settings = get_settings().model_copy(update={"redis_url": DEAD_REDIS_URL})
+    with TestClient(create_app(settings)) as dead_client:
+        created = dead_client.post("/api/v1/captchas")
+        captcha = {"id": "0" * 32, "code": "AB3K"}
+        login = _login(dead_client, "alice", captcha)
+
+    assert created.status_code == 503
+    assert created.json()["code"] == ErrorCode.SERVICE_UNAVAILABLE
+    # 无法校验验证码时拒绝登录，而不是放行。
+    assert login.status_code == 503
+    assert login.json()["code"] == ErrorCode.SERVICE_UNAVAILABLE
+
+
 def _login(client, username: str, captcha: dict | None):
     body = {"username": username, "password": PASSWORD, "captcha": captcha}
     return client.post("/api/v1/auth/login", json=body)
 
 
-@pytest.mark.db
 def test_login_requires_captcha_for_every_account(client, create_user):
     # 演示账号与其他账号一样需要验证码。
     create_user("alice", PASSWORD)
@@ -129,7 +190,6 @@ def test_login_requires_captcha_for_every_account(client, create_user):
     assert _login(client, "alice", known_captcha(client)).status_code == 200
 
 
-@pytest.mark.db
 def test_captcha_cannot_be_reused_for_login(client, create_user):
     create_user("newbie", PASSWORD)
     captcha = known_captcha(client)
@@ -138,7 +198,6 @@ def test_captcha_cannot_be_reused_for_login(client, create_user):
     assert _login(client, "newbie", captcha).json()["code"] == ErrorCode.AUTH_CAPTCHA_INVALID
 
 
-@pytest.mark.db
 def test_send_code_checks_captcha_before_anything_else(client, mailer, create_user, sync_db):
     client.app.state.auth.mailer = mailer
     create_user("taken", PASSWORD)
@@ -159,7 +218,6 @@ def test_send_code_checks_captcha_before_anything_else(client, mailer, create_us
 
 
 @pytest.mark.anyio
-@pytest.mark.db
 async def test_concurrent_sends_with_one_captcha_send_one_email(session_factory, auth_ctx, mailer):
     """同一个验证码的并发请求只有一个通过，限流检查与插入之间的竞态不再能被一个验证码放大。"""
     captcha = await known_captcha_answer(auth_ctx)

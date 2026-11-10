@@ -2,7 +2,7 @@ import os
 import re
 import subprocess
 import sys
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
 from pathlib import Path
 
 # 测试不读开发者本机的 .env（APP_ENV=test 时 get_settings 跳过它），这里设置最小可用配置。
@@ -12,8 +12,11 @@ os.environ.setdefault(
     "mysql+aiomysql://im_mall:local-only@127.0.0.1:3307/im_mall_test?charset=utf8mb4",
 )
 os.environ.setdefault("JWT_SECRET", "test-only-secret-at-least-32-characters-long")
+# 15 号库只给测试用，与开发用的 0 号库隔离；每个 db 测试开始前清空（Redis 使用规范第 7 节）。
+os.environ.setdefault("REDIS_URL", "redis://127.0.0.1:6379/15")
 
 import pytest  # noqa: E402
+import redis  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy import create_engine as create_sync_engine  # noqa: E402
 from sqlalchemy import text  # noqa: E402
@@ -23,6 +26,7 @@ from sqlalchemy.pool import NullPool  # noqa: E402
 
 from app.core.config import get_settings  # noqa: E402
 from app.core.mail import MailError, MailMessage  # noqa: E402
+from app.core.redis import Redis, create_redis  # noqa: E402
 from app.db.session import create_engine, create_session_factory  # noqa: E402
 from app.main import create_app  # noqa: E402
 from app.modules.auth.context import AuthContext, create_auth_context  # noqa: E402
@@ -90,12 +94,18 @@ def sync_engine(migrated_database):
 
 @pytest.fixture(autouse=True)
 def _clean_database(request):
+    """db 标记的测试需要 MySQL 和 Redis：开始前清空业务表和测试用的 Redis 库。
+
+    Redis 不可用时这些测试失败而不是跳过，避免误以为通过。
+    """
     if request.node.get_closest_marker("db") is None:
         return
     engine = request.getfixturevalue("sync_engine")
     with engine.begin() as conn:
         for table in TABLES_IN_DELETE_ORDER:
             conn.execute(text(f"DELETE FROM {table}"))
+    with redis.Redis.from_url(os.environ["REDIS_URL"]) as sync_redis:
+        sync_redis.flushdb()
 
 
 @pytest.fixture
@@ -153,7 +163,15 @@ def mailer() -> FakeMailer:
 
 
 @pytest.fixture
-async def auth_ctx(mailer) -> AuthContext:
-    ctx = create_auth_context(get_settings())
+async def redis_client() -> AsyncIterator[Redis]:
+    """与应用相同配置的 Redis 客户端（测试库），在测试自己的事件循环中创建，结束时关闭。"""
+    client = create_redis(get_settings())
+    yield client
+    await client.aclose()
+
+
+@pytest.fixture
+async def auth_ctx(mailer, redis_client) -> AuthContext:
+    ctx = create_auth_context(get_settings(), redis_client)
     ctx.mailer = mailer
     return ctx
