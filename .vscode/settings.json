@@ -6,5 +6,11 @@
   "[json]": { "editor.defaultFormatter": "oxc.oxc-vscode" },
   "[jsonc]": { "editor.defaultFormatter": "oxc.oxc-vscode" },
   "[css]": { "editor.defaultFormatter": "oxc.oxc-vscode" },
-  "[html]": { "editor.defaultFormatter": "oxc.oxc-vscode" }
+  "[html]": { "editor.defaultFormatter": "oxc.oxc-vscode" },
+  // Python 统一用 Ruff（读取 apps/server/pyproject.toml，行宽 100），与 uv run ruff format 结果一致。
+  // 不要用 Black：它不读 [tool.ruff]，默认行宽 88，会和 Ruff 来回改格式。
+  "[python]": {
+    "editor.defaultFormatter": "charliermarsh.ruff",
+    "editor.codeActionsOnSave": { "source.organizeImports.ruff": "explicit" }
+  }
 }
