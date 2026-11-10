@@ -36,7 +36,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.engine = engine
         app.state.session_factory = create_session_factory(engine)
         app.state.auth = create_auth_context(settings)
-        # P1-05 换成 Socket.IO 实现。
+        # P1-04 换成 Socket.IO 实现。
         app.state.realtime = NoopPublisher()
         try:
             yield

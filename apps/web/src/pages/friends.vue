@@ -194,7 +194,7 @@ async function acceptFromSearch(row: UserSearchResult) {
   }
 }
 
-// ---- 刷新策略（P1-05 之前没有实时通知，7.3 节）：进入页面、窗口重新获得焦点时重新拉取，不轮询 ----
+// ---- 刷新策略（P1-04 之前没有实时通知，7.3 节）：进入页面、窗口重新获得焦点时重新拉取，不轮询 ----
 
 function reload() {
   refresh().catch(() => {});

@@ -20,7 +20,7 @@ export interface FriendStore {
   send(toUserId: string, message: string): Promise<FriendRequest>;
   handle(requestId: string, status: FriendRequestDecision): Promise<FriendRequest>;
   remove(userId: string): Promise<void>;
-  /** 供实时连接（P1-05）调用。 */
+  /** 供实时连接（P1-04）调用。 */
   applyEvent(event: FriendEvent): void;
   /** 退出登录时调用：清空状态，丢弃进行中的刷新结果。 */
   clear(): void;
