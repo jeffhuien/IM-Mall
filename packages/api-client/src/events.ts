@@ -1,9 +1,13 @@
-// 服务端经实时连接推送的事件（docs/design/P1-03 第 6 节）。OpenAPI 不覆盖 Socket.IO 事件（PRD 5.2），
-// 事件名与载荷在这里手写维护，载荷字段引用生成的 REST 类型，与接口返回的结构一致。
+// 实时连接（Socket.IO）的事件（docs/design/P1-03 第 6 节、P1-04 3.4、3.5 节）。OpenAPI 不覆盖
+// Socket.IO 事件（PRD 5.2），事件名与载荷在这里手写维护，载荷字段引用生成的 REST 类型，与接口返回的结构一致。
 import type { components } from "./schema";
 
 type FriendRequest = components["schemas"]["FriendRequestOut"];
 type Friend = components["schemas"]["Friend"];
+type Message = components["schemas"]["MessageOut"];
+type ConversationSummary = components["schemas"]["ConversationSummary"];
+
+// ---- 好友（P1-03） ----
 
 export interface FriendEventPayloads {
   /** 收到新的好友申请；接收方为申请的接收人。 */
@@ -16,3 +20,50 @@ export type FriendEventName = keyof FriendEventPayloads;
 
 /** 按事件名区分的联合类型：`switch (event.event)` 后 data 自动收窄。 */
 export type FriendEvent = { [K in FriendEventName]: { event: K; data: FriendEventPayloads[K] } }[FriendEventName];
+
+// ---- 会话与消息（P1-04） ----
+
+export interface ConversationEventPayloads {
+  /** 被拉进一个新群聊（创建者自己不收到）；新建私聊不发这个事件，对方从第一条消息得知。 */
+  "conversation.created": ConversationSummary;
+}
+
+export type ConversationEventName = keyof ConversationEventPayloads;
+
+export type ConversationEvent = {
+  [K in ConversationEventName]: { event: K; data: ConversationEventPayloads[K] };
+}[ConversationEventName];
+
+/** 与具体请求无关的错误：401001 令牌过期、401002 登录会话被吊销，随后服务端断开连接。 */
+export interface RealtimeErrorPayload {
+  code: number;
+  msg: string;
+}
+
+/** 服务端发给客户端的全部事件及其载荷。 */
+export interface ServerEventPayloads extends FriendEventPayloads, ConversationEventPayloads {
+  /** 会话中的新消息，投递给全部成员（发送连接除外，它从 ack 拿到这条消息）。 */
+  "message.created": Message;
+  error: RealtimeErrorPayload;
+}
+
+export type ServerEventName = keyof ServerEventPayloads;
+
+/** 客户端发出的 message.send 的载荷。clientMessageId 为 1～64 位字母、数字、下划线或连字符。 */
+export interface SendMessageEvent {
+  conversationId: string;
+  clientMessageId: string;
+  content: string;
+}
+
+/** ack 与 REST 的统一响应结构相同；code 为 0 时 data 为服务端写入的消息。 */
+export interface Ack<T> {
+  code: number;
+  data: T | null;
+  msg: string;
+  requestId: string;
+}
+
+export interface ClientEventPayloads {
+  "message.send": { payload: SendMessageEvent; ack: Ack<Message> };
+}

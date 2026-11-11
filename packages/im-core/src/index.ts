@@ -23,3 +23,12 @@ export type {
 export { createFriendsApi } from "./friends/api";
 export type { FriendSnapshot, FriendStore } from "./friends/store";
 export { createFriendStore } from "./friends/store";
+export type { ConversationDetail, ConversationsApi, ConversationSummary, Message, MessagePage, MessagePreview } from "./conversations/api";
+export { createConversationsApi } from "./conversations/api";
+export type { ConversationSnapshot, ConversationStore } from "./conversations/store";
+export { createConversationStore } from "./conversations/store";
+export type { MessageStore, MessageStoreOptions, MessagesSnapshot, PendingMessage } from "./conversations/messages";
+export { createMessageStore } from "./conversations/messages";
+export type { RealtimeConnection, RealtimeSnapshot, RealtimeStatus, ServerEventHandlers } from "./realtime/connection";
+export { createRealtimeConnection } from "./realtime/connection";
+export { wireRealtime } from "./realtime/wire";

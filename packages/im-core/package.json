@@ -13,7 +13,8 @@
   },
   "dependencies": {
     "@im-mall/api-client": "workspace:*",
-    "axios": "catalog:"
+    "axios": "catalog:",
+    "socket.io-client": "catalog:"
   },
   "devDependencies": {
     "typescript": "catalog:",

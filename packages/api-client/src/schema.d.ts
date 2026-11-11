@@ -172,7 +172,8 @@ export interface paths {
         put?: never;
         /**
          * Logout
-         * @description 吊销 refresh token 所属的登录会话。令牌未知或会话已吊销时同样返回成功，不泄露令牌是否存在。
+         * @description 吊销 refresh token 所属的登录会话，该会话已签发的 access token 随即失效（返回 401002）。
+         *     令牌未知或会话已吊销时同样返回成功，不泄露令牌是否存在。
          *
          *     不要求 Authorization 头：退出时 access token 可能刚好过期。
          */
@@ -348,6 +349,81 @@ export interface paths {
         patch: operations["handle_request_api_v1_friend_requests__requestId__patch"];
         trace?: never;
     };
+    "/api/v1/conversations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Conversations
+         * @description 当前用户的会话：全部群聊，加上至少有一条消息的私聊。
+         *
+         *     按最近消息时间倒序，还没有消息的按创建时间。不分页。
+         */
+        get: operations["list_conversations_api_v1_conversations_get"];
+        put?: never;
+        /**
+         * Create Conversation
+         * @description 创建或获取私聊（type=direct），或创建群聊（type=group）。
+         *
+         *     - 私聊只能与好友发起；同一对用户只有一个私聊，已存在时返回 200 和原会话。私聊有第一条消息后
+         *       才出现在双方的会话列表中，新建时不通知对方。
+         *     - 群聊成员从自己的好友中选，可以为空（只有自己）；人数含自己不超过上限（默认 100）。创建后
+         *       其他成员收到 conversation.created。
+         *     - 新建会话（私聊与群聊合计）每小时最多 30 个，发起已存在的私聊不计。
+         */
+        post: operations["create_conversation_api_v1_conversations_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/conversations/{conversationId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Conversation
+         * @description 会话详情与全部成员。不是成员时返回 404000。
+         */
+        get: operations["get_conversation_api_v1_conversations__conversationId__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/conversations/{conversationId}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Messages
+         * @description 会话的历史消息，rows 按 seq 升序。
+         *
+         *     before、after 都不传时返回最新一页；不能同时传。hasMore 为 true 时，把 nextCursor 原样作为
+         *     下一次的 before（向上翻页、最新一页之后）或 after（补齐）。不是成员时返回 404000。
+         */
+        get: operations["list_messages_api_v1_conversations__conversationId__messages_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -360,6 +436,22 @@ export interface components {
              */
             code: number;
             data?: components["schemas"]["CaptchaData"] | null;
+            /**
+             * Msg
+             * @default ok
+             */
+            msg: string;
+            /** Requestid */
+            requestId: string;
+        };
+        /** ApiResponse[ConversationDetail] */
+        ApiResponse_ConversationDetail_: {
+            /**
+             * Code
+             * @default 0
+             */
+            code: number;
+            data?: components["schemas"]["ConversationDetail"] | null;
             /**
              * Msg
              * @default ok
@@ -392,6 +484,22 @@ export interface components {
              */
             code: number;
             data?: components["schemas"]["CursorData_FriendRequestOut_"] | null;
+            /**
+             * Msg
+             * @default ok
+             */
+            msg: string;
+            /** Requestid */
+            requestId: string;
+        };
+        /** ApiResponse[CursorData[MessageOut]] */
+        ApiResponse_CursorData_MessageOut__: {
+            /**
+             * Code
+             * @default 0
+             */
+            code: number;
+            data?: components["schemas"]["CursorData_MessageOut_"] | null;
             /**
              * Msg
              * @default ok
@@ -440,6 +548,22 @@ export interface components {
              */
             code: number;
             data?: components["schemas"]["HealthStatus"] | null;
+            /**
+             * Msg
+             * @default ok
+             */
+            msg: string;
+            /** Requestid */
+            requestId: string;
+        };
+        /** ApiResponse[ListData[ConversationSummary]] */
+        ApiResponse_ListData_ConversationSummary__: {
+            /**
+             * Code
+             * @default 0
+             */
+            code: number;
+            data?: components["schemas"]["ListData_ConversationSummary_"] | null;
             /**
              * Msg
              * @default ok
@@ -572,6 +696,96 @@ export interface components {
             /** Expiresin */
             expiresIn: number;
         };
+        /** ConversationDetail */
+        ConversationDetail: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            type: components["schemas"]["ConversationType"];
+            /** Title */
+            title: string | null;
+            peer: components["schemas"]["UserBrief"] | null;
+            /** Membercount */
+            memberCount: number;
+            /** Lastseq */
+            lastSeq: number;
+            lastMessage: components["schemas"]["MessagePreview"] | null;
+            /** Lastmessageat */
+            lastMessageAt: string | null;
+            /** Createdat */
+            createdAt: string;
+            /** Cansend */
+            canSend: boolean;
+            /**
+             * Creatorid
+             * Format: uuid
+             */
+            creatorId: string;
+            /** Members */
+            members: components["schemas"]["UserBrief"][];
+        };
+        /** ConversationSummary */
+        ConversationSummary: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            type: components["schemas"]["ConversationType"];
+            /** Title */
+            title: string | null;
+            peer: components["schemas"]["UserBrief"] | null;
+            /** Membercount */
+            memberCount: number;
+            /** Lastseq */
+            lastSeq: number;
+            lastMessage: components["schemas"]["MessagePreview"] | null;
+            /** Lastmessageat */
+            lastMessageAt: string | null;
+            /** Createdat */
+            createdAt: string;
+            /** Cansend */
+            canSend: boolean;
+        };
+        /**
+         * ConversationType
+         * @enum {string}
+         */
+        ConversationType: "direct" | "group";
+        /** CreateDirect */
+        CreateDirect: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "direct";
+            /**
+             * Userid
+             * Format: uuid
+             * @description 对方的用户 ID；必须是好友，不能是自己
+             */
+            userId: string;
+        };
+        /** CreateGroup */
+        CreateGroup: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "group";
+            /**
+             * Title
+             * @description 群名称，去除首尾空白后 1～32 个字符
+             */
+            title: string;
+            /**
+             * Memberids
+             * @description 成员 ID，都必须是自己的好友；可以为空（只有自己）。重复与自己会被忽略
+             */
+            memberIds?: string[];
+        };
         /** CurrentUser */
         CurrentUser: {
             /**
@@ -590,6 +804,15 @@ export interface components {
         CursorData_FriendRequestOut_: {
             /** Rows */
             rows: components["schemas"]["FriendRequestOut"][];
+            /** Nextcursor */
+            nextCursor: string | null;
+            /** Hasmore */
+            hasMore: boolean;
+        };
+        /** CursorData[MessageOut] */
+        CursorData_MessageOut_: {
+            /** Rows */
+            rows: components["schemas"]["MessageOut"][];
             /** Nextcursor */
             nextCursor: string | null;
             /** Hasmore */
@@ -674,6 +897,11 @@ export interface components {
             /** Status */
             status: string;
         };
+        /** ListData[ConversationSummary] */
+        ListData_ConversationSummary_: {
+            /** Rows */
+            rows: components["schemas"]["ConversationSummary"][];
+        };
         /** ListData[Friend] */
         ListData_Friend_: {
             /** Rows */
@@ -695,6 +923,50 @@ export interface components {
             password: string;
             /** @description 图形验证码，所有账号登录都必须提供 */
             captcha: components["schemas"]["CaptchaAnswer"];
+        };
+        /**
+         * MessageOut
+         * @description 一条消息。历史接口返回它，message.send 的 ack 与 message.created 事件也使用同一结构。
+         */
+        MessageOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Conversationid
+             * Format: uuid
+             */
+            conversationId: string;
+            /** Seq */
+            seq: number;
+            sender: components["schemas"]["UserBrief"];
+            /** Clientmessageid */
+            clientMessageId: string;
+            /** Content */
+            content: string;
+            /** Createdat */
+            createdAt: string;
+        };
+        /**
+         * MessagePreview
+         * @description 会话列表中最近一条消息的摘要。
+         */
+        MessagePreview: {
+            /** Seq */
+            seq: number;
+            /**
+             * Senderid
+             * Format: uuid
+             */
+            senderId: string;
+            /** Sendername */
+            senderName: string;
+            /** Content */
+            content: string;
+            /** Createdat */
+            createdAt: string;
         };
         /** PageData[UserSearchResult] */
         PageData_UserSearchResult_: {
@@ -1589,6 +1861,215 @@ export interface operations {
             };
             /** @description 409000 资源状态冲突 */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 422000 请求参数不正确 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_conversations_api_v1_conversations_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ListData_ConversationSummary__"];
+                };
+            };
+            /** @description 401000 请先登录；401001 登录已过期；401002 登录凭证无效 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    create_conversation_api_v1_conversations_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateDirect"] | components["schemas"]["CreateGroup"];
+            };
+        };
+        responses: {
+            /** @description 私聊已存在，返回原来的会话 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ConversationDetail_"];
+                };
+            };
+            /** @description 401000 请先登录；401001 登录已过期；401002 登录凭证无效 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 403000 无权访问 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 404000 资源不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 422000 请求参数不正确 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 429000 请求过于频繁，请稍后再试 */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_conversation_api_v1_conversations__conversationId__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ConversationDetail_"];
+                };
+            };
+            /** @description 401000 请先登录；401001 登录已过期；401002 登录凭证无效 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 404000 资源不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 422000 请求参数不正确 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    list_messages_api_v1_conversations__conversationId__messages_get: {
+        parameters: {
+            query?: {
+                /** @description 读取 seq 小于它的消息（向上翻页） */
+                before?: number | null;
+                /** @description 读取 seq 大于它的消息（断线补齐、缺口补齐） */
+                after?: number | null;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                conversationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_CursorData_MessageOut__"];
+                };
+            };
+            /** @description 401000 请先登录；401001 登录已过期；401002 登录凭证无效 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 404000 资源不存在 */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
