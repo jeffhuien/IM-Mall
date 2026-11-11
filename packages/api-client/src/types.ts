@@ -1,0 +1,35 @@
+// 常用接口类型的简短别名，都来自生成的 schema.d.ts。
+import type { components } from "./schema";
+
+type Schemas = components["schemas"];
+
+// ---- 登录与用户 ----
+export type TokenPair = Schemas["TokenPair"];
+export type CurrentUser = Schemas["CurrentUser"];
+export type RegisterInput = Schemas["RegisterRequest"];
+export type ProfileInput = Schemas["UpdateProfileRequest"];
+export type CaptchaData = Schemas["CaptchaData"];
+/** 图形验证码的 ID 与用户输入的字符。 */
+export type CaptchaAnswer = Schemas["CaptchaAnswer"];
+export type DemoAccounts = Schemas["DemoAccountsData"];
+export type UserBrief = Schemas["UserBrief"];
+export type UserSearchResult = Schemas["UserSearchResult"];
+export type UserSearchPage = Schemas["PageData_UserSearchResult_"];
+/** 当前用户与对方的关系：none、friend、request_sent、request_received。 */
+export type Relation = UserSearchResult["relation"];
+
+// ---- 好友 ----
+export type Friend = Schemas["Friend"];
+export type FriendRequest = Schemas["FriendRequestOut"];
+export type FriendRequestStatus = Schemas["FriendRequestStatus"];
+/** 处理申请时可以设置的状态。 */
+export type FriendRequestDecision = Schemas["HandleFriendRequest"]["status"];
+export type FriendRequestPage = Schemas["CursorData_FriendRequestOut_"];
+export type FriendRequestDirection = "received" | "sent";
+
+// ---- 会话与消息 ----
+export type ConversationSummary = Schemas["ConversationSummary"];
+export type ConversationDetail = Schemas["ConversationDetail"];
+export type MessagePreview = Schemas["MessagePreview"];
+export type Message = Schemas["MessageOut"];
+export type MessagePage = Schemas["CursorData_MessageOut_"];

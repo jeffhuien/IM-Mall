@@ -2,16 +2,22 @@
   "name": "@im-mall/api-client",
   "version": "0.1.0",
   "private": true,
-  "description": "Shared TypeScript types generated from the FastAPI OpenAPI schema",
+  "description": "API layer shared by web, desktop and mobile: generated types, error codes, tokens and typed request functions",
   "type": "module",
   "exports": {
     ".": "./src/index.ts"
   },
   "scripts": {
-    "generate": "openapi-typescript http://127.0.0.1:8000/api/openapi.json -o src/schema.d.ts"
+    "generate": "openapi-typescript http://127.0.0.1:8000/api/openapi.json -o src/schema.d.ts",
+    "typecheck": "tsc",
+    "test": "vitest"
+  },
+  "dependencies": {
+    "axios": "catalog:"
   },
   "devDependencies": {
     "openapi-typescript": "catalog:",
-    "typescript": "catalog:codegen"
+    "typescript": "catalog:codegen",
+    "vitest": "catalog:"
   }
 }
