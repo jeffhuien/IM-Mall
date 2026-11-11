@@ -1,5 +1,6 @@
 """测试共用的辅助函数。"""
 
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from typing import Any, cast
 from uuid import UUID
@@ -38,7 +39,10 @@ def bearer(user: User) -> dict[str, str]:
 
 
 class FakeRealtime:
-    """记录投递的实时事件；fail 为 True 时模拟投递失败。"""
+    """记录投递的实时事件；fail 为 True 时模拟投递失败。
+
+    to_users 按用户展开记录，与 to_user 的记录格式相同，断言时不区分投递方式。
+    """
 
     def __init__(self):
         self.events: list[tuple[UUID, str, dict[str, Any]]] = []
@@ -48,3 +52,15 @@ class FakeRealtime:
         if self.fail:
             raise ConnectionError("socket server down")
         self.events.append((user_id, event, data))
+
+    async def to_users(
+        self,
+        user_ids: Sequence[UUID],
+        event: str,
+        data: dict[str, Any],
+        *,
+        skip_sid: str | None = None,
+    ) -> None:
+        if self.fail:
+            raise ConnectionError("socket server down")
+        self.events.extend((user_id, event, data) for user_id in user_ids)

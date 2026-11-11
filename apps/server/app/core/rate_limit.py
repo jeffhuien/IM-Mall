@@ -4,10 +4,14 @@
 Lua 脚本中完成，并发请求不会同时拿到最后一个名额；时间取 Redis 的 TIME，多个进程之间没有时钟偏差。
 """
 
+import logging
 import math
 import secrets
 
 from redis.asyncio import Redis
+from redis.exceptions import RedisError
+
+logger = logging.getLogger("im_mall.rate_limit")
 
 # 各脚本共用：取 Redis 服务端时间（毫秒），清理窗口外的记录。ARGV[1] 为窗口长度（毫秒）。
 _PRELUDE = """
@@ -106,3 +110,18 @@ class SlidingWindowLimiter:
     async def add(self, key: str, window_seconds: float) -> None:
         """无条件记一次，并把键的过期时间刷新为窗口长度。"""
         await self._record(keys=[key], args=[_window_ms(window_seconds), secrets.token_hex(4)])
+
+    async def hit_or_skip(
+        self, key_prefix: str, key_id: object, limit: int, window_seconds: float
+    ) -> int | None:
+        """同 hit()，但 Redis 不可用时放行：返回 None 并记录 WARNING（规范第 4 节）。
+
+        用于发消息、新建会话这类“限流只是保护措施”的用途；验证码、登录失败计数不能用它。
+        """
+        try:
+            return await self.hit(f"{key_prefix}{key_id}", limit, window_seconds)
+        except RedisError as exc:
+            logger.warning(
+                "rate_limit_skipped key=%s error=%s", key_prefix.rstrip(":"), type(exc).__name__
+            )
+            return None

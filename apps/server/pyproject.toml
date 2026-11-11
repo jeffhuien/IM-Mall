@@ -17,6 +17,7 @@ dependencies = [
   "python-multipart>=0.0.20",
   "captcha>=0.7,<1",
   "redis>=5,<7",
+  "python-socketio>=5.11,<6",
 ]
 
 [dependency-groups]
@@ -26,6 +27,7 @@ dev = [
   "ruff>=0.9,<1",
   "watchfiles>=1.0,<2",
   "python-dotenv>=1.0,<2",
+  "python-socketio[asyncio-client]>=5.11,<6",
 ]
 
 [tool.uv]

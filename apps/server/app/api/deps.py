@@ -7,8 +7,10 @@ from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import Settings
 from app.core.error_codes import ErrorCode
 from app.core.errors import AppError
+from app.core.rate_limit import SlidingWindowLimiter
 from app.core.redis import Redis
 from app.core.request_context import user_id_var
 from app.modules.auth.identity import AuthError, resolve_user
@@ -72,3 +74,19 @@ def get_realtime(request: Request) -> RealtimePublisher:
 
 # 业务路由通过它投递实时事件；测试替换 app.state.realtime 为记录调用的假实现。
 RealtimeDep = Annotated[RealtimePublisher, Depends(get_realtime)]
+
+
+def get_settings_dep(request: Request) -> Settings:
+    return request.app.state.settings
+
+
+# 创建应用时传入的配置；测试可以给某个 app 实例传入不同的配置。
+SettingsDep = Annotated[Settings, Depends(get_settings_dep)]
+
+
+def get_rate_limiter(request: Request) -> SlidingWindowLimiter:
+    return request.app.state.rate_limiter
+
+
+# 基于 Redis 的滑动窗口限流（Redis 使用规范第 5 节）。
+RateLimiterDep = Annotated[SlidingWindowLimiter, Depends(get_rate_limiter)]

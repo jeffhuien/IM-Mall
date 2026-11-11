@@ -448,14 +448,15 @@ async def relations_with(
     return result
 
 
-async def are_friends(db: AsyncSession, user_a: UUID, user_b: UUID) -> bool:
+async def are_friends(db: AsyncSession, user_a: UUID, user_b: UUID, *, lock: bool = False) -> bool:
     """查 (user_a, user_b) 这一行是否存在。P1 中两个方向同时存在或同时不存在（3.1 节）。
 
-    供 P1-04 在创建私聊和在私聊中发消息时调用。
+    lock=True 时加共享锁（FOR SHARE）：P1-04 创建私聊、在私聊中发消息时使用，与删除好友的排他锁
+    互斥，保证“删除好友成功之后不会再有消息写进私聊”（P1-04 2.5 节）。
     """
-    found = await db.scalar(
-        select(Friendship.user_id).where(
-            Friendship.user_id == user_a, Friendship.friend_id == user_b
-        )
+    query = select(Friendship.user_id).where(
+        Friendship.user_id == user_a, Friendship.friend_id == user_b
     )
-    return found is not None
+    if lock:
+        query = query.with_for_update(read=True)
+    return await db.scalar(query) is not None

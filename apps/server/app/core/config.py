@@ -36,6 +36,9 @@ class Settings(BaseSettings):
     # 演示账号共用的初始密码，按 PRD 3.1 有意公开：演示账号接口返回、登录页明文展示。
     demo_password: str = Field(default="im-mall-demo", min_length=8)
 
+    # 群聊人数上限（含创建者），见 PRD 3.5。只限制创建时的人数，调小后已有的群不受影响。
+    group_max_members: int = Field(default=100, ge=1, le=1000)
+
     # 邮件（注册验证码，见 docs/design/P1-02）。console 只把邮件写入日志，供本地开发；
     # smtp 通过邮箱服务商的 SMTP 服务器发送，如个人 QQ 邮箱（密码填邮箱设置中生成的授权码）。
     mail_backend: Literal["console", "smtp"] = "console"

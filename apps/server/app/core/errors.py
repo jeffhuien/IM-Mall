@@ -81,13 +81,29 @@ _FIELD_MESSAGES = {
     "model_attributes_type": "必须是对象",
     "uuid_parsing": "ID 格式不正确",
     "uuid_type": "ID 格式不正确",
+    "too_long": "最多 {max_length} 项",
+    "union_tag_invalid": "取值不在允许范围内",
+    "union_tag_not_found": "不能为空",
 }
 _LOCATIONS = {"body", "query", "path", "header", "cookie"}
+_UNION_TAG_ERRORS = {"union_tag_invalid", "union_tag_not_found"}
 
 
-def _field_path(loc: tuple[int | str, ...]) -> str:
-    """('body', 'members', 1) → 'members.1'；顶层不带 body 等位置前缀。"""
+def _field_path(loc: tuple[int | str, ...], body: Any = None) -> str:
+    """('body', 'members', 1) → 'members.1'；顶层不带 body 等位置前缀。
+
+    带 discriminator 的联合类型（如创建会话按 type 区分），Pydantic 把标签值插在路径里：
+    ('body', 'group', 'title')。这一段不是请求体中的字段，去掉后与请求体一致。
+    """
     parts = list(loc[1:] if loc and loc[0] in _LOCATIONS else loc)
+    if (
+        isinstance(body, dict)
+        and len(parts) > 1
+        and isinstance(parts[0], str)
+        and parts[0] not in body
+        and parts[0] in body.values()
+    ):
+        parts = parts[1:]
     return ".".join(str(part) for part in parts)
 
 
@@ -99,6 +115,22 @@ def _field_message(error: dict[str, Any]) -> str:
         return template.format(**error.get("ctx", {}))
     except KeyError, IndexError:
         return error["msg"]
+
+
+def validation_fields(errors: list[Any], body: Any = None) -> list[dict[str, str]]:
+    """Pydantic 的错误列表转为接口规范 5.3 节的 data.fields；不回显用户输入。
+
+    REST 的请求校验与 Socket.IO 事件的载荷校验共用。
+    """
+    fields = []
+    for error in errors:
+        path = _field_path(tuple(error["loc"]), body)
+        if error["type"] in _UNION_TAG_ERRORS:
+            # 联合类型的标签（如 type）缺失或取值不对：错误标在标签字段上。
+            tag = str(error.get("ctx", {}).get("discriminator", "")).strip("'")
+            path = ".".join(part for part in (path, tag) if part)
+        fields.append({"field": path, "msg": _field_message(error)})
+    return fields
 
 
 def _is_json(request: Request) -> bool:
@@ -124,10 +156,7 @@ def register_exception_handlers(app: FastAPI) -> None:
         body_errors = any(error["loc"][:1] == ("body",) for error in errors)
         if body_errors and request.headers.get("content-type") and not _is_json(request):
             return error_response(ErrorCode.UNSUPPORTED_MEDIA_TYPE)
-        fields = [
-            {"field": _field_path(tuple(error["loc"])), "msg": _field_message(error)}
-            for error in errors
-        ]
+        fields = validation_fields(list(errors), exc.body)
         return error_response(ErrorCode.VALIDATION_FAILED, data={"fields": fields})
 
     @app.exception_handler(Exception)

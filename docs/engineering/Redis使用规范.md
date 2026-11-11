@@ -68,6 +68,7 @@
 - 滑动窗口限流统一用 `app/core/rate_limit.py` 的 `SlidingWindowLimiter`，基于 zset 和 Lua 脚本：
   - `hit(key, limit, window)`：清理窗口外的记录 → 计数 → 未超限则记一次并刷新过期时间 → 返回 None；超限返回需等待的秒数（向上取整）。整个过程在一个脚本内，并发请求不会同时通过最后一个名额。
   - `check(key, limit, window)`、`add(key, window)`：登录失败计数需要“先检查，失败时才记录”，分开提供。`check` 只检查不记录，窗口内已有 limit 条时返回需等待的秒数（倒数第 limit 条移出窗口的时间）；`add` 无条件记一次并刷新过期时间。
+  - `hit_or_skip(key_prefix, key_id, limit, window)`：同 `hit`，但 Redis 不可用时放行并记录 WARNING `rate_limit_skipped`。只用于第 4 节中“放行”的用途（发消息、新建会话）；验证码、登录失败计数不能用它。
   - 时间取 Redis 服务端的 `TIME`，多个进程之间没有时钟偏差。
   - zset 的成员为“时间戳 + 随机后缀”，同一微秒的两次记录不会合并。
 - Lua 脚本用 `register_script` 注册，按 SHA 调用。

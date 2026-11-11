@@ -1,0 +1,398 @@
+"""会话：创建私聊与群聊、会话列表、会话详情、成员校验（docs/design/P1-04 第 2 节）。
+
+加锁顺序（2.5 节）：先按 id 顺序对相关的 users 行加共享锁，再对 friendships 行加共享锁。
+插入会话成员时外键检查会对 users 行加共享锁；删除好友先锁双方 users 行（排他）再删 friendships 行，
+如果这里先锁 friendships、插入时才碰 users，两边顺序相反会死锁。先锁 users 后两边同序，不会成环。
+"""
+
+import logging
+from collections.abc import Sequence
+from datetime import datetime
+from uuid import UUID
+
+from sqlalchemy import Select, and_, func, or_, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
+
+from app.core.config import Settings
+from app.core.error_codes import ErrorCode
+from app.core.errors import AppError
+from app.core.rate_limit import SlidingWindowLimiter
+from app.db.ids import new_id
+from app.modules.conversations.models import (
+    Conversation,
+    ConversationMember,
+    ConversationType,
+    direct_pair,
+)
+from app.modules.conversations.schemas import (
+    PREVIEW_LENGTH,
+    ConversationDetail,
+    ConversationSummary,
+    MessagePreview,
+)
+from app.modules.friends.models import Friendship
+from app.modules.friends.service import are_friends
+from app.modules.messages.models import Message
+from app.modules.realtime.publisher import RealtimePublisher, publish_to_users
+from app.modules.users.models import User
+from app.modules.users.schemas import UserBrief
+
+logger = logging.getLogger("im_mall.conversations")
+
+# 新建会话（新建私聊与创建群聊合计；发起已存在的私聊不计）每个用户每小时最多 30 个（PRD 3.5）。
+CREATE_RATE_KEY_PREFIX = "im:conv:create_rl:"
+CREATE_LIMIT = 30
+CREATE_WINDOW_SECONDS = 3600
+
+EVENT_CONVERSATION_CREATED = "conversation.created"
+
+_UQ_DIRECT_PAIR = "uq_conversations_direct_pair"
+
+
+def _not_found() -> AppError:
+    # 不区分“不存在”和“不是成员”，不暴露别人的会话是否存在（2.1 节）。
+    return AppError(ErrorCode.NOT_FOUND, "会话不存在")
+
+
+def _brief(user: User) -> UserBrief:
+    return UserBrief(id=user.id, username=user.username, display_name=user.display_name)
+
+
+# ---- 成员 ----
+
+
+async def require_member(db: AsyncSession, conversation_id: UUID, user_id: UUID) -> None:
+    """不是成员（或会话不存在）时抛 404000。P1 成员关系创建后不变，普通读取即可。"""
+    found = await db.scalar(
+        select(ConversationMember.user_id).where(
+            ConversationMember.conversation_id == conversation_id,
+            ConversationMember.user_id == user_id,
+        )
+    )
+    if found is None:
+        raise _not_found()
+
+
+async def member_ids(db: AsyncSession, conversation_id: UUID) -> list[UUID]:
+    """会话的全部成员 ID，按主键前缀读取。"""
+    return list(
+        await db.scalars(
+            select(ConversationMember.user_id).where(
+                ConversationMember.conversation_id == conversation_id
+            )
+        )
+    )
+
+
+# ---- 创建 ----
+
+
+async def _share_lock_users(db: AsyncSession, user_ids: Sequence[UUID]) -> dict[UUID, User]:
+    """按 id 顺序对这些 users 行加共享锁，返回存在的那些（加锁顺序见模块说明）。"""
+    users = await db.scalars(
+        select(User)
+        .where(User.id.in_(user_ids))
+        .order_by(User.id)
+        .with_for_update(read=True)
+        .execution_options(populate_existing=True)
+    )
+    return {user.id: user for user in users}
+
+
+async def _check_create_rate(
+    limiter: SlidingWindowLimiter, user_id: UUID, kind: ConversationType
+) -> None:
+    """Redis 不可用时放行（Redis 使用规范第 4 节）。在插入之前计数，插入因并发冲突回滚时也计入。"""
+    wait = await limiter.hit_or_skip(
+        CREATE_RATE_KEY_PREFIX, user_id, CREATE_LIMIT, CREATE_WINDOW_SECONDS
+    )
+    if wait is None:
+        return
+    logger.info("conversation_rejected user_id=%s type=%s reason=rate_limited", user_id, kind)
+    raise AppError(
+        ErrorCode.TOO_MANY_REQUESTS,
+        "新建会话过于频繁，请稍后再试",
+        data={"retryAfter": wait},
+        headers={"Retry-After": str(wait)},
+    )
+
+
+def _created_log(conversation_id: UUID, kind: ConversationType, count: int, existed: bool) -> None:
+    logger.info(
+        "conversation_created conversation_id=%s type=%s member_count=%s existed=%s",
+        conversation_id,
+        kind,
+        count,
+        str(existed).lower(),
+    )
+
+
+async def _find_direct(db: AsyncSession, pair: str) -> UUID | None:
+    return await db.scalar(select(Conversation.id).where(Conversation.direct_pair == pair))
+
+
+async def create_direct(
+    db: AsyncSession, limiter: SlidingWindowLimiter, me: User, other_id: UUID, now: datetime
+) -> tuple[ConversationDetail, bool]:
+    """创建或获取与好友的私聊（2.2 节）。返回 (详情, 是否新建)；新建时不通知对方。"""
+    me_id = me.id
+    if other_id == me_id:
+        raise AppError(
+            ErrorCode.VALIDATION_FAILED,
+            data={"fields": [{"field": "userId", "msg": "不能和自己发起私聊"}]},
+        )
+
+    users = await _share_lock_users(db, [me_id, other_id])
+    other = users.get(other_id)
+    if other is None or not other.is_active:
+        raise AppError(ErrorCode.NOT_FOUND, "用户不存在")
+    # 在查找已有私聊之前：已经不是好友时不能“发起”，原会话仍在列表中可以查看（2.9 节）。
+    if not await are_friends(db, me_id, other_id, lock=True):
+        raise AppError(ErrorCode.FORBIDDEN, "只能与好友发起私聊")
+
+    pair = direct_pair(me_id, other_id)
+    existing = await _find_direct(db, pair)
+    if existing is None:
+        await _check_create_rate(limiter, me_id, ConversationType.DIRECT)
+        conversation = Conversation(
+            id=new_id(),
+            type=ConversationType.DIRECT,
+            creator_id=me_id,
+            direct_pair=pair,
+            created_at=now,
+        )
+        try:
+            db.add(conversation)
+            # 模型之间没有定义 ORM relationship，先 flush 会话行，再插入引用它的成员。
+            # 唯一冲突在这次 flush（插入会话行）时就会抛出，所以 flush 也在 try 之内。
+            await db.flush()
+            db.add_all(
+                ConversationMember(conversation_id=conversation.id, user_id=uid, joined_at=now)
+                for uid in (me_id, other_id)
+            )
+            await db.commit()
+        except IntegrityError as exc:
+            # 双方同时发起：后写入的一方违反 direct_pair 唯一约束，回滚后返回先建好的那个。
+            await db.rollback()
+            if _UQ_DIRECT_PAIR not in str(exc.orig):
+                raise
+            existing = await _find_direct(db, pair)
+            if existing is None:
+                raise
+        else:
+            _created_log(conversation.id, ConversationType.DIRECT, 2, existed=False)
+            return await get_conversation(db, me_id, conversation.id), True
+    else:
+        # 结束事务，释放共享锁；之后的读取使用新的快照。
+        await db.commit()
+
+    _created_log(existing, ConversationType.DIRECT, 2, existed=True)
+    return await get_conversation(db, me_id, existing), False
+
+
+async def create_group(
+    db: AsyncSession,
+    limiter: SlidingWindowLimiter,
+    realtime: RealtimePublisher,
+    settings: Settings,
+    me: User,
+    title: str,
+    requested_ids: Sequence[UUID],
+    now: datetime,
+) -> ConversationDetail:
+    """创建群聊（2.3 节），成员从自己的好友中选，可以一个都不选。创建后通知其他成员。"""
+    me_id = me.id
+    # 去重并去掉自己，记下每个成员在请求中第一次出现的下标，错误标在对应字段上。
+    first_index: dict[UUID, int] = {}
+    for index, uid in enumerate(requested_ids):
+        if uid != me_id and uid not in first_index:
+            first_index[uid] = index
+    limit = settings.group_max_members
+    if len(first_index) + 1 > limit:
+        raise AppError(
+            ErrorCode.VALIDATION_FAILED,
+            data={"fields": [{"field": "memberIds", "msg": f"群聊最多 {limit} 人（含自己）"}]},
+        )
+
+    if first_index:
+        await _share_lock_users(db, [me_id, *first_index])
+        friends = set(
+            await db.scalars(
+                select(Friendship.friend_id)
+                .where(Friendship.user_id == me_id, Friendship.friend_id.in_(first_index))
+                .with_for_update(read=True)
+            )
+        )
+        # 不存在的用户也报“不是你的好友”，不暴露某个 ID 是否存在。
+        invalid = sorted(index for uid, index in first_index.items() if uid not in friends)
+        if invalid:
+            raise AppError(
+                ErrorCode.VALIDATION_FAILED,
+                data={
+                    "fields": [
+                        {"field": f"memberIds.{index}", "msg": "不是你的好友"} for index in invalid
+                    ]
+                },
+            )
+
+    await _check_create_rate(limiter, me_id, ConversationType.GROUP)
+    conversation = Conversation(
+        id=new_id(), type=ConversationType.GROUP, title=title, creator_id=me_id, created_at=now
+    )
+    db.add(conversation)
+    await db.flush()
+    db.add_all(
+        ConversationMember(conversation_id=conversation.id, user_id=uid, joined_at=now)
+        for uid in (me_id, *first_index)
+    )
+    await db.commit()
+    _created_log(conversation.id, ConversationType.GROUP, len(first_index) + 1, existed=False)
+
+    detail = await get_conversation(db, me_id, conversation.id)
+    # 群聊的摘要与视角无关（peer 为 null，canSend 为 true），所有接收方共用同一份。
+    summary = ConversationSummary.model_validate(detail.model_dump())
+    await publish_to_users(
+        realtime,
+        list(first_index),
+        EVENT_CONVERSATION_CREATED,
+        summary.model_dump(mode="json", by_alias=True),
+    )
+    return detail
+
+
+# ---- 读取 ----
+
+_Row = tuple[Conversation, Message | None, User | None]
+
+
+def _my_conversations(me: UUID) -> Select:
+    """我所属的会话，连同最近一条消息与其发送者（按 (conversation_id, seq) 唯一索引查找）。"""
+    sender = aliased(User)
+    return (
+        select(Conversation, Message, sender)
+        .join(
+            ConversationMember,
+            and_(
+                ConversationMember.conversation_id == Conversation.id,
+                ConversationMember.user_id == me,
+            ),
+        )
+        .outerjoin(
+            Message,
+            and_(Message.conversation_id == Conversation.id, Message.seq == Conversation.last_seq),
+        )
+        .outerjoin(sender, sender.id == Message.sender_id)
+    )
+
+
+def _preview(message: Message, sender: User) -> MessagePreview:
+    return MessagePreview(
+        seq=message.seq,
+        sender_id=message.sender_id,
+        sender_name=sender.display_name,
+        content=message.content[:PREVIEW_LENGTH].replace("\n", " "),
+        created_at=message.created_at,
+    )
+
+
+async def _summaries(db: AsyncSession, me: UUID, rows: Sequence[_Row]) -> list[ConversationSummary]:
+    """补全私聊对方、群成员数与 canSend。查询次数固定，不随会话数增加（2.6 节）。"""
+    direct_ids = [c.id for c, _, _ in rows if c.type == ConversationType.DIRECT]
+    group_ids = [c.id for c, _, _ in rows if c.type == ConversationType.GROUP]
+
+    peers: dict[UUID, User] = {}
+    if direct_ids:
+        result = await db.execute(
+            select(ConversationMember.conversation_id, User)
+            .join(User, User.id == ConversationMember.user_id)
+            .where(
+                ConversationMember.conversation_id.in_(direct_ids),
+                ConversationMember.user_id != me,
+            )
+        )
+        peers = {conversation_id: user for conversation_id, user in result}
+
+    counts: dict[UUID, int] = {}
+    if group_ids:
+        result = await db.execute(
+            select(ConversationMember.conversation_id, func.count())
+            .where(ConversationMember.conversation_id.in_(group_ids))
+            .group_by(ConversationMember.conversation_id)
+        )
+        counts = {conversation_id: count for conversation_id, count in result}
+
+    friends: set[UUID] = set()
+    if peers:
+        friends = set(
+            await db.scalars(
+                select(Friendship.friend_id).where(
+                    Friendship.user_id == me,
+                    Friendship.friend_id.in_([peer.id for peer in peers.values()]),
+                )
+            )
+        )
+
+    summaries = []
+    for conversation, message, sender in rows:
+        is_direct = conversation.type == ConversationType.DIRECT
+        peer = peers.get(conversation.id) if is_direct else None
+        summaries.append(
+            ConversationSummary(
+                id=conversation.id,
+                type=conversation.type,
+                title=conversation.title,
+                peer=_brief(peer) if peer else None,
+                member_count=2 if is_direct else counts.get(conversation.id, 0),
+                last_seq=conversation.last_seq,
+                last_message=_preview(message, sender) if message and sender else None,
+                last_message_at=conversation.last_message_at,
+                created_at=conversation.created_at,
+                can_send=(peer is not None and peer.id in friends) if is_direct else True,
+            )
+        )
+    return summaries
+
+
+async def list_conversations(db: AsyncSession, me: UUID) -> list[ConversationSummary]:
+    """全部群聊，加上至少有一条消息的私聊（2.6 节），不分页。
+
+    按最近消息时间倒序，还没有消息的按创建时间；相同时按 id 倒序。
+    """
+    rows = (
+        await db.execute(
+            _my_conversations(me).where(
+                or_(Conversation.type == ConversationType.GROUP, Conversation.last_seq > 0)
+            )
+        )
+    ).all()
+    summaries = await _summaries(db, me, [tuple(row) for row in rows])
+    summaries.sort(key=lambda s: (s.last_message_at or s.created_at, s.id), reverse=True)
+    return summaries
+
+
+async def get_conversation(db: AsyncSession, me: UUID, conversation_id: UUID) -> ConversationDetail:
+    """会话详情与全部成员（2.7 节）。没有消息的私聊也可以读取；不是成员 → 404000。"""
+    row = (
+        await db.execute(_my_conversations(me).where(Conversation.id == conversation_id))
+    ).first()
+    if row is None:
+        raise _not_found()
+    conversation = row[0]
+    [summary] = await _summaries(db, me, [tuple(row)])
+
+    members = (
+        await db.execute(
+            select(User, ConversationMember.joined_at)
+            .join(ConversationMember, ConversationMember.user_id == User.id)
+            .where(ConversationMember.conversation_id == conversation_id)
+        )
+    ).all()
+    creator = conversation.creator_id
+    members.sort(key=lambda item: (item[0].id != creator, item[1], item[0].id))
+    return ConversationDetail(
+        **summary.model_dump(),
+        creator_id=creator,
+        members=[_brief(user) for user, _ in members],
+    )

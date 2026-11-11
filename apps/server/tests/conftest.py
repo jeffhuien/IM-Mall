@@ -46,6 +46,9 @@ TABLES_IN_DELETE_ORDER = (
     "email_verification_codes",
     "friend_requests",
     "friendships",
+    "messages",
+    "conversation_members",
+    "conversations",
     "users",
 )
 
@@ -173,6 +176,28 @@ async def redis_client() -> AsyncIterator[Redis]:
     client = create_redis(get_settings())
     yield client
     await client.aclose()
+
+
+@pytest.fixture
+def live_server_factory(migrated_database):
+    """启动真实服务（随机端口），测试结束时全部停止。可以启动多个，模拟多个 API 进程。"""
+    from tests.live_server import LiveServer
+
+    servers: list[LiveServer] = []
+
+    def start(settings=None) -> LiveServer:
+        server = LiveServer(settings).start()
+        servers.append(server)
+        return server
+
+    yield start
+    for server in servers:
+        server.stop()
+
+
+@pytest.fixture
+def live_server(live_server_factory):
+    return live_server_factory()
 
 
 @pytest.fixture

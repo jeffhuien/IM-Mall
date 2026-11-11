@@ -1,21 +1,11 @@
-from typing import Annotated, Any, Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BeforeValidator, Field, StringConstraints
-from pydantic_core import PydanticCustomError
+from pydantic import Field, StringConstraints
 
 from app.core.schemas import ApiModel, UtcDatetime
 from app.modules.friends.models import FriendRequestStatus
-from app.modules.users.schemas import UserBrief
-
-
-def _parse_user_id(value: Any) -> Any:
-    if isinstance(value, UUID):
-        return value
-    try:
-        return UUID(value)
-    except TypeError, ValueError, AttributeError:
-        raise PydanticCustomError("user_id_format", "用户 ID 格式不正确") from None
+from app.modules.users.schemas import UserBrief, UserId
 
 
 class Friend(UserBrief):
@@ -41,9 +31,7 @@ class FriendAcceptedEvent(ApiModel):
 
 
 class SendFriendRequest(ApiModel):
-    to_user_id: Annotated[UUID, BeforeValidator(_parse_user_id)] = Field(
-        description="对方的用户 ID；不能是自己"
-    )
+    to_user_id: UserId = Field(description="对方的用户 ID；不能是自己")
     message: Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)] = Field(
         default="", description="验证消息，去除首尾空白后最多 200 个字符"
     )

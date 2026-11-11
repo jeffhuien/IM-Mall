@@ -1,4 +1,8 @@
-"""FastAPI 应用入口：`uvicorn app.main:app`。"""
+"""应用入口：`uvicorn app.main:app`。
+
+app 是 Socket.IO 与 FastAPI 合在一起的 ASGI 应用：/api/socket.io 交给 Socket.IO，其余交给 FastAPI。
+REST 测试直接用 create_app() 返回的 FastAPI 应用；实时通信测试用 create_asgi_app() 启动真实服务。
+"""
 
 import logging
 import re
@@ -6,17 +10,19 @@ import time
 from contextlib import asynccontextmanager
 from uuid import uuid4
 
+import socketio
 from fastapi import FastAPI, Request
 
 from app.api.router import api_router
 from app.core.config import Settings, get_settings
 from app.core.errors import register_exception_handlers
 from app.core.logging import configure_logging
+from app.core.rate_limit import SlidingWindowLimiter
 from app.core.redis import create_redis
 from app.core.request_context import request_id_var, user_id_var
 from app.db.session import create_engine, create_session_factory
 from app.modules.auth.context import create_auth_context
-from app.modules.realtime.publisher import NoopPublisher
+from app.modules.realtime.server import SOCKETIO_PATH, RealtimeServer, SocketIOPublisher
 
 logger = logging.getLogger("im_mall.http")
 
@@ -37,12 +43,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.engine = engine
         app.state.session_factory = create_session_factory(engine)
         app.state.redis = create_redis(settings)
+        app.state.rate_limiter = SlidingWindowLimiter(app.state.redis)
         app.state.auth = create_auth_context(settings, app.state.redis)
-        # P1-04 换成 Socket.IO 实现。
-        app.state.realtime = NoopPublisher()
+        # 业务模块经它投递实时事件（经 Redis 到达所有进程）；测试可以替换为记录调用的假实现。
+        app.state.realtime = SocketIOPublisher(realtime.sio)
+        realtime.start()
         try:
             yield
         finally:
+            await realtime.stop()
             await app.state.redis.aclose()
             await engine.dispose()
 
@@ -84,7 +93,22 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     register_exception_handlers(app)
     app.include_router(api_router)
+    # Socket.IO 服务与事件处理；挂载由 create_asgi_app() 完成。lifespan 中开始订阅控制频道。
+    realtime = RealtimeServer(app, settings)
+    app.state.sio = realtime.sio
+    app.state.realtime_server = realtime
     return app
 
 
-app = create_app()
+def create_asgi_app(settings: Settings | None = None) -> socketio.ASGIApp:
+    """Socket.IO 与 FastAPI 合在一起：/api/socket.io 交给 Socket.IO，其余请求交给 FastAPI。
+
+    没有给 ASGIApp 设置 on_startup/on_shutdown，lifespan 事件转发给 FastAPI。
+    """
+    fastapi_app = create_app(settings)
+    return socketio.ASGIApp(
+        fastapi_app.state.sio, other_asgi_app=fastapi_app, socketio_path=SOCKETIO_PATH
+    )
+
+
+app = create_asgi_app()
