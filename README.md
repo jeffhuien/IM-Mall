@@ -25,13 +25,13 @@ apps/server/               FastAPI 模块化单体
 apps/web/                  Vue 3 + TypeScript + Vite，基于 Vitesse Lite 模板
   src/pages/               文件路由：此目录下的 .vue 文件即页面，路由类型生成到 src/typed-router.d.ts
   src/composables/         组合式函数，导出内容自动引入（vue、@vueuse/core、vue-router 的 API 同样自动引入）
-  src/api/client.ts        登录态 auth、REST 出口 http / request、好友状态 friendStore 的单例（实现在 packages/im-core）
-  src/platform/            平台相关实现，如基于 sessionStorage 的 TokenStore
+  src/stores/              Pinia store：auth、socket（实时连接）、friends、conversations、messages、shell，导出内容自动引入
+  src/platform/            Web 与桌面端不同的部分：接口地址、sessionStorage 令牌存储、重新加载应用
   src/styles/              全局样式；element/ 下为 Element Plus 主题变量覆盖（SCSS）
   test/                    vitest 测试
   uno.config.ts            UnoCSS 配置（Wind4、属性化写法、图标）
-packages/api-client/       从 FastAPI OpenAPI 生成的共享类型（src/schema.d.ts 为生成文件）；实时事件类型手写在 src/events.ts
-packages/im-core/          各端共享、与平台无关的客户端核心：AuthSession（令牌管理、单飞刷新）、基于 axios 的 HttpClient（附加令牌、401 刷新重试、解开统一响应结构）与好友的 FriendsApi / FriendStore
+packages/api-client/       Web 与移动端共用的接口层，纯 TypeScript：生成的类型（src/schema.d.ts）与错误码、Socket.IO 事件类型、
+                           axios 请求函数、登录与令牌刷新（auth.ts）、按模块划分的接口函数（api/）。分层见 docs/engineering/前端架构方案.md
 infra/local/compose.yaml   本地 MySQL 与 Redis（第一阶段的基础设施依赖）
 infra/local/mysql-init/    容器首次初始化时执行的 SQL（创建测试库 im_mall_test）
 ~~~
@@ -168,7 +168,7 @@ infra/local/mysql-init/    容器首次初始化时执行的 SQL（创建测试�
 | uv run python -m app.scripts.reset_password <用户名或邮箱> | apps/server | 开发调试用：重置用户密码（交互输入或 `-p`），默认吊销其登录会话，`--keep-sessions` 保留；生产环境拒绝执行 |
 | uv run ruff check . / uv run ruff format . | apps/server | Python lint 与格式化 |
 | uv run alembic revision --autogenerate -m "..." | apps/server | 生成迁移（新模型需先登记到 app/db/models.py） |
-| pnpm lint / pnpm lint:fix | 根目录 | oxlint 检查前端、api-client 与 im-core（im-core 禁止使用 window、document、Web Storage） |
+| pnpm lint / pnpm lint:fix | 根目录 | oxlint 检查前端与 api-client（api-client 要给移动端复用，禁止使用 window、document、location、Web Storage） |
 | pnpm fmt / pnpm fmt:check | 根目录 | oxfmt 格式化 |
 | pnpm dev:server | 根目录 | 启动 API（watchfiles 监视 app 目录热重载，127.0.0.1:8000） |
 | pnpm gen:api-client | 根目录 | API 运行时，从 /api/openapi.json 重新生成共享类型 |
@@ -176,7 +176,7 @@ infra/local/mysql-init/    容器首次初始化时执行的 SQL（创建测试�
 | pnpm build:web | 根目录 | 构建前端 |
 | pnpm typecheck:web | 根目录 | vue-tsc 类型检查。`src/auto-imports.d.ts` 不入库，新克隆后先运行一次 `pnpm dev:web`、`pnpm build:web` 或 `pnpm test:web` 生成它 |
 | pnpm test:web | 根目录 | vitest 测试（单次运行；在 apps/web 下执行 pnpm test 为监听模式） |
-| pnpm typecheck:im-core / pnpm test:im-core | 根目录 | packages/im-core 的类型检查与测试 |
+| pnpm typecheck:api-client / pnpm test:api-client | 根目录 | packages/api-client 的类型检查与测试 |
 
 ## 约定
 

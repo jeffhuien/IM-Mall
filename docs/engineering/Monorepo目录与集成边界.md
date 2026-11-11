@@ -70,12 +70,11 @@ apps/
   desktop/      Electron + Vue 3（P6）
   mobile/       React Native + Expo（P7）
 packages/
-  api-client/   REST 类型（已有）
-  im-core/      三端共用的 IM 核心逻辑，纯 TypeScript（P1 建立）
-  ui-vue/       Web 与桌面端共用的 Vue 组件（P6 从 apps/web 抽出）
+  api-client/   三端共用的接口层，纯 TypeScript：生成的类型与错误码、事件类型、令牌管理、接口函数（已有）
+  ui-vue/       可选：P6 时桌面端与 Web 差异较大，才把 store 和通用组件从 apps/web 抽出
 ~~~
 
-- im-core 不依赖任何 UI 框架和平台 API，是三端共用代码的主体；Vue 与 React 的界面组件不互通，移动端界面单独实现。
+- api-client 不依赖任何 UI 框架和平台 API，是三端共用的部分；状态用 Pinia 写在 apps/web/src/stores，桌面端复用，移动端用 React 的写法另外实现。分层见[前端架构方案](前端架构方案.md)。
 - Turborepo 在 P6 引入，届时有多个前端应用和共享包；在此之前只使用 pnpm 的 --filter 与 -r。
 - workspace 使用 nodeLinker: hoisted（扁平 node_modules），兼容 Electron 打包工具和 Expo Metro。
 
@@ -100,9 +99,9 @@ packages/
 1. ✓ 初始化 Vue app package 并注册到 pnpm workspace。
 2. ✓ 在 `apps/server` 初始化 FastAPI 项目，并配置 uv。
 3. 先完成 IM 数据模型、历史 REST 和消息幂等写入。
-4. 建立 packages/im-core，实现 Socket.IO 私聊/群聊，再增加队列、SSE 和调度。
+4. ✓ 实现 Socket.IO 私聊/群聊（前端分层见[前端架构方案](前端架构方案.md)），再增加队列、SSE 和调度。
 5. 获得 MKSaas 正式契约后实现用户同步与 iframe SSO 联调。
-6. P6 建立 apps/desktop、抽出 packages/ui-vue 并引入 Turborepo；P7 建立 apps/mobile。
+6. P6 建立 apps/desktop（按需抽出 packages/ui-vue）并引入 Turborepo；P7 建立 apps/mobile。
 
 ## 本章案例
 

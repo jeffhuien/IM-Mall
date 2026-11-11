@@ -14,7 +14,7 @@
   },
   "overrides": [
     {
-      "files": ["packages/im-core/**", "packages/api-client/**"],
+      "files": ["packages/api-client/**"],
       "rules": {
         "no-restricted-globals": [
           "error",

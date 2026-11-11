@@ -14,7 +14,6 @@ shellEmulator: true
 packages:
   - apps/web
   - packages/api-client
-  - packages/im-core
   - examples/vue-client
 
 catalog:
