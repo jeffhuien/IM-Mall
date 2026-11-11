@@ -11,6 +11,8 @@ from app.modules.users.schemas import UserBrief, UserId
 class Friend(UserBrief):
     # 成为好友的时间。
     friend_since: UtcDatetime
+    # 是否在线（有实时连接）；之后的变化经 presence.changed 推送（P1-04 2.12 节）。
+    online: bool = False
 
 
 class FriendRequestOut(ApiModel):

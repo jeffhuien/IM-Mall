@@ -16,6 +16,7 @@ from uuid import UUID
 import httpx
 import pytest
 import socketio
+from redis.asyncio import Redis
 from sqlalchemy import func, select, update
 
 from app.core.config import get_settings
@@ -30,6 +31,8 @@ from app.modules.conversations.models import ConversationType
 from app.modules.messages import service as messages_service
 from app.modules.messages.models import Message
 from app.modules.realtime import handlers
+from app.modules.realtime import presence as presence_module
+from app.modules.realtime.presence import Presence
 from app.modules.users.models import User
 from tests.helpers import KNOWN_CAPTCHA
 from tests.live_server import LiveServer
@@ -481,6 +484,107 @@ async def test_two_processes_deliver_to_each_other(
         )
     # 验证码通过后才会走到“账号不存在”。
     assert login.json()["code"] == ErrorCode.AUTH_ACCOUNT_NOT_FOUND
+
+
+# ---- 在线状态 ----
+
+PRESENCE = "presence.changed"
+
+
+async def _friends_online(server: LiveServer, user: User) -> dict[str, bool]:
+    async with httpx.AsyncClient(base_url=server.url) as http:
+        response = await http.get(
+            "/api/v1/friends", headers={"Authorization": f"Bearer {token_for(user)}"}
+        )
+    return {row["username"]: row["online"] for row in response.json()["data"]["rows"]}
+
+
+async def test_presence_reaches_friends_and_friend_list(live_server, clients, users):
+    alice, bob, dave = users["alice"], users["bob"], users["dave"]
+    live_server.realtime.offline_grace = 0.2
+    alice_conn = await clients(live_server, token_for(alice)).connect()
+    dave_conn = await clients(live_server, token_for(dave)).connect()
+    assert await _friends_online(live_server, alice) == {"bob": False, "carol": False}
+
+    bob_conn = await clients(live_server, token_for(bob)).connect()
+
+    # 好友收到上线通知，不是好友的人收不到；好友列表带上在线状态。
+    online = {"userId": str(bob.id), "online": True}
+    await eventually(lambda: alice_conn.received(PRESENCE) == [online])
+    assert await _friends_online(live_server, alice) == {"bob": True, "carol": False}
+    assert dave_conn.received(PRESENCE) == []
+
+    await bob_conn.close()
+
+    offline = {"userId": str(bob.id), "online": False}
+    await eventually(lambda: alice_conn.received(PRESENCE) == [online, offline])
+    assert await _friends_online(live_server, alice) == {"bob": False, "carol": False}
+
+
+async def test_other_tabs_and_quick_reconnects_do_not_flap(live_server, clients, users):
+    alice, bob = users["alice"], users["bob"]
+    live_server.realtime.offline_grace = 1.0
+    alice_conn = await clients(live_server, token_for(alice)).connect()
+    first_tab = await clients(live_server, token_for(bob)).connect()
+    await eventually(lambda: len(alice_conn.received(PRESENCE)) == 1)
+
+    # 第二个标签页：已经在线，不再通知；关掉其中一个，仍然在线。
+    second_tab = await clients(live_server, token_for(bob)).connect()
+    await first_tab.close()
+    # 最后一个连接断开后马上重连（如令牌到期）：宽限期内回来，好友看不到离线。
+    await second_tab.close()
+    await clients(live_server, token_for(bob)).connect()
+    await asyncio.sleep(1.5)
+
+    # 重连时可能再收到一次“在线”（取决于服务端先处理断开还是重连），但不会收到“离线”。
+    assert all(e["online"] for e in alice_conn.received(PRESENCE))
+
+
+async def test_presence_spans_processes(live_server_factory, clients, users):
+    alice, bob = users["alice"], users["bob"]
+    first, second = live_server_factory(), live_server_factory()
+    first.realtime.offline_grace = second.realtime.offline_grace = 0.2
+    alice_conn = await clients(first, token_for(alice)).connect()
+    bob_first = await clients(first, token_for(bob)).connect()
+    await eventually(lambda: len(alice_conn.received(PRESENCE)) == 1)
+
+    # Bob 在另一个进程上还有连接：断开第一个连接不算离线。
+    await clients(second, token_for(bob)).connect()
+    await bob_first.close()
+    await asyncio.sleep(0.6)
+
+    assert [e["online"] for e in alice_conn.received(PRESENCE)] == [True]
+    assert (await _friends_online(second, alice))["bob"] is True
+
+
+async def test_presence_records_expire_without_refresh(redis_client, users, monkeypatch):
+    """进程崩溃时不会移除自己的连接，记录在有效期后自然过期。"""
+    monkeypatch.setattr(presence_module, "TTL_SECONDS", 0.3)
+    store = Presence(redis_client)
+    bob = users["bob"]
+
+    assert await store.connected(bob.id, "sid-1") is True
+    assert await store.connected(bob.id, "sid-2") is False  # 已经在线
+    assert await store.online_among([bob.id, users["carol"].id]) == {bob.id}
+    await asyncio.sleep(0.5)
+    assert await store.online_among([bob.id]) == set()
+    # 续期会把丢失的记录重新加入（如 Redis 重启后），连接还在就恢复在线。
+    await store.refresh([("sid-1", bob.id)])
+    assert await store.online_among([bob.id]) == {bob.id}
+
+
+async def test_presence_degrades_when_redis_is_unavailable(caplog):
+    dead = Presence(Redis.from_url("redis://127.0.0.1:1/0"))
+    user_id = new_id()
+
+    with caplog.at_level(logging.WARNING, logger="im_mall.presence"):
+        assert await dead.connected(user_id, "sid") is False
+        assert await dead.disconnected(user_id, "sid") is False
+        assert await dead.online_among([user_id]) == set()
+        await dead.refresh([("sid", user_id)])
+
+    assert "presence_skipped op=connected" in caplog.text
+    assert "presence_skipped op=refresh" in caplog.text
 
 
 # ---- 应用 ----

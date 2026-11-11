@@ -38,6 +38,7 @@
 | `im:auth:revoked:{sessionId}` | string | access token 有效期（900 秒） | 被吊销的登录会话 | P1-01 2.9 节 |
 | `im:msg:send_rl:{userId}` | zset | 10 秒 | 发消息频率 | P1-04 2.4 节 |
 | `im:conv:create_rl:{userId}` | zset | 3600 秒 | 新建会话频率 | P1-04 2.2、2.3 节 |
+| `im:presence:{userId}` | zset | 60 秒，各进程每 20 秒续期 | 在线状态：成员为连接 sid，分数为该记录的过期时间 | P1-04 2.12 节 |
 | `im:socketio` | Pub/Sub 频道 | — | Socket.IO 跨进程广播（`AsyncRedisManager`） | P1-04 3.1 节 |
 | `im:realtime:control` | Pub/Sub 频道 | — | 进程间控制消息：断开被吊销会话的连接 | P1-04 3.7 节 |
 
@@ -59,6 +60,7 @@
 | 发消息、新建会话限流 | 计数清零 | **放行**并记录 WARNING 日志：限流只是保护措施，不能因为它让聊天不可用 |
 | Socket.IO 广播 | 广播中途丢失的消息由客户端按 seq 补齐 | 跨进程广播失败，只记录日志；客户端重连后补齐（阶段路线 2.1 节：Pub/Sub 不保证送达） |
 | 控制消息 | 丢失的“断开连接”由令牌到期断开兜底（最长 15 分钟）；该连接上的新请求仍会被吊销检查拒绝 | 同左 |
+| 在线状态 | 所有人暂时显示离线；各进程每 20 秒续期时重新加入自己的连接，最多 20 秒恢复 | **放行**并记录 WARNING 日志 `presence_skipped`：连接和接口照常，好友一律显示离线，不推送上下线 |
 
 “拒绝”统一返回 503000 SERVICE_UNAVAILABLE，msg 为“服务暂不可用，请稍后重试”，并记录 ERROR 日志 `redis_unavailable`（字段 operation、error 异常类名）。
 

@@ -14,6 +14,7 @@ from app.core.rate_limit import SlidingWindowLimiter
 from app.core.redis import Redis
 from app.core.request_context import user_id_var
 from app.modules.auth.identity import AuthError, resolve_user
+from app.modules.realtime.presence import Presence
 from app.modules.realtime.publisher import RealtimePublisher
 from app.modules.users.models import User
 
@@ -90,3 +91,11 @@ def get_rate_limiter(request: Request) -> SlidingWindowLimiter:
 
 # 基于 Redis 的滑动窗口限流（Redis 使用规范第 5 节）。
 RateLimiterDep = Annotated[SlidingWindowLimiter, Depends(get_rate_limiter)]
+
+
+def get_presence(request: Request) -> Presence:
+    return request.app.state.presence
+
+
+# 在线状态（docs/design/P1-04 2.12 节）；Redis 不可用时当作没有人在线。
+PresenceDep = Annotated[Presence, Depends(get_presence)]

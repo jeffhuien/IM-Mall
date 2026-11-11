@@ -254,7 +254,9 @@ export interface paths {
         };
         /**
          * List Friends
-         * @description 当前用户的全部好友，按昵称排序。不分页：好友数最多 500。
+         * @description 当前用户的全部好友，按昵称排序，带在线状态。不分页：好友数最多 500。
+         *
+         *     在线状态之后的变化经 Socket.IO 的 presence.changed 推送。
          */
         get: operations["list_friends_api_v1_friends_get"];
         put?: never;
@@ -904,6 +906,11 @@ export interface components {
             displayName: string;
             /** Friendsince */
             friendSince: string;
+            /**
+             * Online
+             * @default false
+             */
+            online: boolean;
         };
         /** FriendRequestOut */
         FriendRequestOut: {

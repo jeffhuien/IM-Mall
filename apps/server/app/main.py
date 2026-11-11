@@ -22,6 +22,7 @@ from app.core.redis import create_redis
 from app.core.request_context import request_id_var, user_id_var
 from app.db.session import create_engine, create_session_factory
 from app.modules.auth.context import create_auth_context
+from app.modules.realtime.presence import Presence
 from app.modules.realtime.server import SOCKETIO_PATH, RealtimeServer, SocketIOPublisher
 
 logger = logging.getLogger("im_mall.http")
@@ -44,6 +45,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.session_factory = create_session_factory(engine)
         app.state.redis = create_redis(settings)
         app.state.rate_limiter = SlidingWindowLimiter(app.state.redis)
+        app.state.presence = Presence(app.state.redis)
         app.state.auth = create_auth_context(settings, app.state.redis)
         # 业务模块经它投递实时事件（经 Redis 到达所有进程）；测试可以替换为记录调用的假实现。
         app.state.realtime = SocketIOPublisher(realtime.sio)

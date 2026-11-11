@@ -19,6 +19,13 @@ export interface FriendEventPayloads {
 
 export type FriendEventName = keyof FriendEventPayloads;
 
+// ---- 在线状态（P1-04 2.12 节） ----
+
+export interface PresenceEventPayloads {
+  /** 好友上线或离线。上线：第一个连接建立时；离线：最后一个连接断开几秒后仍没有连接。只发给好友。 */
+  "presence.changed": { userId: string; online: boolean };
+}
+
 /** 按事件名区分的联合类型：`switch (event.event)` 后 data 自动收窄。 */
 export type FriendEvent = { [K in FriendEventName]: { event: K; data: FriendEventPayloads[K] } }[FriendEventName];
 
@@ -44,7 +51,7 @@ export interface RealtimeErrorPayload {
 }
 
 /** 服务端发给客户端的全部事件及其载荷。 */
-export interface ServerEventPayloads extends FriendEventPayloads, ConversationEventPayloads {
+export interface ServerEventPayloads extends FriendEventPayloads, PresenceEventPayloads, ConversationEventPayloads {
   /** 会话中的新消息，投递给全部成员（发送连接除外，它从 ack 拿到这条消息）。 */
   "message.created": Message;
   error: RealtimeErrorPayload;

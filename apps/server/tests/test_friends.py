@@ -329,6 +329,8 @@ def test_accept_creates_friendship_and_notifies_requester(client, realtime, alic
                     "username": "bob",
                     "displayName": "Bob",
                     "friendSince": data["handledAt"],
+                    # 同意的一方正在使用应用，按在线处理。
+                    "online": True,
                 },
             },
         )
@@ -434,8 +436,10 @@ async def test_list_friends_sorted_and_are_friends(
 
     rows = _data(client.get("/api/v1/friends", headers=bearer(alice)))["rows"]
     assert [row["displayName"] for row in rows] == ["Aaron", "Bob", "Carol"]
-    assert set(rows[0]) == {"id", "username", "displayName", "friendSince"}
+    assert set(rows[0]) == {"id", "username", "displayName", "friendSince", "online"}
     assert rows[0]["friendSince"] == "2026-11-09T08:00:00.000000Z"
+    # 没有实时连接：离线。
+    assert rows[0]["online"] is False
     assert _friend_names(client, bob) == ["alice"]
 
     async with session_factory() as db:

@@ -4,6 +4,7 @@ Socket.IO 事件不经过 FastAPI 的依赖注入：从 app.state 读取 setting
 rate_limiter、realtime，每个事件新开一个数据库会话（5.2 节）。
 """
 
+import asyncio
 import logging
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
@@ -16,6 +17,7 @@ from app.core.error_codes import ErrorCode
 from app.core.errors import AppError, validation_fields
 from app.core.request_context import request_id_var, user_id_var
 from app.modules.auth.identity import AuthError, resolve_user
+from app.modules.friends import service as friends
 from app.modules.messages import service as messages
 from app.modules.realtime.publisher import publish_to_users
 from app.modules.realtime.schemas import SendMessageEvent, ack
@@ -28,6 +30,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger("im_mall.realtime")
 
 EVENT_MESSAGE_CREATED = "message.created"
+EVENT_PRESENCE_CHANGED = "presence.changed"
 
 
 def _client_ip(environ: dict[str, Any]) -> str:
@@ -68,6 +71,7 @@ def register(server: RealtimeServer) -> None:
         await sio.enter_room(sid, user_room(user.id))
         await sio.enter_room(sid, session_room(claims.session_id))
         server.start_expiry_timer(sid, claims.expires_at)
+        server.track(sid, user.id)
         logger.info(
             "socket_connected sid=%s user_id=%s session_id=%s client_ip=%s",
             sid,
@@ -75,6 +79,9 @@ def register(server: RealtimeServer) -> None:
             claims.session_id,
             client_ip,
         )
+        # 第一个连接：从离线变为在线，通知好友。
+        if await state.presence.connected(user.id, sid):
+            await announce_presence(server, user.id, online=True)
 
     @sio.event
     async def disconnect(sid: str, reason: str) -> None:
@@ -86,6 +93,11 @@ def register(server: RealtimeServer) -> None:
             session.get("user_id", "-"),
             kicked or server.disconnect_reason(reason),
         )
+        # 最后一个连接断开：稍后再确认一次，仍没有连接才通知好友离线。
+        if "user_id" in session:
+            user_id = UUID(session["user_id"])
+            if await state.presence.disconnected(user_id, sid):
+                server.spawn(_announce_offline_later(server, user_id))
 
     @sio.on("message.send")
     async def message_send(sid: str, payload: Any = None, *_: Any) -> dict[str, Any]:
@@ -102,6 +114,32 @@ def register(server: RealtimeServer) -> None:
             # 不泄露内部信息（PRD 3.7）；连接保持。
             logger.exception("socket_event_failed sid=%s event=message.send", sid)
             return ack(ErrorCode.INTERNAL_ERROR, request_id)
+
+
+async def announce_presence(server: RealtimeServer, user_id: UUID, *, online: bool) -> None:
+    """向该用户的全部好友推送 presence.changed（P1-04 2.12 节）。"""
+    state = server.app.state
+    async with state.session_factory() as db:
+        friend_ids = await friends.friend_ids(db, user_id)
+    await publish_to_users(
+        state.realtime,
+        friend_ids,
+        EVENT_PRESENCE_CHANGED,
+        {"userId": str(user_id), "online": online},
+    )
+    logger.info(
+        "presence_changed user_id=%s online=%s friend_count=%s",
+        user_id,
+        str(online).lower(),
+        len(friend_ids),
+    )
+
+
+async def _announce_offline_later(server: RealtimeServer, user_id: UUID) -> None:
+    """等一小段时间：令牌到期的重连通常在这期间完成，好友那边不会闪一下离线。"""
+    await asyncio.sleep(server.offline_grace)
+    if user_id not in await server.app.state.presence.online_among([user_id]):
+        await announce_presence(server, user_id, online=False)
 
 
 def _rejected(conversation_id: Any, sender_id: UUID, reason: str) -> None:

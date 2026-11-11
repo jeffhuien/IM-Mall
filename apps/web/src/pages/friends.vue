@@ -2,14 +2,14 @@
 // 由 ui-design/pages/friends.html 移植：模板与样式类保持与原型一致，数据换成真实接口（docs/design/P1-03）：
 // 好友列表、收到 / 发出的申请、按昵称或用户名查找、发送申请、同意 / 拒绝、删除好友。
 // 群聊列表来自会话列表（conversations store），群资料读会话详情。
-// 备注、分组、黑名单、在线状态暂无接口：备注、分组、黑名单只保存在本页内存中，在线状态一律显示离线。
+// 在线状态来自 friends store（好友列表 + presence.changed）。
+// 备注、分组、黑名单暂无接口，只保存在本页内存中。
 import type { UserBrief } from "@im-mall/api-client";
 
 interface ContactUser {
   name: string;
   username: string;
   avatar: string;
-  online: boolean;
   sign: string;
 }
 
@@ -52,7 +52,7 @@ function avatarOf(id: string): string {
 }
 function ensureUser(u: UserBrief, mine = false) {
   const prev = users[u.id];
-  users[u.id] = { name: u.displayName, username: u.username, avatar: mine ? "bg-primary-100 text-primary-800" : prev?.avatar || avatarOf(u.id), online: false, sign: "" };
+  users[u.id] = { name: u.displayName, username: u.username, avatar: mine ? "bg-primary-100 text-primary-800" : prev?.avatar || avatarOf(u.id), sign: "" };
 }
 const initialOf = (id: string) => (users[id] ? users[id].name.charAt(0).toUpperCase() : "");
 
@@ -92,7 +92,8 @@ interface RequestRow {
 const go = useGo();
 const { user } = storeToRefs(useAuthStore());
 const friendsStore = useFriendsStore();
-const { status: friendStatus, friends: storeFriends, pendingReceived } = storeToRefs(friendsStore);
+const { status: friendStatus, friends: storeFriends, pendingReceived, onlineIds } = storeToRefs(friendsStore);
+const isOnline = (id: string) => onlineIds.value.has(id);
 const { refresh, send, handle, remove } = friendsStore;
 const conversationsStore = useConversationsStore();
 const me = computed(() => user.value?.id ?? "");
@@ -160,8 +161,8 @@ const friendGroups = computed(() => {
     .map(name => {
       const items = filteredFriends.value
         .filter(f => f.group === name)
-        .sort((a, b) => Number(users[b.id]!.online) - Number(users[a.id]!.online) || users[a.id]!.name.localeCompare(users[b.id]!.name));
-      return { name, items, blocked: name === BLOCKED, onlineCount: items.filter(f => users[f.id]!.online).length, open: openGroups.value.includes(name) || !!listKeyword.value };
+        .sort((a, b) => Number(isOnline(b.id)) - Number(isOnline(a.id)) || users[a.id]!.name.localeCompare(users[b.id]!.name));
+      return { name, items, blocked: name === BLOCKED, onlineCount: items.filter(f => isOnline(f.id)).length, open: openGroups.value.includes(name) || !!listKeyword.value };
     })
     .filter(g => !(g.blocked && !g.items.length) && !(listKeyword.value && !g.items.length));
 });
@@ -575,7 +576,7 @@ onMounted(() => {
                         :class="view === 'friend' && selectedId === f.id ? 'bg-primary-50' : 'hover:bg-slate-100'">
                   <span class="relative flex-none">
                     <span class="flex h-10 w-10 items-center justify-center rounded-full text-sm font-bold" :class="[users[f.id].avatar, f.group === BLOCKED ? 'opacity-50' : '']" aria-hidden="true">{{ initialOf(f.id) }}</span>
-                    <span v-if="users[f.id].online && f.group !== BLOCKED" class="absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-white bg-emerald-500" aria-hidden="true"></span>
+                    <span v-if="isOnline(f.id) && f.group !== BLOCKED" class="absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-white bg-emerald-500" aria-hidden="true"></span>
                   </span>
                   <span class="flex min-w-0 flex-1 flex-col">
                     <span class="truncate text-[15px] font-medium" :class="view === 'friend' && selectedId === f.id ? 'text-primary-800' : 'text-ink'">
@@ -583,7 +584,7 @@ onMounted(() => {
                     </span>
                     <span class="truncate text-xs text-subtle">
                       <template v-if="f.group === BLOCKED">已加入黑名单</template>
-                      <template v-else>[{{ users[f.id].online ? '在线' : '离线' }}] {{ users[f.id].sign || '这个人很懒，什么都没写' }}</template>
+                      <template v-else>[{{ isOnline(f.id) ? '在线' : '离线' }}] {{ users[f.id].sign || '这个人很懒，什么都没写' }}</template>
                     </span>
                   </span>
                 </button>
@@ -632,12 +633,12 @@ onMounted(() => {
           <div class="flex flex-col items-center gap-4 rounded-2xl bg-white px-6 py-7 text-center sm:flex-row sm:text-left">
             <span class="relative flex-none">
               <span class="flex h-20 w-20 items-center justify-center rounded-full text-2xl font-bold" :class="users[selectedId].avatar" aria-hidden="true">{{ initialOf(selectedId) }}</span>
-              <span v-if="users[selectedId].online && selectedFriend.group !== BLOCKED" class="absolute bottom-1 right-1 h-4 w-4 rounded-full border-[3px] border-white bg-emerald-500" aria-hidden="true"></span>
+              <span v-if="isOnline(selectedId) && selectedFriend.group !== BLOCKED" class="absolute bottom-1 right-1 h-4 w-4 rounded-full border-[3px] border-white bg-emerald-500" aria-hidden="true"></span>
             </span>
             <div class="flex min-w-0 flex-1 flex-col gap-1">
               <p class="truncate font-display text-xl font-semibold">{{ selectedFriend.remark || users[selectedId].name }}</p>
               <p class="text-sm text-subtle">
-                <span v-if="selectedFriend.remark">昵称：{{ users[selectedId].name }} · </span>@{{ users[selectedId].username }} · {{ users[selectedId].online ? '在线' : '离线' }}
+                <span v-if="selectedFriend.remark">昵称：{{ users[selectedId].name }} · </span>@{{ users[selectedId].username }} · {{ isOnline(selectedId) ? '在线' : '离线' }}
               </p>
               <p class="text-sm text-muted">{{ users[selectedId].sign || '这个人很懒，什么都没写' }}</p>
             </div>

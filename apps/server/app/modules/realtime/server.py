@@ -6,13 +6,14 @@
   投递到成员的个人房间（3.1 节）。客户端不能自行加入房间。
 - 连接在 access token 到期时由服务端断开（error 401001）；登录会话被吊销时经控制频道立即断开
   （error 401002）。
+- 在线状态：连接、断开时更新 Redis 中的记录，每 20 秒为本进程的连接续期（presence.py）。
 
 事件处理函数见 handlers.py。处理函数通过创建时传入的 FastAPI 应用读取 app.state 中的依赖。
 """
 
 import asyncio
 import logging
-from collections.abc import Sequence
+from collections.abc import Coroutine, Sequence
 from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
@@ -22,6 +23,7 @@ from fastapi import FastAPI
 
 from app.core.config import Settings
 from app.core.error_codes import ErrorCode
+from app.modules.realtime import presence
 from app.modules.realtime.control import REVOKE_SESSION, ControlListener
 from app.modules.realtime.schemas import error_event
 
@@ -67,6 +69,12 @@ class RealtimeServer:
         self._timers: dict[str, asyncio.Task] = {}
         # 服务端主动断开的原因（token_expired / revoked），disconnect 回调里写日志用。
         self._kick_reasons: dict[str, str] = {}
+        # 本进程的连接 sid → 用户 ID，定时为它们的在线记录续期（presence.py）。
+        self._connections: dict[str, UUID] = {}
+        # 后台任务（续期循环、延迟的离线通知）：保留引用，避免被回收；停止时一并取消。
+        self._tasks: set[asyncio.Task] = set()
+        # 最后一个连接断开后，等多久仍没有连接才通知好友离线；测试可以调小。
+        self.offline_grace = presence.OFFLINE_GRACE_SECONDS
 
         # 延迟导入：handlers 依赖业务模块，本模块被 main 导入时不应产生循环。
         from app.modules.realtime import handlers
@@ -76,26 +84,44 @@ class RealtimeServer:
     # ---- 生命周期 ----
 
     def start(self) -> None:
-        """在 lifespan 中调用：开始订阅控制频道。"""
+        """在 lifespan 中调用：开始订阅控制频道，开始为本进程的连接续期在线记录。"""
         self.control.start()
+        self.spawn(self._refresh_presence())
 
     async def stop(self) -> None:
         await self.control.stop()
-        for timer in self._timers.values():
-            timer.cancel()
+        for task in [*self._timers.values(), *self._tasks]:
+            task.cancel()
         self._timers.clear()
+        self._tasks.clear()
+
+    def spawn(self, coro: Coroutine[Any, Any, None]) -> None:
+        """在后台运行一个任务，结束后自动移除引用。"""
+        task = asyncio.create_task(coro)
+        self._tasks.add(task)
+        task.add_done_callback(self._tasks.discard)
 
     # ---- 连接管理 ----
+
+    def track(self, sid: str, user_id: UUID) -> None:
+        """连接建立时调用：之后定时为它续期在线记录。"""
+        self._connections[sid] = user_id
 
     def start_expiry_timer(self, sid: str, expires_at: datetime) -> None:
         self._timers[sid] = asyncio.create_task(self._expire(sid, expires_at))
 
     def forget(self, sid: str) -> str | None:
-        """连接断开时调用：取消定时器，返回服务端主动断开的原因（如果有）。"""
+        """连接断开时调用：取消定时器、停止续期，返回服务端主动断开的原因（如果有）。"""
+        self._connections.pop(sid, None)
         timer = self._timers.pop(sid, None)
         if timer is not None and timer is not asyncio.current_task():
             timer.cancel()
         return self._kick_reasons.pop(sid, None)
+
+    async def _refresh_presence(self) -> None:
+        while True:
+            await asyncio.sleep(presence.REFRESH_SECONDS)
+            await self.app.state.presence.refresh(list(self._connections.items()))
 
     async def _expire(self, sid: str, expires_at: datetime) -> None:
         delay = (expires_at - datetime.now(UTC)).total_seconds()

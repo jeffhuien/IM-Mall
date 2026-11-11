@@ -5,6 +5,7 @@ import { createMemoryHistory, createRouter } from "vue-router";
 import ChatPage from "../src/pages/index.vue";
 import { useAuthStore } from "../src/stores/auth";
 import { useConversationsStore } from "../src/stores/conversations";
+import { useFriendsStore } from "../src/stores/friends";
 import { useMessagesStore } from "../src/stores/messages";
 import { useSocketStore } from "../src/stores/socket";
 
@@ -119,6 +120,21 @@ describe("聊天页", () => {
     expect(list.textContent).toContain("消息 2");
     expect(list.textContent).toContain("Bob");
     expect(document.querySelector("h2")!.textContent).toContain("周末爬山");
+  });
+
+  it("私聊显示好友的在线状态：列表头像上的绿点、标题栏的“在线”", async () => {
+    setup();
+    useFriendsStore().friends = [{ ...CAROL, friendSince: iso(1000), online: true }];
+    await mountPage();
+
+    expect(itemOf("Carol").querySelector('[data-test="online-dot"]')).not.toBeNull();
+    expect(itemOf("周末爬山").querySelector('[data-test="online-dot"]')).toBeNull();
+    expect(document.body.textContent).toContain("@carol · 在线");
+
+    useFriendsStore().presenceChanged(CAROL.id, false);
+    await flushPromises();
+    expect(itemOf("Carol").querySelector('[data-test="online-dot"]')).toBeNull();
+    expect(document.body.textContent).toContain("@carol · 离线");
   });
 
   it("往上翻历史时来了新消息不标为已读，滚回底部后才标", async () => {

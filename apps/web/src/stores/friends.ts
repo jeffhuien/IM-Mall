@@ -8,11 +8,11 @@ function byName(a: Friend, b: Friend): number {
 }
 
 function asFriend(user: UserBrief, friendSince: string): Friend {
-  return { id: user.id, username: user.username, displayName: user.displayName, friendSince };
+  return { id: user.id, username: user.username, displayName: user.displayName, friendSince, online: false };
 }
 
 /**
- * 好友列表与收到的待处理申请数（docs/design/P1-03 7.1 节）。
+ * 好友列表、在线状态与收到的待处理申请数（docs/design/P1-03 7.1 节、P1-04 2.12 节）。
  * 操作成功后就地更新，不等重新拉取；返回 409000（本地状态与服务端不一致）时先刷新，再把错误抛给页面显示。
  */
 export const useFriendsStore = defineStore("friends", () => {
@@ -21,6 +21,8 @@ export const useFriendsStore = defineStore("friends", () => {
   const friends = ref<Friend[]>([]);
   /** 收到的待处理申请数，用于导航栏角标。 */
   const pendingReceived = ref(0);
+  /** 在线好友的 ID：列表加载时由服务端给出，之后随 presence.changed 更新。 */
+  const onlineIds = computed(() => new Set(friends.value.filter(friend => friend.online).map(friend => friend.id)));
 
   /** 进行中的刷新：并发调用共用这一次请求。 */
   let refreshing: Promise<void> | null = null;
@@ -70,6 +72,7 @@ export const useFriendsStore = defineStore("friends", () => {
         // 互相申请：对方发来的待处理申请也随之通过。
         addFriend(asFriend(request.addressee, request.handledAt ?? request.createdAt));
         decrementPending();
+        refresh().catch(() => {}); // 取回新好友的在线状态
       }
       return request;
     });
@@ -80,7 +83,10 @@ export const useFriendsStore = defineStore("friends", () => {
     return syncOnConflict(async () => {
       const request = await api.handleFriendRequest(requestId, decision);
       decrementPending();
-      if (request.status === "accepted") addFriend(asFriend(request.requester, request.handledAt ?? request.createdAt));
+      if (request.status === "accepted") {
+        addFriend(asFriend(request.requester, request.handledAt ?? request.createdAt));
+        refresh().catch(() => {}); // 取回新好友的在线状态
+      }
       return request;
     });
   }
@@ -102,5 +108,11 @@ export const useFriendsStore = defineStore("friends", () => {
     addFriend(friend);
   }
 
-  return { status, friends, pendingReceived, refresh, send, handle, remove, requestReceived, requestAccepted };
+  /** 好友上线或离线（实时事件 presence.changed）。 */
+  function presenceChanged(userId: string, online: boolean) {
+    const friend = friends.value.find(item => item.id === userId);
+    if (friend) friend.online = online;
+  }
+
+  return { status, friends, pendingReceived, onlineIds, refresh, send, handle, remove, requestReceived, requestAccepted, presenceChanged };
 });

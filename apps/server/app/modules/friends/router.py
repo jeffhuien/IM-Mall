@@ -9,7 +9,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Path, Query, status
 
-from app.api.deps import AUTH_ERRORS, CurrentUserDep, RealtimeDep, SessionDep
+from app.api.deps import AUTH_ERRORS, CurrentUserDep, PresenceDep, RealtimeDep, SessionDep
 from app.core.error_codes import ErrorCode
 from app.core.responses import ApiResponse, CursorData, ListData, error_responses
 from app.modules.friends import service
@@ -28,9 +28,14 @@ _V = ErrorCode.VALIDATION_FAILED
 
 
 @router.get("/friends", responses=error_responses(*AUTH_ERRORS))
-async def list_friends(user: CurrentUserDep, db: SessionDep) -> ApiResponse[ListData[Friend]]:
-    """当前用户的全部好友，按昵称排序。不分页：好友数最多 500。"""
-    return ApiResponse.ok(ListData(rows=await service.list_friends(db, user.id)))
+async def list_friends(
+    user: CurrentUserDep, db: SessionDep, presence: PresenceDep
+) -> ApiResponse[ListData[Friend]]:
+    """当前用户的全部好友，按昵称排序，带在线状态。不分页：好友数最多 500。
+
+    在线状态之后的变化经 Socket.IO 的 presence.changed 推送。
+    """
+    return ApiResponse.ok(ListData(rows=await service.list_friends(db, presence, user.id)))
 
 
 @router.delete("/friends/{userId}", responses=error_responses(*AUTH_ERRORS, _V))

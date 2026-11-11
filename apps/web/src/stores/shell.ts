@@ -1,5 +1,5 @@
-// 应用外壳的共享状态（对应 ui-design/pages/chat.html 的“应用外壳”脚本段）：显示尺寸、我的在线状态、
-// 发送快捷键、本地头像。实时连接状态在 socket store，导航角标来自 conversations、friends store。原型里每页各存一份，这里集中为一个 store，切换页面时保持不变。
+// 应用外壳的共享状态（对应 ui-design/pages/chat.html 的“应用外壳”脚本段）：显示尺寸、
+// 发送快捷键、本地头像。在线状态由实时连接决定（socket store），不能手动切换。实时连接状态在 socket store，导航角标来自 conversations、friends store。原型里每页各存一份，这里集中为一个 store，切换页面时保持不变。
 // localStorage 只存界面偏好（imMall.windowSize、imMall.sendMode），读写都包在 try/catch 里。
 
 const SIZE_KEY = "imMall.windowSize";
@@ -18,13 +18,6 @@ export const WINDOW_SIZES: WindowSizeOption[] = [
   { value: "large", label: "大", desc: "1440 × 900", w: 1440, h: 900 },
   { value: "standard", label: "标准", desc: "1280 × 800", w: 1280, h: 800 },
   { value: "compact", label: "紧凑", desc: "1100 × 720", w: 1100, h: 720 },
-];
-
-export const USER_STATUSES = [
-  { value: "online", label: "在线", dot: "bg-emerald-500" },
-  { value: "busy", label: "忙碌", dot: "bg-rose-500" },
-  { value: "away", label: "离开", dot: "bg-amber-400" },
-  { value: "invisible", label: "隐身", dot: "bg-slate-400" },
 ];
 
 const DEFAULT_SIZE = "standard";
@@ -79,10 +72,6 @@ export const useShellStore = defineStore("shell", () => {
     sendMode.value = DEFAULT_SEND_MODE;
   }
 
-  // ---------- 我的状态 ----------
-  const myStatus = ref("online");
-  const myStatusInfo = computed(() => USER_STATUSES.find(s => s.value === myStatus.value)!);
-
   /** 头像只在本地预览（尚无上传接口），导航栏与个人资料页共用。 */
   const myAvatar = ref("");
 
@@ -92,5 +81,5 @@ export const useShellStore = defineStore("shell", () => {
     avatar: myAvatar.value,
   }));
 
-  return { winSize, windowed, winStyle, sendMode, resetPreferences, myStatus, myStatusInfo, myAvatar, me };
+  return { winSize, windowed, winStyle, sendMode, resetPreferences, myAvatar, me };
 });

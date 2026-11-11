@@ -111,6 +111,7 @@ export const useSocketStore = defineStore("socket", () => {
     current.on("conversation.read", state => useConversationsStore().readElsewhere(state));
     current.on("friend.request.created", () => useFriendsStore().requestReceived());
     current.on("friend.request.accepted", data => useFriendsStore().requestAccepted(data.friend));
+    current.on("presence.changed", data => useFriendsStore().presenceChanged(data.userId, data.online));
     // 令牌过期（401001）或登录会话被吊销（401002）时服务端先发 error 再断开，由上面的 disconnect 处理。
 
     status.value = "connecting";

@@ -38,6 +38,7 @@ const conversationsStore = useConversationsStore();
 const { status: listStatus, conversations } = storeToRefs(conversationsStore);
 const messagesStore = useMessagesStore();
 const { disconnected } = storeToRefs(useSocketStore());
+const { onlineIds } = storeToRefs(useFriendsStore());
 const { sendMode } = storeToRefs(useShellStore());
 
 const myId = computed(() => user.value?.id ?? "");
@@ -170,6 +171,7 @@ const listRows = computed(() => {
         summary: summaryOf(c),
         draftText: c.id !== activeId.value ? drafts[c.id] : "",
         unread: c.unreadCount,
+        online: !group && !!c.peer && onlineIds.value.has(c.peer.id),
       };
     });
 });
@@ -192,7 +194,9 @@ const activeView = computed(() => {
     return { avatarClass: "rounded-2xl bg-primary-600 text-white", avatarText: initialOfName(title), title, subtitle: c.memberCount + " 名成员", idLine: "共 " + c.memberCount + " 人" };
   }
   const username = c.peer ? "@" + c.peer.username : "";
-  return { avatarClass: "rounded-full " + avatarClassOf(c.peer?.id ?? c.id), avatarText: initialOfName(title), title, subtitle: username, idLine: username };
+  // 只能看到好友的在线状态；canSend 为 false 表示已不是好友，不显示。
+  const presence = c.canSend && c.peer ? (onlineIds.value.has(c.peer.id) ? " · 在线" : " · 离线") : "";
+  return { avatarClass: "rounded-full " + avatarClassOf(c.peer?.id ?? c.id), avatarText: initialOfName(title), title, subtitle: username + presence, idLine: username };
 });
 
 // ---------- 消息列表 ----------
@@ -425,7 +429,10 @@ watch(focused, value => {
           <button type="button" @click="openConversation(c.id)" :aria-current="c.id === activeId ? 'true' : undefined"
                   class="flex w-full items-center gap-3 px-3 py-3 text-left transition-colors"
                   :class="c.id === activeId ? '!bg-primary-50' : 'hover:bg-slate-100'">
-            <span class="flex h-12 w-12 flex-none items-center justify-center text-base font-bold" :class="c.avatarClass" aria-hidden="true">{{ c.avatarText }}</span>
+            <span class="relative flex-none">
+              <span class="flex h-12 w-12 items-center justify-center text-base font-bold" :class="c.avatarClass" aria-hidden="true">{{ c.avatarText }}</span>
+              <span v-if="c.online" class="absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-white bg-emerald-500" aria-hidden="true" data-test="online-dot"></span>
+            </span>
             <span class="flex min-w-0 flex-1 flex-col gap-1">
               <span class="flex items-center justify-between gap-2">
                 <span class="truncate text-[15px] font-semibold" :class="c.id === activeId ? 'text-primary-800' : 'text-ink'">{{ c.title }}</span>

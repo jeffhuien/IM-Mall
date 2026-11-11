@@ -6,17 +6,12 @@ export function useGo() {
   };
 }
 
-/** 导航栏账号菜单与设置页共用的命令：切换在线状态、打开个人资料、退出登录。 */
+/** 导航栏账号菜单与设置页共用的命令：打开个人资料、退出登录。 */
 export function useMeCommand() {
   const router = useRouter();
-  const shell = useShellStore();
   const authStore = useAuthStore();
 
   return async (cmd: string) => {
-    if (cmd.startsWith("status:")) {
-      shell.myStatus = cmd.slice(7);
-      return;
-    }
     if (cmd === "profile") await router.push("/profile");
     // 退出后重新加载页面，路由守卫会带到登录页。
     if (cmd === "logout") await authStore.logout();

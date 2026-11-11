@@ -29,6 +29,7 @@ from app.modules.friends.models import (
     pending_pair,
 )
 from app.modules.friends.schemas import Friend, FriendAcceptedEvent, FriendRequestOut
+from app.modules.realtime.presence import Presence
 from app.modules.realtime.publisher import RealtimePublisher, publish
 from app.modules.users.models import User
 from app.modules.users.schemas import Relation, UserBrief
@@ -52,9 +53,13 @@ def _brief(user: User) -> UserBrief:
     return UserBrief(id=user.id, username=user.username, display_name=user.display_name)
 
 
-def _friend(user: User, since: datetime) -> Friend:
+def _friend(user: User, since: datetime, *, online: bool = False) -> Friend:
     return Friend(
-        id=user.id, username=user.username, display_name=user.display_name, friend_since=since
+        id=user.id,
+        username=user.username,
+        display_name=user.display_name,
+        friend_since=since,
+        online=online,
     )
 
 
@@ -285,8 +290,10 @@ async def _accept_mutual(
         me.id,
         other.id,
     )
-    # 对方的申请被通过了：从对方角度看，新好友是当前用户。
-    event = FriendAcceptedEvent(request=_request_out(theirs, other, me), friend=_friend(me, now))
+    # 对方的申请被通过了：从对方角度看，新好友是当前用户。当前用户正在使用应用，按在线处理。
+    event = FriendAcceptedEvent(
+        request=_request_out(theirs, other, me), friend=_friend(me, now, online=True)
+    )
     await publish(realtime, other.id, EVENT_REQUEST_ACCEPTED, _event_data(event))
     return _request_out(mine, me, other)
 
@@ -337,7 +344,8 @@ async def handle_request(
     result = _request_out(row, requester, me)
     # 拒绝不通知申请人（PRD 3.4），申请人在“发出的”列表中看到状态。
     if status == FriendRequestStatus.ACCEPTED:
-        event = FriendAcceptedEvent(request=result, friend=_friend(me, now))
+        # 同意的一方正在使用应用，按在线处理。
+        event = FriendAcceptedEvent(request=result, friend=_friend(me, now, online=True))
         await publish(realtime, requester.id, EVENT_REQUEST_ACCEPTED, _event_data(event))
     return result
 
@@ -366,15 +374,23 @@ async def remove_friend(db: AsyncSession, me: User, friend_id: UUID) -> None:
 # ---- 读操作 ----
 
 
-async def list_friends(db: AsyncSession, me: UUID) -> list[Friend]:
-    """只列出 user_id 为自己的行，按昵称、id 排序。昵称实时读取 users 表。"""
-    rows = await db.execute(
-        select(User, Friendship.created_at)
-        .join(Friendship, Friendship.friend_id == User.id)
-        .where(Friendship.user_id == me)
-        .order_by(User.display_name, User.id)
-    )
-    return [_friend(user, since) for user, since in rows]
+async def list_friends(db: AsyncSession, presence: Presence, me: UUID) -> list[Friend]:
+    """只列出 user_id 为自己的行，按昵称、id 排序。昵称实时读取 users 表，在线状态读 Redis。"""
+    rows = (
+        await db.execute(
+            select(User, Friendship.created_at)
+            .join(Friendship, Friendship.friend_id == User.id)
+            .where(Friendship.user_id == me)
+            .order_by(User.display_name, User.id)
+        )
+    ).all()
+    online = await presence.online_among([user.id for user, _ in rows])
+    return [_friend(user, since, online=user.id in online) for user, since in rows]
+
+
+async def friend_ids(db: AsyncSession, me: UUID) -> list[UUID]:
+    """全部好友的 ID，用于推送在线状态的变化。"""
+    return list(await db.scalars(select(Friendship.friend_id).where(Friendship.user_id == me)))
 
 
 async def list_requests(

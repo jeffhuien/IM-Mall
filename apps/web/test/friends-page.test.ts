@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createMemoryHistory, createRouter } from "vue-router";
 import FriendsPage from "../src/pages/friends.vue";
 import { useAuthStore } from "../src/stores/auth";
+import { useFriendsStore } from "../src/stores/friends";
 
 const T = new Date().toISOString();
 
@@ -86,6 +87,11 @@ function clickButton(root: ParentNode, text: string) {
   found.click();
 }
 
+/** 好友标签页的文字，连续空白合并为一个空格。 */
+function friendsPanelText(): string {
+  return document.querySelector('[role="tabpanel"][aria-label="好友"]')!.textContent!.replace(/\s+/g, " ");
+}
+
 function resultButtons(): string[] {
   return Array.from(document.querySelectorAll('[data-test="search-results"] li button')).map(button => button.textContent!.trim());
 }
@@ -138,7 +144,9 @@ describe("联系人页：添加好友", () => {
       createdAt: T,
       handledAt: toUserId === target.id ? null : T,
     }));
-    mocks.api.listFriends.mockResolvedValueOnce([]);
+    // 互相申请直接成为好友后会重新拉取好友列表，这时服务端已有对方。
+    const otherFriend = { id: other.id, username: other.username, displayName: other.displayName, friendSince: T, online: false };
+    mocks.api.listFriends.mockResolvedValueOnce([]).mockResolvedValue([otherFriend]);
     await mountPage();
     await search("user");
 
@@ -194,6 +202,8 @@ describe("联系人页：新的朋友", () => {
     mocks.api.pendingCount.mockResolvedValue(1);
     mocks.api.listRequests.mockImplementation(async ({ direction }: { direction: string }) => ({ rows: direction === "received" ? [pending] : [], nextCursor: null, hasMore: false }));
     mocks.api.handleRequest.mockResolvedValue({ ...pending, status: "accepted", handledAt: T });
+    // 同意后会重新拉取好友列表（取回对方的在线状态），这时服务端已有 Carol。
+    mocks.api.listFriends.mockResolvedValueOnce([]).mockResolvedValue([{ ...carol, friendSince: T, online: true }]);
     await mountPage();
 
     expect(mocks.api.listRequests).toHaveBeenCalledWith({ direction: "received", limit: 50 });
@@ -208,6 +218,25 @@ describe("联系人页：新的朋友", () => {
     expect(mocks.api.handleRequest).toHaveBeenCalledWith("req-1", "accepted");
     expect(document.querySelector('[data-test="request-list"]')!.textContent).toContain("已同意");
     expect(document.querySelector('[role="tabpanel"][aria-label="好友"]')!.textContent).toContain("Carol");
+    expect(document.querySelector('[role="tabpanel"][aria-label="好友"]')!.textContent).toContain("[在线]");
+  });
+});
+
+describe("联系人页：在线状态", () => {
+  it("好友列表显示在线状态，收到 presence.changed 后更新", async () => {
+    setupApi();
+    const bob = { id: "019a6b0e-0000-7000-8000-000000000002", username: "bob", displayName: "Bob", friendSince: T, online: true };
+    const carol = { id: "019a6b0e-0000-7000-8000-000000000003", username: "carol", displayName: "Carol", friendSince: T, online: false };
+    mocks.api.listFriends.mockResolvedValue([bob, carol]);
+    await mountPage();
+
+    // 在线的排在前面，分组标题显示“在线数/总数”。
+    expect(friendsPanelText()).toMatch(/1\/2.*Bob.*\[在线\].*Carol.*\[离线\]/);
+
+    useFriendsStore().presenceChanged(bob.id, false);
+    await flushPromises();
+    expect(friendsPanelText()).toContain("0/2");
+    expect(friendsPanelText()).not.toContain("[在线]");
   });
 });
 

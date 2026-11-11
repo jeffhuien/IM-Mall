@@ -5,19 +5,19 @@ import * as icons from "@element-plus/icons-vue";
 // 浏览器宽度 ≥ 1024px 时应用窗口按“显示尺寸”居中显示，更小时铺满；页面的侧边面板、通话、图片预览等浮层
 // 都放在 #app-window 内部，用 absolute 定位。设置页（/profile）上“设置”显示为当前页，账号菜单不含“个人资料”。
 const route = useRoute();
-// 登录后的页面都套在外壳里：进入时建立实时连接（已连接时不重复连接）。断线时头像上的状态点变灰。
+// 登录后的页面都套在外壳里：进入时建立实时连接（已连接时不重复连接）。
+// 在线状态只有在线、离线两种，由实时连接决定：连着为绿点（好友看到“在线”），断线时变灰。
 const socketStore = useSocketStore();
 const { disconnected } = storeToRefs(socketStore);
 onMounted(() => socketStore.connect());
 const shell = useShellStore();
-const { winSize, windowed, winStyle, myStatus, myStatusInfo, me } = storeToRefs(shell);
+const { winSize, windowed, winStyle, me } = storeToRefs(shell);
 const { totalUnread } = storeToRefs(useConversationsStore());
 const onMeCommand = useMeCommand();
 const friendsStore = useFriendsStore();
 const { pendingReceived } = storeToRefs(friendsStore);
 const refreshFriends = () => friendsStore.refresh();
 const sizes = WINDOW_SIZES;
-const statuses = USER_STATUSES;
 
 const online = computed(() => !disconnected.value);
 const onProfile = computed(() => route.path === "/profile");
@@ -108,12 +108,12 @@ watch(focused, value => {
           <el-dropdown :persistent="false" trigger="click" placement="right-end" @command="onMeCommand">
             <button
               type="button"
-              :aria-label="'当前账号 ' + me.nickname + '，状态：' + myStatusInfo.label + '，打开账号菜单'"
+              :aria-label="'当前账号 ' + me.nickname + '，' + (online ? '在线' : '离线') + '，打开账号菜单'"
               class="relative flex h-11 w-11 items-center justify-center rounded-full bg-primary-100 text-sm font-bold text-primary-800"
             >
               <img v-if="me.avatar" :src="me.avatar" alt="" class="h-full w-full rounded-full object-cover" />
               <template v-else>{{ me.nickname.charAt(0).toUpperCase() }}</template>
-              <span class="absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-primary-800" :class="online ? myStatusInfo.dot : 'bg-slate-400'" aria-hidden="true"></span>
+              <span class="absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-primary-800" :class="online ? 'bg-emerald-500' : 'bg-slate-400'" aria-hidden="true"></span>
             </button>
             <template #dropdown>
               <div v-if="!onProfile" class="flex items-center gap-3 border-b px-4 py-3">
@@ -123,19 +123,12 @@ watch(focused, value => {
                 </span>
                 <div>
                   <p class="text-sm font-semibold">{{ me.nickname }}</p>
-                  <p class="text-xs text-subtle">@{{ me.username }} · {{ online ? myStatusInfo.label : "离线" }}</p>
+                  <p class="text-xs text-subtle">@{{ me.username }} · {{ online ? "在线" : "离线" }}</p>
                 </div>
               </div>
               <el-dropdown-menu>
-                <el-dropdown-item v-for="st in statuses" :key="st.value" :command="'status:' + st.value">
-                  <span class="flex w-40 items-center gap-2">
-                    <span class="h-2.5 w-2.5 rounded-full" :class="st.dot" aria-hidden="true"></span>
-                    <span class="flex-1">{{ st.label }}</span>
-                    <el-icon v-if="myStatus === st.value" class="text-primary-600" aria-label="当前"><check></check></el-icon>
-                  </span>
-                </el-dropdown-item>
-                <el-dropdown-item v-if="!onProfile" command="profile" :icon="icons.User" divided>个人资料</el-dropdown-item>
-                <el-dropdown-item command="logout" :icon="icons.SwitchButton" :divided="onProfile">退出登录</el-dropdown-item>
+                <el-dropdown-item v-if="!onProfile" command="profile" :icon="icons.User">个人资料</el-dropdown-item>
+                <el-dropdown-item command="logout" :icon="icons.SwitchButton" :divided="!onProfile">退出登录</el-dropdown-item>
               </el-dropdown-menu>
             </template>
           </el-dropdown>
