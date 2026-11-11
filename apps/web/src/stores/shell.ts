@@ -86,8 +86,8 @@ export const useShellStore = defineStore("shell", () => {
   /** 实时连接状态（实时连接接入后由它更新），影响导航栏头像上的状态点和消息页的断线提示。 */
   const connection = ref<"online" | "offline">("online");
 
-  /** “消息”角标：未读总数，不含免打扰会话。消息页加载后由它更新；进入消息页之前取演示数据的初始值。 */
-  const chatUnread = ref(3);
+  /** “消息”角标：未读总数。P1 没有未读数（P2 在成员表上增加已读序号），所以始终为 0。 */
+  const chatUnread = ref(0);
 
   /** 头像只在本地预览（尚无上传接口），导航栏与个人资料页共用。 */
   const myAvatar = ref("");

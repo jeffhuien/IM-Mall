@@ -104,7 +104,24 @@ const { user } = storeToRefs(useAuthStore());
 const friendsStore = useFriendsStore();
 const { status: friendStatus, friends: storeFriends, pendingReceived } = storeToRefs(friendsStore);
 const { refresh, send, handle, remove } = friendsStore;
+const conversationsStore = useConversationsStore();
 const me = computed(() => user.value?.id ?? "");
+
+// 发消息：创建或获取与好友的私聊（已存在时返回原会话），再进入聊天页。没有消息的私聊不在会话列表中，
+// 聊天页用会话详情显示，发出第一条消息后双方的列表才出现它（P1-04 2.2 节）。
+const opening = ref(false);
+async function messageFriend(id: string) {
+  if (opening.value) return;
+  opening.value = true;
+  try {
+    const conversation = await conversationsStore.openDirect(id);
+    go("/?c=" + conversation.id);
+  } catch (error) {
+    toast(describeFriendError(error), "error");
+  } finally {
+    opening.value = false;
+  }
+}
 watch(
   user,
   u => {
@@ -605,9 +622,9 @@ onMounted(() => {
           </div>
 
           <div v-if="selectedFriend.group !== BLOCKED" class="grid grid-cols-3 gap-3">
-            <a href="/" class="flex flex-col items-center gap-1.5 rounded-2xl bg-primary-600 py-3.5 text-sm font-semibold text-white transition-colors hover:bg-primary-700">
+            <button type="button" :disabled="opening" class="flex flex-col items-center gap-1.5 rounded-2xl bg-primary-600 py-3.5 text-sm font-semibold text-white transition-colors hover:bg-primary-700 disabled:opacity-60" @click="messageFriend(selectedId)">
               <el-icon :size="22"><chat-dot-round></chat-dot-round></el-icon>发消息
-            </a>
+            </button>
             <a href="/" class="flex flex-col items-center gap-1.5 rounded-2xl bg-white py-3.5 text-sm font-medium text-ink transition-colors hover:bg-slate-50">
               <el-icon :size="22"><phone></phone></el-icon>语音通话
             </a>

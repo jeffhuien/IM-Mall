@@ -5,6 +5,8 @@ import * as icons from "@element-plus/icons-vue";
 // 浏览器宽度 ≥ 1024px 时应用窗口按“显示尺寸”居中显示，更小时铺满；页面的侧边面板、通话、图片预览等浮层
 // 都放在 #app-window 内部，用 absolute 定位。设置页（/profile）上“设置”显示为当前页，账号菜单不含“个人资料”。
 const route = useRoute();
+// 创建实时连接状态 store：同步断线提示与头像状态点。
+useRealtimeStore();
 const shell = useShellStore();
 const { winSize, windowed, winStyle, myStatus, myStatusInfo, connection, chatUnread, me } = storeToRefs(shell);
 const onMeCommand = useMeCommand();
@@ -24,7 +26,7 @@ const nav = computed(() => [
   { label: "收藏", href: "/favorites", icon: "Star", current: route.path === "/favorites", badge: 0 },
 ]);
 
-// 联系人角标：进入应用和窗口重新获得焦点时刷新（实时通知接入前不轮询）。
+// 联系人角标：新申请经实时连接即时更新；进入应用和窗口重新获得焦点时再刷新一次，作为实时事件的兜底。
 onMounted(() => refreshFriends().catch(() => {}));
 const focused = useWindowFocus();
 watch(focused, value => {

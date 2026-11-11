@@ -10,6 +10,7 @@ const T = new Date().toISOString();
 const { ALICE, mocks } = vi.hoisted(() => ({
   ALICE: { id: "019a6b0e-0000-7000-8000-000000000001", username: "alice", displayName: "Alice" },
   mocks: {
+    createDirect: vi.fn(),
     api: {
       searchUsers: vi.fn(),
       listFriends: vi.fn(),
@@ -23,7 +24,7 @@ const { ALICE, mocks } = vi.hoisted(() => ({
 }));
 
 vi.mock("~/api/client", async () => {
-  const { createFriendStore } = await import("@im-mall/im-core");
+  const { createConversationStore, createFriendStore } = await import("@im-mall/im-core");
   return {
     auth: {
       getSnapshot: () => ({ status: "authenticated", user: { ...ALICE, email: null } }),
@@ -33,6 +34,8 @@ vi.mock("~/api/client", async () => {
     http: { get: () => Promise.reject(new Error("offline")) },
     friendsApi: mocks.api,
     friendStore: createFriendStore(mocks.api),
+    // 好友页的“发消息”会用到会话 store，这里只需要一个空的实现
+    conversationStore: createConversationStore({ listConversations: async () => [], createDirect: mocks.createDirect } as never),
   };
 });
 
