@@ -1,13 +1,16 @@
 """按 (用户名, IP) 和 IP 限制密码登录失败次数（docs/design/P1-01 2.6 节）。
 
-只在进程内计数，所以 P1 只能单进程运行；P2 换成 Redis 实现。
+计数保存在 Redis 中，多个 API 进程共享。Redis 不可用时登录返回 503000
+（Redis 使用规范第 4 节：拒绝）。
 """
 
-import math
-import time
-from collections import deque
-from collections.abc import Callable, Hashable
 from typing import Protocol
+
+from app.core.rate_limit import SlidingWindowLimiter
+from app.core.redis import Redis, RedisError, redis_unavailable
+
+USER_IP_KEY_PREFIX = "im:auth:login_fail:"
+IP_KEY_PREFIX = "im:auth:login_fail_ip:"
 
 
 class LoginAttemptLimiter(Protocol):
@@ -20,55 +23,52 @@ class LoginAttemptLimiter(Protocol):
         """登录成功后清除该 (username, ip) 的计数，不清除 IP 维度的计数。"""
 
 
-class InMemoryLoginAttemptLimiter:
-    """按失败时间戳计算滑动窗口。单事件循环运行，不需要加锁。"""
+class RedisLoginAttemptLimiter:
+    """username 由调用方规范化为小写（与登录查找一致）。
+
+    check 与 record_failure 之间不是原子的，并发失败时可能多放过一两次尝试，可以接受。
+    """
 
     def __init__(
         self,
+        redis: Redis,
         *,
         window_seconds: float = 600,
         per_user_ip_limit: int = 5,
         per_ip_limit: int = 20,
-        clock: Callable[[], float] = time.monotonic,
     ):
+        self._redis = redis
+        self._limiter = SlidingWindowLimiter(redis)
         self._window = window_seconds
         self._per_user_ip_limit = per_user_ip_limit
         self._per_ip_limit = per_ip_limit
-        self._clock = clock
-        self._failures: dict[Hashable, deque[float]] = {}
 
-    def _recent(self, key: Hashable, now: float) -> deque[float] | None:
-        """清理过期的时间戳；队列清空后删除该键，避免内存增长。"""
-        failures = self._failures.get(key)
-        if failures is None:
-            return None
-        while failures and failures[0] <= now - self._window:
-            failures.popleft()
-        if not failures:
-            del self._failures[key]
-            return None
-        return failures
-
-    def _wait_seconds(self, key: Hashable, limit: int, now: float) -> float:
-        failures = self._recent(key, now)
-        if failures is None or len(failures) < limit:
-            return 0
-        # 倒数第 limit 次失败移出窗口后即可再次尝试。
-        return failures[-limit] + self._window - now
+    @staticmethod
+    def _user_ip_key(username: str, ip: str) -> str:
+        return f"{USER_IP_KEY_PREFIX}{username}:{ip}"
 
     async def check(self, username: str, ip: str) -> int | None:
-        now = self._clock()
-        wait = max(
-            self._wait_seconds((username, ip), self._per_user_ip_limit, now),
-            self._wait_seconds(ip, self._per_ip_limit, now),
-        )
-        return max(1, math.ceil(wait)) if wait > 0 else None
+        try:
+            waits = [
+                await self._limiter.check(
+                    self._user_ip_key(username, ip), self._per_user_ip_limit, self._window
+                ),
+                await self._limiter.check(IP_KEY_PREFIX + ip, self._per_ip_limit, self._window),
+            ]
+        except RedisError as exc:
+            raise redis_unavailable("login_rate_limit_check", exc) from exc
+        blocked = [wait for wait in waits if wait is not None]
+        return max(blocked) if blocked else None
 
     async def record_failure(self, username: str, ip: str) -> None:
-        now = self._clock()
-        for key in ((username, ip), ip):
-            self._recent(key, now)
-            self._failures.setdefault(key, deque()).append(now)
+        try:
+            await self._limiter.add(self._user_ip_key(username, ip), self._window)
+            await self._limiter.add(IP_KEY_PREFIX + ip, self._window)
+        except RedisError as exc:
+            raise redis_unavailable("login_rate_limit_record", exc) from exc
 
     async def reset(self, username: str, ip: str) -> None:
-        self._failures.pop((username, ip), None)
+        try:
+            await self._redis.delete(self._user_ip_key(username, ip))
+        except RedisError as exc:
+            raise redis_unavailable("login_rate_limit_reset", exc) from exc

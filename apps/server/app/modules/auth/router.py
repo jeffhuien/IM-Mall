@@ -183,12 +183,15 @@ async def refresh(
 
 
 @router.post("/auth/logout", responses=error_responses(ErrorCode.VALIDATION_FAILED))
-async def logout(body: RefreshTokenRequest, db: SessionDep) -> ApiResponse[None]:
-    """吊销 refresh token 所属的登录会话。令牌未知或会话已吊销时同样返回成功，不泄露令牌是否存在。
+async def logout(
+    body: RefreshTokenRequest, db: SessionDep, ctx: AuthContextDep
+) -> ApiResponse[None]:
+    """吊销 refresh token 所属的登录会话，该会话已签发的 access token 随即失效（返回 401002）。
+    令牌未知或会话已吊销时同样返回成功，不泄露令牌是否存在。
 
     不要求 Authorization 头：退出时 access token 可能刚好过期。
     """
-    await service.logout(db, body.refresh_token, datetime.now(UTC))
+    await service.logout(db, ctx, body.refresh_token, datetime.now(UTC))
     return ApiResponse.ok()
 
 

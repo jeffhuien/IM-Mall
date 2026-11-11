@@ -36,7 +36,7 @@ im-mall-platform/
 ├── integrations/
 │   └── mksaas/                 # 空目录：宿主侧 MKSaas adapter
 ├── infra/
-│   └── local/compose.yaml      # 第一阶段本地 MySQL（端口 3307）
+│   └── local/compose.yaml      # 第一阶段本地 MySQL（端口 3306）与 Redis
 └── docs/
     ├── README.md               # 文档总入口与架构摘要
     ├── PRD/                    # 项目简介、阶段路线、多端规划、各阶段业务 PRD（P1…）

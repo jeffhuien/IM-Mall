@@ -67,7 +67,7 @@
 - 读改写在一条命令或一个 Lua 脚本内完成，不在 Python 中先读再写。例如验证码校验用 `GETDEL`，保证同一验证码只能被一个请求取走。
 - 滑动窗口限流统一用 `app/core/rate_limit.py` 的 `SlidingWindowLimiter`，基于 zset 和 Lua 脚本：
   - `hit(key, limit, window)`：清理窗口外的记录 → 计数 → 未超限则记一次并刷新过期时间 → 返回 None；超限返回需等待的秒数（向上取整）。整个过程在一个脚本内，并发请求不会同时通过最后一个名额。
-  - `count(key, window)`、`add(key, window)`：登录失败计数需要“先检查，失败时才记录”，分开提供。
+  - `check(key, limit, window)`、`add(key, window)`：登录失败计数需要“先检查，失败时才记录”，分开提供。`check` 只检查不记录，窗口内已有 limit 条时返回需等待的秒数（倒数第 limit 条移出窗口的时间）；`add` 无条件记一次并刷新过期时间。
   - 时间取 Redis 服务端的 `TIME`，多个进程之间没有时钟偏差。
   - zset 的成员为“时间戳 + 随机后缀”，同一微秒的两次记录不会合并。
 - Lua 脚本用 `register_script` 注册，按 SHA 调用。

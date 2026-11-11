@@ -42,7 +42,7 @@ infra/local/mysql-init/    容器首次初始化时执行的 SQL（创建测试�
 
 1. 准备 MySQL（9.x，utf8mb4）。二选一：
 
-   - 新环境：用仓库编排启动（宿主端口 3307，库 im_mall，用户 im_mall / local-only，仅限本地）：
+   - 新环境：用仓库编排启动（宿主端口 3306，库 im_mall，用户 im_mall / local-only，仅限本地）：
 
      ~~~bash
      docker compose -f infra/local/compose.yaml up -d --wait
@@ -90,7 +90,7 @@ infra/local/mysql-init/    容器首次初始化时执行的 SQL（创建测试�
 
    接口文档：http://127.0.0.1:8000/api/docs（production 环境关闭），调试需要鉴权的接口时，先调用 `POST /api/v1/auth/login` 登录，再把返回的 accessToken 粘贴到右上角 Authorize。
 
-   **暂时只能单进程运行**：uvicorn 不要加 `--workers`。图形验证码已存入 Redis，多个进程共用；登录失败次数限制仍保存在进程内存中，多进程会让限制被放大（P1-01 1.7 迁移到 Redis 后解除）。
+   **可以多进程运行**（如 `uvicorn --workers 2`）：图形验证码、登录失败次数和 access token 吊销记录都保存在 Redis 中，多个进程共用。退出登录、重置密码后，该登录会话已签发的 access token 立即失效。（Socket.IO 由 P1-04 实现，届时同样通过 Redis 跨进程广播。）
 
 3. 启动 Web（仓库根目录）：
 
@@ -150,7 +150,7 @@ infra/local/mysql-init/    容器首次初始化时执行的 SQL（创建测试�
 
 | 命令 | 位置 | 作用 |
 |---|---|---|
-| uv run pytest | apps/server | 后端测试；需要 im_mall_test 库（默认连接 im_mall:local-only@127.0.0.1:3307，可用 DATABASE_URL 环境变量覆盖）和 Redis（默认 redis://127.0.0.1:6379/15，可用 REDIS_URL 覆盖，测试会清空该库）。数据库或 Redis 不可用时测试失败而不是跳过 |
+| uv run pytest | apps/server | 后端测试；需要 im_mall_test 库（默认连接 im_mall:local-only@127.0.0.1:3306）和 Redis（默认 redis://127.0.0.1:6379/15，测试会清空该库）。本机连接不同时，在 apps/server 下新建 .env.test 写入 DATABASE_URL、REDIS_URL（不提交，只在测试时读取，不影响 .env）；命令行环境变量优先于 .env.test。数据库或 Redis 不可用时测试失败而不是跳过 |
 | uv run python -m app.scripts.seed_demo_users | apps/server | 创建或重置演示账号，补齐预置好友关系（幂等） |
 | uv run python -m app.scripts.reset_password <用户名或邮箱> | apps/server | 开发调试用：重置用户密码（交互输入或 `-p`），默认吊销其登录会话，`--keep-sessions` 保留；生产环境拒绝执行 |
 | uv run ruff check . / uv run ruff format . | apps/server | Python lint 与格式化 |

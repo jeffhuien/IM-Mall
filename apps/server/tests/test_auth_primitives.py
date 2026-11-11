@@ -1,4 +1,4 @@
-"""认证基础组件：JWT、refresh token 哈希、密码哈希、失败次数限制。"""
+"""认证基础组件：JWT、refresh token 哈希、密码哈希。失败次数限制见 test_login_limiter.py。"""
 
 import base64
 import json
@@ -12,7 +12,6 @@ from app.core.config import get_settings
 from app.core.error_codes import ErrorCode
 from app.db.ids import new_id
 from app.modules.auth.passwords import password_hash, verify_password
-from app.modules.auth.rate_limit import InMemoryLoginAttemptLimiter
 from app.modules.auth.tokens import (
     AuthError,
     create_access_token,
@@ -130,39 +129,3 @@ async def test_verify_password_through_limiter():
 
     assert await verify_password("right-password", hashed, limiter) == (True, None)
     assert (await verify_password("wrong-password", hashed, limiter))[0] is False
-
-
-class FakeClock:
-    def __init__(self):
-        self.now = 1000.0
-
-    def __call__(self) -> float:
-        return self.now
-
-
-@pytest.mark.anyio
-async def test_limiter_blocks_username_ip_after_five_failures():
-    clock = FakeClock()
-    limiter = InMemoryLoginAttemptLimiter(clock=clock)
-    for _ in range(4):
-        await limiter.record_failure("alice", "1.1.1.1")
-    assert await limiter.check("alice", "1.1.1.1") is None
-
-    await limiter.record_failure("alice", "1.1.1.1")
-    assert await limiter.check("alice", "1.1.1.1") == 600
-    assert await limiter.check("alice", "2.2.2.2") is None
-
-    clock.now += 600
-    assert await limiter.check("alice", "1.1.1.1") is None
-    assert limiter._failures == {}
-
-
-@pytest.mark.anyio
-async def test_limiter_blocks_ip_after_twenty_failures_and_reset_keeps_ip_count():
-    limiter = InMemoryLoginAttemptLimiter(clock=FakeClock())
-    for index in range(20):
-        await limiter.record_failure(f"user{index % 4}", "1.1.1.1")
-        await limiter.reset(f"user{index % 4}", "1.1.1.1")
-
-    assert await limiter.check("someone-else", "1.1.1.1") == 600
-    assert await limiter.check("someone-else", "2.2.2.2") is None

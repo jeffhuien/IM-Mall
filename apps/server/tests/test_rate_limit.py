@@ -54,10 +54,46 @@ async def test_concurrent_hits_never_exceed_limit(redis_client):
     assert await redis_client.zcard(KEY) == 10
 
 
+async def test_check_does_not_record_and_add_always_records(redis_client):
+    limiter = SlidingWindowLimiter(redis_client)
+
+    assert await limiter.check(KEY, 2, 60) is None
+    assert await redis_client.exists(KEY) == 0
+
+    for _ in range(3):
+        await limiter.add(KEY, 60)
+    # add 不受 limit 限制。
+    assert await redis_client.zcard(KEY) == 3
+    assert 0 < await redis_client.pttl(KEY) <= 60_000
+    wait = await limiter.check(KEY, 2, 60)
+    assert wait is not None and 1 <= wait <= 60
+    assert await redis_client.zcard(KEY) == 3
+
+
+async def test_check_waits_for_the_limit_th_latest_entry(redis_client):
+    """超出 limit 时，等到倒数第 limit 条移出窗口即可，而不是最早一条。"""
+    limiter = SlidingWindowLimiter(redis_client)
+    seconds, micros = await redis_client.time()
+    now_ms = seconds * 1000 + micros // 1000
+    # 两条记录分别在 50 秒前和 10 秒前，窗口 60 秒。
+    await redis_client.zadd(KEY, {"a": now_ms - 50_000, "b": now_ms - 10_000})
+
+    # limit 1：等最近一条（10 秒前）移出窗口，约 50 秒。
+    assert 49 <= (await limiter.check(KEY, 1, 60) or 0) <= 51
+    # limit 2：等较早的一条（50 秒前）移出窗口，约 10 秒。
+    assert 9 <= (await limiter.check(KEY, 2, 60) or 0) <= 11
+    assert await limiter.check(KEY, 3, 60) is None
+
+
 async def test_raises_redis_error_when_unavailable():
     dead = create_redis(get_settings().model_copy(update={"redis_url": "redis://127.0.0.1:1/0"}))
+    limiter = SlidingWindowLimiter(dead)
     try:
         with pytest.raises(RedisError):
-            await SlidingWindowLimiter(dead).hit(KEY, 1, 60)
+            await limiter.hit(KEY, 1, 60)
+        with pytest.raises(RedisError):
+            await limiter.check(KEY, 1, 60)
+        with pytest.raises(RedisError):
+            await limiter.add(KEY, 60)
     finally:
         await dead.aclose()

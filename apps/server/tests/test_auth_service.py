@@ -178,7 +178,7 @@ async def test_logout_with_any_token_of_the_session(auth, alice, session_factory
     token_b = (await auth.refresh(token_a, T0 + timedelta(minutes=1))).refresh_token
 
     async with session_factory() as db:
-        await service.logout(db, token_a, T0 + timedelta(minutes=2))
+        await service.logout(db, auth.ctx, token_a, T0 + timedelta(minutes=2))
 
     assert _session(sync_db).revoked_reason == "logout"
     await auth.refresh_fails(token_b, T0 + timedelta(minutes=3))

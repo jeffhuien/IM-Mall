@@ -5,11 +5,17 @@ import sys
 from collections.abc import AsyncIterator, Callable
 from pathlib import Path
 
-# 测试不读开发者本机的 .env（APP_ENV=test 时 get_settings 跳过它），这里设置最小可用配置。
+from dotenv import load_dotenv
+
+SERVER_DIR = Path(__file__).resolve().parents[1]
+
+# 测试不读开发者本机的 .env（APP_ENV=test 时 get_settings 跳过它）。本机连接与默认值不同时写在
+# .env.test（不提交，可选）；override=False：命令行设置的环境变量优先。没配置的项用下面的默认值。
+load_dotenv(SERVER_DIR / ".env.test", override=False)
 os.environ["APP_ENV"] = "test"
 os.environ.setdefault(
     "DATABASE_URL",
-    "mysql+aiomysql://im_mall:local-only@127.0.0.1:3307/im_mall_test?charset=utf8mb4",
+    "mysql+aiomysql://im_mall:local-only@127.0.0.1:3306/im_mall_test?charset=utf8mb4",
 )
 os.environ.setdefault("JWT_SECRET", "test-only-secret-at-least-32-characters-long")
 # 15 号库只给测试用，与开发用的 0 号库隔离；每个 db 测试开始前清空（Redis 使用规范第 7 节）。
@@ -33,7 +39,6 @@ from app.modules.auth.context import AuthContext, create_auth_context  # noqa: E
 from app.modules.auth.passwords import password_hash  # noqa: E402
 from app.modules.users.models import User  # noqa: E402
 
-SERVER_DIR = Path(__file__).resolve().parents[1]
 # 先删子表，避免外键阻止删除。
 TABLES_IN_DELETE_ORDER = (
     "refresh_tokens",

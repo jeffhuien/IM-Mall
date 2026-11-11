@@ -19,6 +19,7 @@ from app.db.ids import new_id
 from app.modules.auth.context import AuthContext
 from app.modules.auth.models import AuthSession, ClientType, RefreshToken, RevokedReason
 from app.modules.auth.passwords import verify_password
+from app.modules.auth.revocation import revoke_access
 from app.modules.auth.schemas import CaptchaAnswer
 from app.modules.auth.tokens import create_access_token, hash_refresh_token, new_refresh_token
 from app.modules.users.models import User
@@ -82,11 +83,22 @@ async def _find_session_for_token(
 
 
 async def _revoke(
-    db: AsyncSession, auth_session: AuthSession, reason: RevokedReason, now: datetime
+    db: AsyncSession,
+    ctx: AuthContext,
+    auth_session: AuthSession,
+    reason: RevokedReason,
+    now: datetime,
 ) -> None:
+    """先提交数据库再吊销 access token（2.9 节）。
+
+    数据库是事实来源，提交后 refresh token 即已失效；写 Redis 失败不影响调用方。
+    """
     auth_session.revoked_at = now
     auth_session.revoked_reason = reason
     await db.commit()
+    await revoke_access(
+        ctx.redis, [auth_session.id], ctx.settings.access_token_ttl_seconds, reason=reason
+    )
 
 
 async def captcha_passed(ctx: AuthContext, captcha: CaptchaAnswer | None) -> bool:
@@ -199,7 +211,7 @@ async def refresh(
             )
             grace_used = True
         else:
-            await _revoke(db, auth_session, RevokedReason.REUSE_DETECTED, now)
+            await _revoke(db, ctx, auth_session, RevokedReason.REUSE_DETECTED, now)
             logger.warning(
                 "auth_refresh_reuse_detected user_id=%s session_id=%s",
                 auth_session.user_id,
@@ -212,7 +224,7 @@ async def refresh(
 
     user = await db.get(User, auth_session.user_id)
     if user is None or not user.is_active:
-        await _revoke(db, auth_session, RevokedReason.USER_DISABLED, now)
+        await _revoke(db, ctx, auth_session, RevokedReason.USER_DISABLED, now)
         raise _invalid_refresh_token()
 
     # 宽限路径中保留该令牌第一次轮换的时间，使它最多只能在宽限期内被重放。
@@ -229,13 +241,16 @@ async def refresh(
     return pair
 
 
-async def logout(db: AsyncSession, refresh_token: str, now: datetime) -> None:
-    """吊销该令牌所属的会话，无论它是当前令牌还是已轮换的旧令牌。令牌未知时静默返回。"""
+async def logout(db: AsyncSession, ctx: AuthContext, refresh_token: str, now: datetime) -> None:
+    """吊销该令牌所属的会话，无论它是当前令牌还是已轮换的旧令牌。
+
+    令牌未知或会话已吊销时静默返回，也不写 Redis。
+    """
     found = await _find_session_for_token(db, hash_refresh_token(refresh_token))
     if found is None:
         return
     _, auth_session = found
     if auth_session.revoked_at is not None:
         return
-    await _revoke(db, auth_session, RevokedReason.LOGOUT, now)
+    await _revoke(db, ctx, auth_session, RevokedReason.LOGOUT, now)
     logger.info("auth_logout user_id=%s session_id=%s", auth_session.user_id, auth_session.id)

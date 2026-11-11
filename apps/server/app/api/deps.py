@@ -40,7 +40,9 @@ async def get_current_user(
 ) -> User:
     token = credentials.credentials if credentials else None
     try:
-        user, _ = await resolve_user(token, session, request.app.state.settings)
+        user, _ = await resolve_user(
+            token, session, request.app.state.redis, request.app.state.settings
+        )
     except AuthError as exc:
         raise AppError(exc.code, headers={"WWW-Authenticate": _bearer_challenge(exc.code)}) from exc
     # 之后的业务日志自动带上 user_id；访问日志在中间件中执行，从 request.state 读取。
