@@ -108,6 +108,7 @@ export const useSocketStore = defineStore("socket", () => {
       useConversationsStore().receive(message);
     });
     current.on("conversation.created", summary => useConversationsStore().added(summary));
+    current.on("conversation.read", state => useConversationsStore().readElsewhere(state));
     current.on("friend.request.created", () => useFriendsStore().requestReceived());
     current.on("friend.request.accepted", data => useFriendsStore().requestAccepted(data.friend));
     // 令牌过期（401001）或登录会话被吊销（401002）时服务端先发 error 再断开，由上面的 disconnect 处理。

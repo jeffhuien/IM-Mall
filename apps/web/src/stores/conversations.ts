@@ -1,5 +1,5 @@
 import * as api from "@im-mall/api-client";
-import type { ConversationDetail, ConversationSummary, Message } from "@im-mall/api-client";
+import type { ConversationDetail, ConversationSummary, Message, ReadState } from "@im-mall/api-client";
 
 const PREVIEW_LENGTH = 60;
 
@@ -14,10 +14,12 @@ function summaryOf(detail: ConversationDetail): ConversationSummary {
   return summary;
 }
 
-/** 会话列表（docs/design/P1-04 7.3 节）：排序、最后一条消息的摘要、实时更新。 */
+/** 会话列表（docs/design/P1-04 7.3 节）：排序、最后一条消息的摘要、未读数、实时更新。 */
 export const useConversationsStore = defineStore("conversations", () => {
   const status = ref<"idle" | "loading" | "ready" | "error">("idle");
   const conversations = ref<ConversationSummary[]>([]);
+  /** 上次打开的会话：从别的页面回到聊天页时恢复，不再默认打开列表第一项。只在内存里，刷新页面后由地址栏的 ?c= 恢复。 */
+  const lastOpenedId = ref<string | null>(null);
 
   /** 进行中的刷新：并发调用共用这一次请求。 */
   let refreshing: Promise<void> | null = null;
@@ -57,7 +59,10 @@ export const useConversationsStore = defineStore("conversations", () => {
     return detail;
   }
 
-  /** 新消息（实时事件或自己发送成功）：更新摘要并排到最前。列表里没有这个会话时重新拉取列表。 */
+  /** “消息”导航上的角标：全部会话的未读数之和。 */
+  const totalUnread = computed(() => conversations.value.reduce((sum, item) => sum + item.unreadCount, 0));
+
+  /** 新消息（实时事件或自己发送成功）：更新摘要、未读数并排到最前。列表里没有这个会话时重新拉取列表。 */
   function receive(message: Message) {
     const current = conversations.value.find(item => item.id === message.conversationId);
     if (!current) {
@@ -66,8 +71,11 @@ export const useConversationsStore = defineStore("conversations", () => {
       return;
     }
     if (message.seq <= current.lastSeq) return;
+    // 自己发的消息：服务端已把自己的已读位置推进到这条，未读清零。
+    const mine = message.sender.id === useAuthStore().user?.id;
     upsert({
       ...current,
+      unreadCount: mine ? 0 : current.unreadCount + 1,
       lastSeq: message.seq,
       lastMessageAt: message.createdAt,
       lastMessage: {
@@ -78,6 +86,21 @@ export const useConversationsStore = defineStore("conversations", () => {
         createdAt: message.createdAt,
       },
     });
+  }
+
+  /** 标为已读到最新一条。先清掉本地的未读；请求失败时不提示，下次刷新列表会恢复成服务端的值。 */
+  function markRead(conversationId: string) {
+    const current = conversations.value.find(item => item.id === conversationId);
+    if (!current?.unreadCount) return;
+    current.unreadCount = 0;
+    api.markRead(conversationId, current.lastSeq).catch(() => {});
+  }
+
+  /** 自己在别的标签页或设备上读过了（实时事件 conversation.read）。 */
+  function readElsewhere(state: ReadState) {
+    const current = conversations.value.find(item => item.id === state.conversationId);
+    // 按本地的 lastSeq 计算：事件发出之后可能又来了新消息。
+    if (current) current.unreadCount = Math.max(0, current.lastSeq - state.lastReadSeq);
   }
 
   /** 被拉进新群聊（实时事件 conversation.created）。 */
@@ -91,5 +114,5 @@ export const useConversationsStore = defineStore("conversations", () => {
     if (current) current.canSend = canSend;
   }
 
-  return { status, conversations, refresh, openDirect, createGroup, receive, added, setCanSend };
+  return { status, conversations, lastOpenedId, totalUnread, refresh, openDirect, createGroup, receive, markRead, readElsewhere, added, setCanSend };
 });

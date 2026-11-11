@@ -401,6 +401,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/conversations/{conversationId}/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark Read
+         * @description 把已读位置推进到 seq，返回新的已读位置与未读数。
+         *
+         *     只前进不后退，超过会话最新 seq 时按最新 seq 处理。有变化时向自己的全部连接发送
+         *     conversation.read，其他标签页和设备同步清掉未读。
+         */
+        post: operations["mark_read_api_v1_conversations__conversationId__read_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/conversations/{conversationId}/messages": {
         parameters: {
             query?: never;
@@ -637,6 +660,22 @@ export interface components {
             /** Requestid */
             requestId: string;
         };
+        /** ApiResponse[ReadState] */
+        ApiResponse_ReadState_: {
+            /**
+             * Code
+             * @default 0
+             */
+            code: number;
+            data?: components["schemas"]["ReadState"] | null;
+            /**
+             * Msg
+             * @default ok
+             */
+            msg: string;
+            /** Requestid */
+            requestId: string;
+        };
         /** ApiResponse[ReadyStatus] */
         ApiResponse_ReadyStatus_: {
             /**
@@ -718,6 +757,8 @@ export interface components {
             createdAt: string;
             /** Cansend */
             canSend: boolean;
+            /** Unreadcount */
+            unreadCount: number;
             /**
              * Creatorid
              * Format: uuid
@@ -748,6 +789,8 @@ export interface components {
             createdAt: string;
             /** Cansend */
             canSend: boolean;
+            /** Unreadcount */
+            unreadCount: number;
         };
         /**
          * ConversationType
@@ -924,6 +967,14 @@ export interface components {
             /** @description 图形验证码，所有账号登录都必须提供 */
             captcha: components["schemas"]["CaptchaAnswer"];
         };
+        /** MarkRead */
+        MarkRead: {
+            /**
+             * Seq
+             * @description 读到的消息 seq；大于会话 last_seq 时按 last_seq 处理
+             */
+            seq: number;
+        };
         /**
          * MessageOut
          * @description 一条消息。历史接口返回它，message.send 的 ack 与 message.created 事件也使用同一结构。
@@ -983,6 +1034,21 @@ export interface components {
         PendingCount: {
             /** Count */
             count: number;
+        };
+        /**
+         * ReadState
+         * @description 已读位置；也是实时事件 conversation.read 的载荷（同步到自己的其他连接）。
+         */
+        ReadState: {
+            /**
+             * Conversationid
+             * Format: uuid
+             */
+            conversationId: string;
+            /** Lastreadseq */
+            lastReadSeq: number;
+            /** Unreadcount */
+            unreadCount: number;
         };
         /** ReadyStatus */
         ReadyStatus: {
@@ -2002,6 +2068,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiResponse_ConversationDetail_"];
+                };
+            };
+            /** @description 401000 请先登录；401001 登录已过期；401002 登录凭证无效 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 404000 资源不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 422000 请求参数不正确 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    mark_read_api_v1_conversations__conversationId__read_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MarkRead"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ReadState_"];
                 };
             };
             /** @description 401000 请先登录；401001 登录已过期；401002 登录凭证无效 */

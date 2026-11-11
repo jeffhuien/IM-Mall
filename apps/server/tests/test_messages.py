@@ -170,6 +170,26 @@ async def test_sequential_sends_get_consecutive_seq(send, users, chats, sync_db)
 
 
 @pytest.mark.anyio
+async def test_sending_marks_own_message_read(send, users, chats, sync_db):
+    alice, bob, carol = users["alice"], users["bob"], users["carol"]
+
+    await send(bob, chats["group"], "1")
+    await send(bob, chats["group"], "2")
+    await send(alice, chats["group"], "3")
+
+    with sync_db() as db:
+        read = dict(
+            db.execute(
+                select(ConversationMember.user_id, ConversationMember.last_read_seq).where(
+                    ConversationMember.conversation_id == chats["group"]
+                )
+            ).all()
+        )
+    # 发送者已读到自己最后发的那条；回复别人等于读过了之前的消息。
+    assert read == {alice.id: 3, bob.id: 2, carol.id: 0}
+
+
+@pytest.mark.anyio
 async def test_last_message_at_never_goes_backwards(send, users, chats, sync_db):
     await send(users["alice"], chats["group"], now=T0 + timedelta(seconds=5))
     await send(users["bob"], chats["group"], now=T0)

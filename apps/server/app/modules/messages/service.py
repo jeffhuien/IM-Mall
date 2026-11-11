@@ -3,7 +3,8 @@
 seq 分配：锁定会话行后 last_seq + 1，在同一事务中插入消息。同一会话的发送在会话行锁上排队，
 不同会话互不影响；事务回滚时 seq 一并回滚，不留空洞。
 
-加锁顺序（2.5 节）：会话行（排他）→ 私聊时发送者的 users 行（共享）→ 好友关系行（共享）。
+加锁顺序（2.5 节）：会话行（排他）→ 私聊时发送者的 users 行（共享）→ 好友关系行（共享）
+→ 发送者的成员行（排他，推进已读位置）。
 插入消息时外键检查会对发送者的 users 行加共享锁，先锁它，与删除好友（users → friendships）同序。
 """
 
@@ -12,7 +13,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -20,7 +21,7 @@ from app.core.error_codes import ErrorCode
 from app.core.errors import AppError
 from app.core.responses import CursorData
 from app.db.ids import new_id
-from app.modules.conversations.models import Conversation, ConversationType
+from app.modules.conversations.models import Conversation, ConversationMember, ConversationType
 from app.modules.conversations.service import member_ids, require_member
 from app.modules.friends.service import are_friends
 from app.modules.messages.models import UQ_SENDER_CLIENT_MESSAGE_ID, Message
@@ -168,6 +169,16 @@ async def send_message(
     )
     db.add(message)
     try:
+        # 6. 发送者已读到自己这条：自己的消息不算未读。锁顺序是会话行 → 成员行，标为已读只锁成员行。
+        # 执行 UPDATE 前会先 flush 上面的 INSERT，唯一冲突可能在这里抛出，所以放在 try 之内。
+        await db.execute(
+            update(ConversationMember)
+            .where(
+                ConversationMember.conversation_id == conversation_id,
+                ConversationMember.user_id == sender_id,
+            )
+            .values(last_read_seq=conversation.last_seq)
+        )
         await db.commit()
     except IntegrityError as exc:
         await db.rollback()

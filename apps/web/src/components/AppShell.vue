@@ -10,7 +10,8 @@ const socketStore = useSocketStore();
 const { disconnected } = storeToRefs(socketStore);
 onMounted(() => socketStore.connect());
 const shell = useShellStore();
-const { winSize, windowed, winStyle, myStatus, myStatusInfo, chatUnread, me } = storeToRefs(shell);
+const { winSize, windowed, winStyle, myStatus, myStatusInfo, me } = storeToRefs(shell);
+const { totalUnread } = storeToRefs(useConversationsStore());
 const onMeCommand = useMeCommand();
 const friendsStore = useFriendsStore();
 const { pendingReceived } = storeToRefs(friendsStore);
@@ -22,7 +23,7 @@ const online = computed(() => !disconnected.value);
 const onProfile = computed(() => route.path === "/profile");
 
 const nav = computed(() => [
-  { label: "消息", href: "/", icon: "ChatDotRound", current: route.path === "/" || route.path === "/group-create", badge: chatUnread.value },
+  { label: "消息", href: "/", icon: "ChatDotRound", current: route.path === "/" || route.path === "/group-create", badge: totalUnread.value },
   { label: "联系人", href: "/friends", icon: "User", current: route.path === "/friends", badge: pendingReceived.value },
   { label: "商城", href: "/mall", icon: "ShoppingBag", current: route.path === "/mall", badge: 0 },
   { label: "收藏", href: "/favorites", icon: "Star", current: route.path === "/favorites", badge: 0 },

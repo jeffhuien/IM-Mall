@@ -6,6 +6,7 @@ type FriendRequest = components["schemas"]["FriendRequestOut"];
 type Friend = components["schemas"]["Friend"];
 type Message = components["schemas"]["MessageOut"];
 type ConversationSummary = components["schemas"]["ConversationSummary"];
+type ReadState = components["schemas"]["ReadState"];
 
 // ---- 好友（P1-03） ----
 
@@ -26,6 +27,8 @@ export type FriendEvent = { [K in FriendEventName]: { event: K; data: FriendEven
 export interface ConversationEventPayloads {
   /** 被拉进一个新群聊（创建者自己不收到）；新建私聊不发这个事件，对方从第一条消息得知。 */
   "conversation.created": ConversationSummary;
+  /** 自己在某个连接上标为已读后，发给自己的全部连接，其他标签页、设备同步清掉未读。 */
+  "conversation.read": ReadState;
 }
 
 export type ConversationEventName = keyof ConversationEventPayloads;

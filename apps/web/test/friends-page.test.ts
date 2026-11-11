@@ -19,6 +19,8 @@ const { ALICE, mocks } = vi.hoisted(() => ({
       pendingCount: vi.fn(),
       sendRequest: vi.fn(),
       handleRequest: vi.fn(),
+      listConversations: vi.fn(),
+      getConversation: vi.fn(),
     },
   },
 }));
@@ -32,7 +34,9 @@ vi.mock("@im-mall/api-client", async importOriginal => ({
   pendingRequestCount: mocks.api.pendingCount,
   sendFriendRequest: mocks.api.sendRequest,
   handleFriendRequest: mocks.api.handleRequest,
-  // “可能认识的人”读取演示账号，测试中不需要
+  listConversations: mocks.api.listConversations,
+  getConversation: mocks.api.getConversation,
+  //“可能认识的人”读取演示账号，测试中不需要
   listDemoAccounts: () => Promise.reject(new Error("offline")),
 }));
 
@@ -44,6 +48,7 @@ function setupApi() {
   mocks.api.listFriends.mockResolvedValue([]);
   mocks.api.pendingCount.mockResolvedValue(0);
   mocks.api.listRequests.mockResolvedValue({ rows: [], nextCursor: null, hasMore: false });
+  mocks.api.listConversations.mockResolvedValue([]);
 }
 
 afterEach(() => {
@@ -51,7 +56,7 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
-async function mountPage() {
+async function mountPage(path = "/friends") {
   const auth = useAuthStore();
   auth.user = { ...ALICE, email: null };
   auth.status = "authenticated";
@@ -62,7 +67,7 @@ async function mountPage() {
       { path: "/:all(.*)", component: { render: () => null } },
     ],
   });
-  await router.push("/friends");
+  await router.push(path);
   const wrapper = mount(FriendsPage, { global: { plugins: [router] }, attachTo: document.body });
   await flushPromises();
   return wrapper;
@@ -155,6 +160,32 @@ describe("联系人页：添加好友", () => {
   });
 });
 
+describe("联系人页：从聊天页重新添加好友（?add=用户名）", () => {
+  it("还没有申请时直接打开申请弹窗", async () => {
+    setupApi();
+    mocks.api.searchUsers.mockResolvedValue({ rows: [user(1, "none")], page: 1, pageSize: 5, total: 1 });
+    await mountPage("/friends?add=user1");
+    await settle();
+
+    expect(mocks.api.searchUsers).toHaveBeenCalledWith({ keyword: "user1", page: 1, pageSize: 5 });
+    const dialog = document.querySelector('[role="dialog"]')!;
+    expect(dialog.textContent).toContain("@user1");
+    clickButton(dialog, "发送申请");
+    await settle();
+    expect(mocks.api.sendRequest).toHaveBeenCalledWith(user(1, "none").id, "你好，我是 Alice");
+  });
+
+  it("已经申请过时不弹窗，查找结果显示“等待验证”", async () => {
+    setupApi();
+    mocks.api.searchUsers.mockResolvedValue({ rows: [user(1, "request_sent")], page: 1, pageSize: 5, total: 1 });
+    await mountPage("/friends?add=user1");
+    await settle();
+
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(document.querySelector('[data-test="search-results"]')!.textContent).toContain("等待验证");
+  });
+});
+
 describe("联系人页：新的朋友", () => {
   it("同意后好友列表里出现对方", async () => {
     setupApi();
@@ -177,5 +208,41 @@ describe("联系人页：新的朋友", () => {
     expect(mocks.api.handleRequest).toHaveBeenCalledWith("req-1", "accepted");
     expect(document.querySelector('[data-test="request-list"]')!.textContent).toContain("已同意");
     expect(document.querySelector('[role="tabpanel"][aria-label="好友"]')!.textContent).toContain("Carol");
+  });
+});
+
+describe("联系人页：群聊", () => {
+  it("显示会话列表里的群聊，选中后读取成员", async () => {
+    setupApi();
+    const bob = { id: "019a6b0e-0000-7000-8000-000000000002", username: "bob", displayName: "Bob" };
+    const group = {
+      id: "conv-g",
+      type: "group" as const,
+      title: "周末爬山",
+      peer: null,
+      memberCount: 2,
+      lastSeq: 0,
+      lastMessage: null,
+      lastMessageAt: null,
+      createdAt: T,
+      canSend: true,
+      unreadCount: 0,
+    };
+    const direct = { ...group, id: "conv-d", type: "direct" as const, title: null, peer: bob, lastSeq: 1 };
+    mocks.api.listConversations.mockResolvedValue([group, direct]);
+    mocks.api.getConversation.mockResolvedValue({ ...group, creatorId: ALICE.id, members: [ALICE, bob] });
+    await mountPage();
+
+    clickButton(document, "群聊1");
+    await settle();
+    const panel = document.querySelector('[role="tabpanel"][aria-label="群聊"]')!;
+    expect(panel.textContent).toContain("周末爬山");
+    expect(panel.textContent).toContain("2 人");
+
+    clickButton(panel, "周周末爬山2 人");
+    await settle();
+    expect(mocks.api.getConversation).toHaveBeenCalledWith("conv-g");
+    expect(document.body.textContent).toContain("群主：Alice（我）");
+    expect(document.body.textContent).toContain("Bob");
   });
 });

@@ -124,7 +124,7 @@ describe("发送", () => {
     const store = await openWith12();
     const conversations = useConversationsStore();
     conversations.conversations = [
-      { id: "c1", type: "direct", title: null, peer: BOB, memberCount: 2, lastSeq: 2, lastMessage: null, lastMessageAt: null, createdAt: "2026-01-01T00:00:00.000000Z", canSend: true },
+      { id: "c1", type: "direct", title: null, peer: BOB, memberCount: 2, lastSeq: 2, lastMessage: null, lastMessageAt: null, createdAt: "2026-01-01T00:00:00.000000Z", canSend: true, unreadCount: 0 },
     ];
     vi.spyOn(useSocketStore(), "sendMessage").mockRejectedValue(new ApiError(403, ErrorCode.FORBIDDEN, "你们已不是好友，不能发送消息"));
 

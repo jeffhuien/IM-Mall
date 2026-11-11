@@ -3,7 +3,7 @@ import { ApiError, type ConversationDetail, type ConversationSummary, ErrorCode,
 import type { InputInstance } from "element-plus";
 
 // 由 ui-design/pages/chat.html 移植：布局与样式类与原型一致，会话、消息与发送接真实接口（docs/design/P1-04 7.4 节）。
-// 原型里后端暂不支持的功能（通话、语音、图片与文件、商品卡、撤回转发、置顶免打扰、未读、机器人）先不提供。
+// 原型里后端暂不支持的功能（通话、语音、图片与文件、商品卡、撤回转发、置顶免打扰、@我、机器人）先不提供。
 // 去重、缺口补齐、发送状态都在 messages store 中，这里只负责展示。
 
 const MAX_LENGTH = 2000;
@@ -53,22 +53,32 @@ const newBelow = ref(false);
 
 // ---------- 当前会话 ----------
 const queryId = () => (typeof route.query.c === "string" && route.query.c ? route.query.c : null);
-const activeId = ref<string | null>(queryId());
+/** 地址栏没有指定会话时，桌面端回到上次打开的会话；窄屏停留在列表。 */
+const restoreId = () => (window.innerWidth >= 768 ? conversationsStore.lastOpenedId : null);
+const activeId = ref<string | null>(queryId() ?? restoreId());
 const detail = ref<ConversationDetail | null>(null);
 /** 404000：会话不存在或不是成员（不区分，不暴露别人的会话是否存在）。 */
 const noAccess = ref(false);
 const loadFailed = ref(false);
 
 // 地址栏的 ?c= 与当前会话互相同步：好友页“发消息”跳转过来，刷新页面后也停留在同一个会话。
+// 在聊天页再点导航上的“消息”（地址不带 ?c=）：桌面端保持当前会话，把 ?c= 补回地址栏。
 watch(
   () => route.query.c,
   () => {
-    if (queryId() !== activeId.value) activeId.value = queryId();
+    const id = queryId() ?? (window.innerWidth >= 768 ? activeId.value : null);
+    if (id !== activeId.value) activeId.value = id;
+    else if (id !== queryId()) void router.replace({ query: id ? { c: id } : {} });
   },
 );
-watch(activeId, id => {
-  if (id !== queryId()) void router.replace({ query: id ? { c: id } : {} });
-});
+watch(
+  activeId,
+  id => {
+    if (id) conversationsStore.lastOpenedId = id;
+    if (id !== queryId()) void router.replace({ query: id ? { c: id } : {} });
+  },
+  { immediate: true },
+);
 
 const active = computed<ConversationSummary | ConversationDetail | null>(() => {
   if (!activeId.value) return null;
@@ -91,6 +101,7 @@ async function enter(id: string) {
     if (activeId.value !== id) return;
     if (error instanceof ApiError && error.code === ErrorCode.NOT_FOUND) {
       noAccess.value = true;
+      if (conversationsStore.lastOpenedId === id) conversationsStore.lastOpenedId = null;
       conversationsStore.refresh().catch(() => {});
     } else {
       loadFailed.value = true;
@@ -120,6 +131,18 @@ function openConversation(id: string) {
   activeId.value = id;
 }
 
+// 正在看的会话有未读时标为已读：打开会话、停在底部时来了新消息、从别的标签页切回来、滚回底部。
+// 不算看到的情况：标签页在后台；往上翻历史时来了新消息（底部出现“有新消息”提示，newBelow 为 true）。
+// flush: post：等消息列表的 watch 判断完是否出现“有新消息”之后再看 newBelow。
+const visibility = useDocumentVisibility();
+watch(
+  () => [activeId.value, active.value?.unreadCount, visibility.value, newBelow.value] as const,
+  ([id, unread, visible, unseenBelow]) => {
+    if (id && unread && visible === "visible" && !unseenBelow) conversationsStore.markRead(id);
+  },
+  { immediate: true, flush: "post" },
+);
+
 // ---------- 会话列表 ----------
 const titleOf = (c: ConversationSummary) => (c.type === "group" ? (c.title ?? "群聊") : (c.peer?.displayName ?? "私聊"));
 
@@ -146,6 +169,7 @@ const listRows = computed(() => {
         time: formatListTime(c.lastMessageAt ?? c.createdAt),
         summary: summaryOf(c),
         draftText: c.id !== activeId.value ? drafts[c.id] : "",
+        unread: c.unreadCount,
       };
     });
 });
@@ -407,8 +431,12 @@ watch(focused, value => {
                 <span class="truncate text-[15px] font-semibold" :class="c.id === activeId ? 'text-primary-800' : 'text-ink'">{{ c.title }}</span>
                 <span class="flex-none text-xs text-subtle">{{ c.time }}</span>
               </span>
-              <span class="min-w-0 truncate text-[13px] text-subtle">
-                <span v-if="c.draftText" class="text-danger">[草稿] </span>{{ c.draftText || c.summary }}
+              <span class="flex items-center gap-1.5">
+                <span class="min-w-0 flex-1 truncate text-[13px] text-subtle">
+                  <span v-if="c.draftText" class="text-danger">[草稿] </span>{{ c.draftText || c.summary }}
+                </span>
+                <span v-if="c.unread" class="flex h-[18px] min-w-[18px] flex-none items-center justify-center rounded-full bg-danger px-1.5 text-[11px] font-semibold text-white"
+                      :aria-label="c.unread + ' 条未读'">{{ c.unread > 99 ? '99+' : c.unread }}</span>
               </span>
             </span>
           </button>
@@ -534,7 +562,7 @@ watch(focused, value => {
         <footer class="flex-none border-t bg-white">
           <div v-if="!canSend" class="flex flex-col items-center gap-2 px-4 py-6 text-center sm:flex-row sm:justify-center">
             <span class="text-sm text-muted">你们已不是好友，无法发送新消息，历史消息仍可查看。</span>
-            <el-button type="primary" link tag="a" href="/friends">重新添加好友</el-button>
+            <el-button type="primary" link tag="a" :href="'/friends?add=' + encodeURIComponent(active?.peer?.username ?? '')">重新添加好友</el-button>
           </div>
 
           <div v-else class="composer flex h-[208px] flex-col px-2 pb-3 pt-1.5 md:px-3">

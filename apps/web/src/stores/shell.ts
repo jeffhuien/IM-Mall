@@ -1,5 +1,5 @@
 // 应用外壳的共享状态（对应 ui-design/pages/chat.html 的“应用外壳”脚本段）：显示尺寸、我的在线状态、
-// 发送快捷键、导航角标、本地头像。实时连接状态在 socket store。原型里每页各存一份，这里集中为一个 store，切换页面时保持不变。
+// 发送快捷键、本地头像。实时连接状态在 socket store，导航角标来自 conversations、friends store。原型里每页各存一份，这里集中为一个 store，切换页面时保持不变。
 // localStorage 只存界面偏好（imMall.windowSize、imMall.sendMode），读写都包在 try/catch 里。
 
 const SIZE_KEY = "imMall.windowSize";
@@ -83,9 +83,6 @@ export const useShellStore = defineStore("shell", () => {
   const myStatus = ref("online");
   const myStatusInfo = computed(() => USER_STATUSES.find(s => s.value === myStatus.value)!);
 
-  /** “消息”角标：未读总数。P1 没有未读数（P2 在成员表上增加已读序号），所以始终为 0。 */
-  const chatUnread = ref(0);
-
   /** 头像只在本地预览（尚无上传接口），导航栏与个人资料页共用。 */
   const myAvatar = ref("");
 
@@ -95,5 +92,5 @@ export const useShellStore = defineStore("shell", () => {
     avatar: myAvatar.value,
   }));
 
-  return { winSize, windowed, winStyle, sendMode, resetPreferences, myStatus, myStatusInfo, chatUnread, myAvatar, me };
+  return { winSize, windowed, winStyle, sendMode, resetPreferences, myStatus, myStatusInfo, myAvatar, me };
 });

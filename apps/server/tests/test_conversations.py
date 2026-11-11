@@ -396,3 +396,52 @@ def test_detail_members_and_access(client, users):
     _assert_error(detail(client, dave, created["id"]), ErrorCode.NOT_FOUND, "会话不存在")
     _assert_error(detail(client, dave, str(new_id())), ErrorCode.NOT_FOUND)
     _assert_error(detail(client, dave, "not-a-uuid"), ErrorCode.VALIDATION_FAILED)
+
+
+# ---- 未读与已读 ----
+
+READ = "conversation.read"
+
+
+def mark_read(client, me: User, conversation_id: str, seq: int):
+    return client.post(
+        f"/api/v1/conversations/{conversation_id}/read", json={"seq": seq}, headers=bearer(me)
+    )
+
+
+def test_unread_count_and_mark_read(client, realtime, users, sync_db):
+    alice, bob, carol = users["alice"], users["bob"], users["carol"]
+    conversation_id = _data(group(client, alice, members=[bob, carol]), 201)["id"]
+    realtime.events.clear()
+    for text_ in ("一", "二", "三"):
+        add_message(sync_db, conversation_id, carol, text_, T0)
+
+    assert listing(client, alice)[0]["unreadCount"] == 3
+    assert _data(detail(client, bob, conversation_id))["unreadCount"] == 3
+
+    state = _data(mark_read(client, alice, conversation_id, 2))
+
+    assert state == {"conversationId": conversation_id, "lastReadSeq": 2, "unreadCount": 1}
+    assert realtime.events == [(alice.id, READ, state)]
+    assert listing(client, alice)[0]["unreadCount"] == 1
+    # 别人的已读位置不受影响。
+    assert listing(client, bob)[0]["unreadCount"] == 3
+
+    # 只前进不后退；没有变化时不发事件。
+    realtime.events.clear()
+    assert _data(mark_read(client, alice, conversation_id, 1))["lastReadSeq"] == 2
+    assert realtime.events == []
+    # 超过最新 seq 时按最新 seq 处理。
+    assert _data(mark_read(client, alice, conversation_id, 99)) == {
+        "conversationId": conversation_id,
+        "lastReadSeq": 3,
+        "unreadCount": 0,
+    }
+
+
+def test_mark_read_requires_membership_and_valid_seq(client, users):
+    alice, dave = users["alice"], users["dave"]
+    conversation_id = _data(group(client, alice), 201)["id"]
+
+    _assert_error(mark_read(client, dave, conversation_id, 0), ErrorCode.NOT_FOUND, "会话不存在")
+    assert [f["field"] for f in _fields(mark_read(client, alice, conversation_id, -1))] == ["seq"]

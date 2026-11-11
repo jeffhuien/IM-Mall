@@ -17,7 +17,7 @@
 - **认证：** FastAPI 签发的 JWT access token + 可轮换 refresh token，三端统一使用 Bearer token。
 - **接口：** RESTful，业务接口前缀 /api/v1，统一响应结构 {code, data, msg, requestId} 与 6 位整数错误码，见[接口规范](engineering/接口规范.md)。
 - **实时通信：** REST + Socket.IO（python-socketio + socket.io-client）；SSE 用于单向通知（P3）。
-- **中间件：** Redis（P1 起：图形验证码、登录与发送限流、令牌吊销、Socket.IO 跨进程广播；P2：在线状态、未读数）；RabbitMQ + aio-pika worker（P3，Outbox、离线通知、重试与死信）；MinIO（P3，图片与文件）；Prometheus + Grafana（P4）。
+- **中间件：** Redis（P1 起：图形验证码、登录与发送限流、令牌吊销、Socket.IO 跨进程广播；P2：在线状态、未读数缓存）；RabbitMQ + aio-pika worker（P3，Outbox、离线通知、重试与死信）；MinIO（P3，图片与文件）；Prometheus + Grafana（P4）。
 - **客户端：** Web 为 Vue 3 + TypeScript，基于 Vitesse Lite 模板，UI 使用 Element Plus（通用控件）+ UnoCSS（布局与 IM 核心界面）；状态用 Pinia 管理；后续增加 Electron + Vue 3 桌面端（复用 Web 的页面与 store）和 React Native（Expo）移动端，三端共用纯 TypeScript 的 packages/api-client（类型、错误码、令牌管理、接口函数），见[前端架构方案](engineering/前端架构方案.md)。
 - **商城：** 外部 MKSaas 通过 iframe 嵌入；用户同步和 SSO 按 MKSaas 实际提供的接口实现，宿主不直接连接其数据库。
 

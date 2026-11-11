@@ -25,6 +25,8 @@ from app.modules.conversations.schemas import (
     ConversationSummary,
     CreateConversation,
     CreateDirect,
+    MarkRead,
+    ReadState,
 )
 
 router = APIRouter(tags=["conversations"])
@@ -95,3 +97,22 @@ async def get_conversation(
 ) -> ApiResponse[ConversationDetail]:
     """会话详情与全部成员。不是成员时返回 404000。"""
     return ApiResponse.ok(await service.get_conversation(db, user.id, conversation_id))
+
+
+@router.post(
+    "/conversations/{conversationId}/read",
+    responses=error_responses(*AUTH_ERRORS, ErrorCode.NOT_FOUND, ErrorCode.VALIDATION_FAILED),
+)
+async def mark_read(
+    conversation_id: ConversationIdPath,
+    body: MarkRead,
+    user: CurrentUserDep,
+    db: SessionDep,
+    realtime: RealtimeDep,
+) -> ApiResponse[ReadState]:
+    """把已读位置推进到 seq，返回新的已读位置与未读数。
+
+    只前进不后退，超过会话最新 seq 时按最新 seq 处理。有变化时向自己的全部连接发送
+    conversation.read，其他标签页和设备同步清掉未读。
+    """
+    return ApiResponse.ok(await service.mark_read(db, realtime, user.id, conversation_id, body.seq))

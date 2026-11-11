@@ -10,7 +10,7 @@ from collections.abc import Sequence
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import Select, and_, func, or_, select
+from sqlalchemy import Select, and_, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
@@ -31,11 +31,12 @@ from app.modules.conversations.schemas import (
     ConversationDetail,
     ConversationSummary,
     MessagePreview,
+    ReadState,
 )
 from app.modules.friends.models import Friendship
 from app.modules.friends.service import are_friends
 from app.modules.messages.models import Message
-from app.modules.realtime.publisher import RealtimePublisher, publish_to_users
+from app.modules.realtime.publisher import RealtimePublisher, publish, publish_to_users
 from app.modules.users.models import User
 from app.modules.users.schemas import UserBrief
 
@@ -47,6 +48,7 @@ CREATE_LIMIT = 30
 CREATE_WINDOW_SECONDS = 3600
 
 EVENT_CONVERSATION_CREATED = "conversation.created"
+EVENT_CONVERSATION_READ = "conversation.read"
 
 _UQ_DIRECT_PAIR = "uq_conversations_direct_pair"
 
@@ -264,14 +266,15 @@ async def create_group(
 
 # ---- 读取 ----
 
-_Row = tuple[Conversation, Message | None, User | None]
+_Row = tuple[Conversation, Message | None, User | None, int]
 
 
 def _my_conversations(me: UUID) -> Select:
-    """我所属的会话，连同最近一条消息与其发送者（按 (conversation_id, seq) 唯一索引查找）。"""
+    """我所属的会话，连同最近一条消息与其发送者（按 (conversation_id, seq) 唯一索引查找），
+    以及我的已读位置。"""
     sender = aliased(User)
     return (
-        select(Conversation, Message, sender)
+        select(Conversation, Message, sender, ConversationMember.last_read_seq)
         .join(
             ConversationMember,
             and_(
@@ -299,8 +302,8 @@ def _preview(message: Message, sender: User) -> MessagePreview:
 
 async def _summaries(db: AsyncSession, me: UUID, rows: Sequence[_Row]) -> list[ConversationSummary]:
     """补全私聊对方、群成员数与 canSend。查询次数固定，不随会话数增加（2.6 节）。"""
-    direct_ids = [c.id for c, _, _ in rows if c.type == ConversationType.DIRECT]
-    group_ids = [c.id for c, _, _ in rows if c.type == ConversationType.GROUP]
+    direct_ids = [c.id for c, _, _, _ in rows if c.type == ConversationType.DIRECT]
+    group_ids = [c.id for c, _, _, _ in rows if c.type == ConversationType.GROUP]
 
     peers: dict[UUID, User] = {}
     if direct_ids:
@@ -335,7 +338,7 @@ async def _summaries(db: AsyncSession, me: UUID, rows: Sequence[_Row]) -> list[C
         )
 
     summaries = []
-    for conversation, message, sender in rows:
+    for conversation, message, sender, last_read_seq in rows:
         is_direct = conversation.type == ConversationType.DIRECT
         peer = peers.get(conversation.id) if is_direct else None
         summaries.append(
@@ -350,6 +353,7 @@ async def _summaries(db: AsyncSession, me: UUID, rows: Sequence[_Row]) -> list[C
                 last_message_at=conversation.last_message_at,
                 created_at=conversation.created_at,
                 can_send=(peer is not None and peer.id in friends) if is_direct else True,
+                unread_count=max(0, conversation.last_seq - last_read_seq),
             )
         )
     return summaries
@@ -396,3 +400,63 @@ async def get_conversation(db: AsyncSession, me: UUID, conversation_id: UUID) ->
         creator_id=creator,
         members=[_brief(user) for user, _ in members],
     )
+
+
+# ---- 已读 ----
+
+
+async def mark_read(
+    db: AsyncSession, realtime: RealtimePublisher, me: UUID, conversation_id: UUID, seq: int
+) -> ReadState:
+    """把已读位置推进到 seq（2.10 节）：只前进不后退，不超过会话的 last_seq。
+
+    有变化时向自己的全部连接发 conversation.read，其他标签页、设备同步清掉未读。
+    加锁：只锁自己的成员行，不锁会话行。发消息是“会话行 → 成员行”，这里不反向加锁，不会死锁。
+    """
+    last_seq = await db.scalar(
+        select(Conversation.last_seq)
+        .join(
+            ConversationMember,
+            and_(
+                ConversationMember.conversation_id == Conversation.id,
+                ConversationMember.user_id == me,
+            ),
+        )
+        .where(Conversation.id == conversation_id)
+    )
+    if last_seq is None:
+        raise _not_found()
+    target = min(seq, last_seq)
+    result = await db.execute(
+        update(ConversationMember)
+        .where(
+            ConversationMember.conversation_id == conversation_id,
+            ConversationMember.user_id == me,
+            ConversationMember.last_read_seq < target,
+        )
+        .values(last_read_seq=target)
+    )
+    changed = result.rowcount > 0  # type: ignore[attr-defined]
+    await db.commit()
+
+    # 没有推进时（已经读过更后面的），以库里的值为准；提交后的新快照能读到别的请求写入的位置。
+    last_read_seq = target
+    if not changed:
+        last_read_seq = (
+            await db.scalar(
+                select(ConversationMember.last_read_seq).where(
+                    ConversationMember.conversation_id == conversation_id,
+                    ConversationMember.user_id == me,
+                )
+            )
+            or 0
+        )
+    state = ReadState(
+        conversation_id=conversation_id,
+        last_read_seq=last_read_seq,
+        unread_count=max(0, last_seq - last_read_seq),
+    )
+    if changed:
+        payload = state.model_dump(mode="json", by_alias=True)
+        await publish(realtime, me, EVENT_CONVERSATION_READ, payload)
+    return state

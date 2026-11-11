@@ -4,6 +4,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createMemoryHistory, createRouter } from "vue-router";
 import ChatPage from "../src/pages/index.vue";
 import { useAuthStore } from "../src/stores/auth";
+import { useConversationsStore } from "../src/stores/conversations";
+import { useMessagesStore } from "../src/stores/messages";
 import { useSocketStore } from "../src/stores/socket";
 
 const ALICE = { id: "019a6b0e-0000-7000-8000-000000000001", username: "alice", displayName: "Alice" };
@@ -14,7 +16,7 @@ const iso = (minutesAgo: number) => new Date(NOW - minutesAgo * 60_000).toISOStr
 
 const { mocks } = vi.hoisted(() => ({
   mocks: {
-    api: { listConversations: vi.fn(), getConversation: vi.fn(), listMessages: vi.fn(), createDirect: vi.fn(), createGroup: vi.fn() },
+    api: { listConversations: vi.fn(), getConversation: vi.fn(), listMessages: vi.fn(), createDirect: vi.fn(), createGroup: vi.fn(), markRead: vi.fn() },
     send: vi.fn(),
   },
 }));
@@ -26,7 +28,20 @@ vi.mock("@im-mall/api-client", async importOriginal => ({
 }));
 
 function summary(overrides: Partial<ConversationSummary>): ConversationSummary {
-  return { id: "c1", type: "group", title: "周末爬山", peer: null, memberCount: 3, lastSeq: 0, lastMessage: null, lastMessageAt: null, createdAt: iso(500), canSend: true, ...overrides };
+  return {
+    id: "c1",
+    type: "group",
+    title: "周末爬山",
+    peer: null,
+    memberCount: 3,
+    lastSeq: 0,
+    lastMessage: null,
+    lastMessageAt: null,
+    createdAt: iso(500),
+    canSend: true,
+    unreadCount: 0,
+    ...overrides,
+  };
 }
 
 function message(seq: number, overrides: Partial<Message> = {}): Message {
@@ -75,6 +90,11 @@ async function mountPage(query = "") {
   return wrapper;
 }
 
+/** 会话列表中标题包含 title 的一项。 */
+const itemOf = (title: string) => Array.from(document.querySelectorAll('ul[aria-label="会话列表"] li')).find(li => li.textContent!.includes(title))!;
+/** 这一项的未读气泡文字，没有气泡时为 null。 */
+const badge = (title: string) => itemOf(title).querySelector('[aria-label$="条未读"]')?.textContent ?? null;
+
 const buttonOf = (root: ParentNode, text: string) => Array.from(root.querySelectorAll<HTMLButtonElement>("button")).find(button => button.textContent!.trim() === text);
 
 describe("聊天页", () => {
@@ -98,6 +118,44 @@ describe("聊天页", () => {
     expect(list.textContent).toContain("消息 1");
     expect(list.textContent).toContain("消息 2");
     expect(list.textContent).toContain("Bob");
+    expect(document.querySelector("h2")!.textContent).toContain("周末爬山");
+  });
+
+  it("往上翻历史时来了新消息不标为已读，滚回底部后才标", async () => {
+    setup([GROUP]);
+    mocks.api.markRead.mockResolvedValue({});
+    await mountPage();
+    // jsdom 没有布局：手动设置滚动尺寸，模拟停在上方（距底部 700px）。
+    const box = document.querySelector<HTMLElement>('[aria-label="消息列表"]')!;
+    Object.defineProperty(box, "scrollHeight", { configurable: true, value: 1000 });
+    Object.defineProperty(box, "clientHeight", { configurable: true, value: 300 });
+    box.scrollTop = 0;
+
+    // 与 socket store 收到 message.created 时的处理相同。
+    const incoming = message(3);
+    useMessagesStore().receive(incoming);
+    useConversationsStore().receive(incoming);
+    await flushPromises();
+    expect(badge("周末爬山")).toBe("1");
+    expect(mocks.api.markRead).not.toHaveBeenCalled();
+
+    box.scrollTop = 700;
+    box.dispatchEvent(new Event("scroll"));
+    await flushPromises();
+    expect(mocks.api.markRead).toHaveBeenCalledWith("c1", 3);
+    expect(badge("周末爬山")).toBeNull();
+  });
+
+  it("从别的页面回到聊天页时，打开上次的会话而不是列表第一项", async () => {
+    setup();
+    const first = await mountPage();
+    expect(document.querySelector("h2")!.textContent).toContain("Carol");
+    itemOf("周末爬山").querySelector("button")!.click();
+    await flushPromises();
+    first.unmount();
+
+    await mountPage();
+
     expect(document.querySelector("h2")!.textContent).toContain("周末爬山");
   });
 
@@ -177,6 +235,30 @@ describe("聊天页", () => {
     expect(document.body.textContent).toContain("会话不存在或你不是成员");
     // 同时刷新会话列表（与页面加载时的刷新合并为一次请求）
     expect(mocks.api.listConversations).toHaveBeenCalled();
+  });
+
+  it("未读：列表显示气泡，打开会话后标为已读；别的会话来了消息气泡加一，自己发的不算", async () => {
+    setup([DIRECT, { ...GROUP, unreadCount: 3 }]);
+    mocks.api.markRead.mockResolvedValue({});
+    await mountPage();
+
+    // 默认打开最近的私聊，群聊在后台，显示 3 条未读。
+    expect(badge("周末爬山")).toBe("3");
+    expect(mocks.api.markRead).not.toHaveBeenCalled();
+
+    itemOf("周末爬山").querySelector("button")!.click();
+    await flushPromises();
+    expect(mocks.api.markRead).toHaveBeenCalledWith("c1", 2);
+    expect(badge("周末爬山")).toBeNull();
+
+    const conversations = useConversationsStore();
+    conversations.receive(message(2, { id: "x2", conversationId: "c2", sender: CAROL }));
+    conversations.receive(message(3, { id: "x3", conversationId: "c2", sender: CAROL }));
+    await flushPromises();
+    expect(badge("Carol")).toBe("2");
+    conversations.receive(message(4, { id: "x4", conversationId: "c2", sender: ALICE }));
+    await flushPromises();
+    expect(badge("Carol")).toBeNull();
   });
 
   it("没有会话时提示添加好友", async () => {

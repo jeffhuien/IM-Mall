@@ -51,6 +51,8 @@ class ConversationSummary(ApiModel):
     created_at: UtcDatetime
     # 私聊：双方仍是好友；群聊：总是 true。
     can_send: bool
+    # 当前用户的未读数：last_seq - 自己的已读位置。自己发的消息不计入。
+    unread_count: int
 
 
 class ConversationDetail(ConversationSummary):
@@ -75,3 +77,15 @@ class CreateGroup(ApiModel):
 
 
 CreateConversation = Annotated[CreateDirect | CreateGroup, Field(discriminator="type")]
+
+
+class MarkRead(ApiModel):
+    seq: int = Field(ge=0, description="读到的消息 seq；大于会话 last_seq 时按 last_seq 处理")
+
+
+class ReadState(ApiModel):
+    """已读位置；也是实时事件 conversation.read 的载荷（同步到自己的其他连接）。"""
+
+    conversation_id: UUID
+    last_read_seq: int
+    unread_count: int

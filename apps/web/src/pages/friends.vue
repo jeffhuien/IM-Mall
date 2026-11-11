@@ -1,7 +1,8 @@
 <script lang="ts">
 // 由 ui-design/pages/friends.html 移植：模板与样式类保持与原型一致，数据换成真实接口（docs/design/P1-03）：
 // 好友列表、收到 / 发出的申请、按昵称或用户名查找、发送申请、同意 / 拒绝、删除好友。
-// 备注、分组、黑名单、群聊、在线状态暂无接口：备注、分组、黑名单只保存在本页内存中，群聊为空，在线状态一律显示离线。
+// 群聊列表来自会话列表（conversations store），群资料读会话详情。
+// 备注、分组、黑名单、在线状态暂无接口：备注、分组、黑名单只保存在本页内存中，在线状态一律显示离线。
 import type { UserBrief } from "@im-mall/api-client";
 
 interface ContactUser {
@@ -72,7 +73,7 @@ const isToday = (iso: string) => new Date(iso).toDateString() === new Date().toD
 </script>
 
 <script setup lang="ts">
-import { type FriendRequest, type FriendRequestStatus, listDemoAccounts, listFriendRequests, type Relation, searchUsers, type UserSearchResult } from "@im-mall/api-client";
+import { type ConversationDetail, type ConversationSummary, type FriendRequest, type FriendRequestStatus, getConversation, listDemoAccounts, listFriendRequests, type Relation, searchUsers, type UserSearchResult } from "@im-mall/api-client";
 
 type View = "friend" | "group" | "requests" | "add" | null;
 type RelationView = "self" | "friend" | "incoming" | "sent" | "none";
@@ -86,15 +87,6 @@ interface RequestRow {
   time: string;
   createdAt: string;
   status: FriendRequestStatus;
-}
-
-interface GroupInfo {
-  id: string;
-  name: string;
-  groupNo: string;
-  owner: string;
-  members: string[];
-  announcement: string;
 }
 
 const go = useGo();
@@ -176,16 +168,18 @@ const friendGroups = computed(() => {
 const friendCount = computed(() => (listState.value === "empty" ? 0 : friends.value.filter(f => f.group !== BLOCKED).length));
 const isFriend = (id: string) => friends.value.some(f => f.id === id);
 
-// 群聊暂无接口
-const groups: GroupInfo[] = [];
+// ---------- 群聊：会话列表里的群聊，按群名排序 ----------
+const { conversations } = storeToRefs(conversationsStore);
+const groupName = (g: ConversationSummary) => g.title ?? "群聊";
+const groups = computed(() => conversations.value.filter(c => c.type === "group").toSorted((a, b) => groupName(a).localeCompare(groupName(b), "zh-CN")));
 const filteredGroups = computed(() => {
   const k = listKeyword.value.trim().toLowerCase();
-  return groups.filter(g => !k || g.name.toLowerCase().includes(k));
+  return groups.value.filter(g => !k || groupName(g).toLowerCase().includes(k));
 });
 const tab = ref<"friends" | "groups">("friends");
 const tabs = computed(() => [
   { value: "friends" as const, label: "好友", count: friendCount.value },
-  { value: "groups" as const, label: "群聊", count: groups.length },
+  { value: "groups" as const, label: "群聊", count: groups.value.length },
 ]);
 
 // ---------- 当前视图 ----------
@@ -216,8 +210,21 @@ function onPlusCommand(cmd: string) {
   else go("/group-create");
 }
 const selectedFriend = computed(() => (view.value === "friend" ? friends.value.find(f => f.id === selectedId.value) : undefined));
-const selectedGroup = computed(() => (view.value === "group" ? groups.find(g => g.id === selectedId.value) : undefined));
-const mutualGroups = computed(() => groups.filter(g => g.members.includes(selectedId.value)));
+const selectedGroup = computed(() => (view.value === "group" ? groups.value.find(g => g.id === selectedId.value) : undefined));
+// 群成员与群主在会话详情里，选中群聊时读取。
+const groupDetail = ref<ConversationDetail | null>(null);
+watch([view, selectedId], async ([v, id]) => {
+  groupDetail.value = null;
+  if (v !== "group" || !id) return;
+  try {
+    const detail = await getConversation(id);
+    if (selectedId.value !== id) return; // 已经切到别的群
+    for (const m of detail.members) ensureUser(m, m.id === me.value);
+    groupDetail.value = detail;
+  } catch (error) {
+    if (selectedId.value === id) toast(describeError(error), "error");
+  }
+});
 const detailTitle = computed(() => {
   if (view.value === "requests") return "新的朋友";
   if (view.value === "add") return "添加好友";
@@ -455,10 +462,28 @@ async function sendRequest() {
   }
 }
 
+// 聊天页“重新添加好友”跳转过来（/friends?add=用户名）：按用户名查到对方；还没有申请时直接打开申请弹窗，
+// 已申请或对方已向我申请时停在查找结果上，按钮显示“等待验证”或“同意对方申请”。
+const route = useRoute();
+const router = useRouter();
+async function addFromQuery(username: string) {
+  void router.replace({ query: {} }); // 刷新页面时不再重复弹出
+  select("add");
+  searchMode.value = "username";
+  searchText.value = username;
+  lastQuery.value = username;
+  page.value = 1;
+  await fetchPage();
+  const target = searchResults.value[0];
+  if (target?.relation === "none") openAdd(target.id);
+}
+
 onMounted(() => {
   refresh().catch(error => toast(describeError(error), "error"));
+  conversationsStore.refresh().catch(() => {});
   void loadRequests();
   void loadRecommends();
+  if (typeof route.query.add === "string" && route.query.add) void addFromQuery(route.query.add);
 });
 </script>
 
@@ -576,10 +601,10 @@ onMounted(() => {
           <button type="button" @click="select('group', g.id)" :aria-current="view === 'group' && selectedId === g.id ? 'true' : undefined"
                   class="flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors"
                   :class="view === 'group' && selectedId === g.id ? 'bg-primary-50' : 'hover:bg-slate-100'">
-            <span class="flex h-10 w-10 flex-none items-center justify-center rounded-xl bg-primary-600 text-sm font-bold text-white" aria-hidden="true">{{ g.name.charAt(0) }}</span>
+            <span class="flex h-10 w-10 flex-none items-center justify-center rounded-xl bg-primary-600 text-sm font-bold text-white" aria-hidden="true">{{ groupName(g).charAt(0) }}</span>
             <span class="flex min-w-0 flex-1 flex-col">
-              <span class="truncate text-[15px] font-medium">{{ g.name }}</span>
-              <span class="truncate text-xs text-subtle">{{ g.members.length }} 人<span v-if="g.owner === me"> · 我创建的</span></span>
+              <span class="truncate text-[15px] font-medium">{{ groupName(g) }}</span>
+              <span class="truncate text-xs text-subtle">{{ g.memberCount }} 人</span>
             </span>
           </button>
         </li>
@@ -643,13 +668,6 @@ onMounted(() => {
                 </el-select>
               </dd>
             </div>
-            <div class="info-row">
-              <dt>共同群聊</dt>
-              <dd class="flex flex-wrap gap-1.5">
-                <el-tag v-for="g in mutualGroups" :key="g.id" type="info" effect="plain" class="cursor-pointer" @click="select('group', g.id)">{{ g.name }}</el-tag>
-                <span v-if="!mutualGroups.length" class="text-subtle">暂无</span>
-              </dd>
-            </div>
             <div class="info-row"><dt>来源</dt><dd class="text-muted">{{ selectedFriend.source }}</dd></div>
             <div class="info-row"><dt>成为好友</dt><dd class="text-muted">{{ selectedFriend.since }}</dd></div>
           </dl>
@@ -672,28 +690,24 @@ onMounted(() => {
         <!-- 群聊资料 -->
         <div v-else-if="view === 'group' && selectedGroup" class="mx-auto flex max-w-[600px] flex-col gap-4">
           <div class="flex flex-col items-center gap-4 rounded-2xl bg-white px-6 py-7 text-center sm:flex-row sm:text-left">
-            <span class="flex h-20 w-20 flex-none items-center justify-center rounded-3xl bg-primary-600 text-2xl font-bold text-white" aria-hidden="true">{{ selectedGroup.name.charAt(0) }}</span>
+            <span class="flex h-20 w-20 flex-none items-center justify-center rounded-3xl bg-primary-600 text-2xl font-bold text-white" aria-hidden="true">{{ groupName(selectedGroup).charAt(0) }}</span>
             <div class="flex min-w-0 flex-1 flex-col gap-1">
-              <p class="truncate font-display text-xl font-semibold">{{ selectedGroup.name }}</p>
-              <p class="text-sm text-subtle">群号 {{ selectedGroup.groupNo }} · {{ selectedGroup.members.length }} 名成员</p>
-              <p class="text-sm text-muted">群主：{{ users[selectedGroup.owner].name }}<span v-if="selectedGroup.owner === me">（我）</span></p>
+              <p class="truncate font-display text-xl font-semibold">{{ groupName(selectedGroup) }}</p>
+              <p class="text-sm text-subtle">{{ selectedGroup.memberCount }} 名成员</p>
+              <p v-if="groupDetail" class="text-sm text-muted">群主：{{ users[groupDetail.creatorId]?.name }}<span v-if="groupDetail.creatorId === me">（我）</span></p>
             </div>
-            <el-button type="primary" size="large" tag="a" href="/" :icon="icons.ChatDotRound">发消息</el-button>
+            <el-button type="primary" size="large" :icon="icons.ChatDotRound" @click="go('/?c=' + selectedGroup.id)">发消息</el-button>
           </div>
 
           <div class="rounded-2xl bg-white p-4">
             <p class="text-[15px] font-semibold">群成员</p>
-            <ul class="mt-3 grid grid-cols-4 gap-x-2 gap-y-3 sm:grid-cols-6">
-              <li v-for="id in selectedGroup.members" :key="id" class="flex min-w-0 flex-col items-center gap-1">
-                <span class="flex h-11 w-11 items-center justify-center rounded-full text-sm font-bold" :class="users[id].avatar" aria-hidden="true">{{ initialOf(id) }}</span>
-                <span class="w-full truncate text-center text-xs text-muted">{{ users[id].name }}</span>
+            <ul v-if="groupDetail" class="mt-3 grid grid-cols-4 gap-x-2 gap-y-3 sm:grid-cols-6">
+              <li v-for="m in groupDetail.members" :key="m.id" class="flex min-w-0 flex-col items-center gap-1">
+                <span class="flex h-11 w-11 items-center justify-center rounded-full text-sm font-bold" :class="users[m.id]?.avatar" aria-hidden="true">{{ initialOf(m.id) }}</span>
+                <span class="w-full truncate text-center text-xs text-muted">{{ users[m.id]?.name }}</span>
               </li>
             </ul>
-          </div>
-
-          <div class="flex flex-col gap-2">
-            <span class="px-1 text-[13px] text-subtle">群公告</span>
-            <p class="rounded-2xl bg-white p-4 text-sm leading-relaxed" :class="selectedGroup.announcement ? '' : 'text-subtle'">{{ selectedGroup.announcement || '暂无群公告' }}</p>
+            <p v-else class="mt-3 text-sm text-subtle">加载中…</p>
           </div>
         </div>
 

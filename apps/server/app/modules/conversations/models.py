@@ -1,7 +1,8 @@
 """会话与会话成员（docs/design/P1-04 4.1、4.2 节）。
 
 conversations.last_seq 是会话内消息序号的分配器：发消息时在会话行锁内加 1（P1-04 2.4 节）。
-所有授权与实时投递对象都以 conversation_members 为准。
+所有授权与实时投递对象都以 conversation_members 为准；
+成员行上的 last_read_seq 记录已读位置（2.10 节）。
 """
 
 import uuid
@@ -99,4 +100,9 @@ class ConversationMember(Base):
         UtcDateTime,
         server_default=text("CURRENT_TIMESTAMP(6)"),
         comment="加入时间（UTC）；P1 中等于会话创建时间",
+    )
+    last_read_seq: Mapped[int] = mapped_column(
+        BigInteger,
+        server_default=text("0"),
+        comment="已读到的消息序号；未读数 = 会话 last_seq - 它。发消息时推进到自己这条",
     )
