@@ -13,10 +13,10 @@
   "dependencies": {
     "@element-plus/icons-vue": "catalog:",
     "@im-mall/api-client": "workspace:*",
-    "@im-mall/im-core": "workspace:*",
     "@vueuse/core": "catalog:",
     "element-plus": "catalog:",
     "pinia": "catalog:",
+    "socket.io-client": "catalog:",
     "vue": "catalog:",
     "vue-router": "catalog:"
   },

@@ -1,12 +1,10 @@
 <script setup lang="ts">
-import { ErrorCode } from "@im-mall/api-client";
-import { ApiError, type ConversationDetail, type ConversationSummary } from "@im-mall/im-core";
+import { ApiError, type ConversationDetail, type ConversationSummary, ErrorCode, getConversation } from "@im-mall/api-client";
 import type { InputInstance } from "element-plus";
-import { conversationsApi } from "~/api/client";
 
 // 由 ui-design/pages/chat.html 移植：布局与样式类与原型一致，会话、消息与发送接真实接口（docs/design/P1-04 7.4 节）。
 // 原型里后端暂不支持的功能（通话、语音、图片与文件、商品卡、撤回转发、置顶免打扰、未读、机器人）先不提供。
-// 去重、缺口补齐、发送状态对账都在 im-core 中，这里只负责展示。
+// 去重、缺口补齐、发送状态都在 messages store 中，这里只负责展示。
 
 const MAX_LENGTH = 2000;
 const emojis = ["😀", "😄", "😂", "🥹", "😊", "😍", "🤔", "😎", "😭", "😅", "🙃", "😴", "👍", "👏", "🙏", "💪", "🎉", "❤️", "🔥", "✨", "👌", "🤝", "☕", "🌧️"];
@@ -39,7 +37,7 @@ const { user } = storeToRefs(useAuthStore());
 const conversationsStore = useConversationsStore();
 const { status: listStatus, conversations } = storeToRefs(conversationsStore);
 const messagesStore = useMessagesStore();
-const { disconnected } = storeToRefs(useRealtimeStore());
+const { disconnected } = storeToRefs(useSocketStore());
 const { sendMode } = storeToRefs(useShellStore());
 
 const myId = computed(() => user.value?.id ?? "");
@@ -76,7 +74,8 @@ const active = computed<ConversationSummary | ConversationDetail | null>(() => {
   if (!activeId.value) return null;
   return conversations.value.find(c => c.id === activeId.value) ?? (detail.value?.id === activeId.value ? detail.value : null);
 });
-const snapshot = computed(() => messagesStore.snapshotOf(activeId.value));
+/** 当前会话的消息、发送中的消息与加载状态。 */
+const thread = computed(() => messagesStore.stateOf(activeId.value));
 const members = computed(() => (detail.value?.id === activeId.value ? detail.value.members : []));
 const canSend = computed(() => active.value?.canSend ?? false);
 
@@ -86,7 +85,7 @@ async function enter(id: string) {
   loadFailed.value = false;
   try {
     // 详情用于成员列表与没有消息的私聊（不在会话列表中）；消息加载最新一页，已加载过则补齐。
-    const [loaded] = await Promise.all([conversationsApi.getConversation(id), messagesStore.open(id)]);
+    const [loaded] = await Promise.all([getConversation(id), messagesStore.open(id)]);
     if (activeId.value === id) detail.value = loaded;
   } catch (error) {
     if (activeId.value !== id) return;
@@ -185,7 +184,7 @@ const rows = computed<Row[]>(() => {
     out.push({ kind: "day", key: "d-" + key, label: formatDayLabel(iso) });
   };
   const me = user.value;
-  for (const m of snapshot.value.messages) {
+  for (const m of thread.value.messages) {
     markDay(m.createdAt, m.id);
     const mine = m.sender.id === myId.value;
     out.push({
@@ -202,7 +201,7 @@ const rows = computed<Row[]>(() => {
     });
   }
   // 尚未确认的消息按发送顺序显示在末尾
-  for (const p of snapshot.value.pending) {
+  for (const p of thread.value.pending) {
     markDay(p.createdAt, p.clientMessageId);
     out.push({
       kind: "msg",
@@ -248,7 +247,7 @@ watch(
 );
 // 首次加载完成后停在底部
 watch(
-  () => [activeId.value, snapshot.value.status] as const,
+  () => [activeId.value, thread.value.status] as const,
   ([id, status]) => {
     if (id && status === "ready") scrollToBottom();
   },
@@ -486,10 +485,10 @@ watch(focused, value => {
         <div ref="msgBox" class="scroll-y flex-1 px-3 py-4 md:px-5" aria-live="polite" aria-label="消息列表" @scroll="onScroll">
           <div class="mx-auto flex max-w-[820px] flex-col gap-4">
             <div class="flex justify-center">
-              <el-button v-if="snapshot.hasMoreBefore" link type="primary" :loading="snapshot.loadingBefore" @click="loadOlder">{{ snapshot.loadingBefore ? '加载中…' : '查看更早的消息' }}</el-button>
-              <span v-else-if="snapshot.status === 'loading' && !snapshot.messages.length" class="pt-16 text-sm text-subtle">加载中…</span>
-              <span v-else-if="snapshot.messages.length" class="text-xs text-subtle">没有更早的消息了</span>
-              <span v-else-if="!snapshot.pending.length" class="pt-16 text-sm text-subtle">还没有消息，打个招呼吧</span>
+              <el-button v-if="thread.hasMoreBefore" link type="primary" :loading="thread.loadingBefore" @click="loadOlder">{{ thread.loadingBefore ? '加载中…' : '查看更早的消息' }}</el-button>
+              <span v-else-if="thread.status === 'loading' && !thread.messages.length" class="pt-16 text-sm text-subtle">加载中…</span>
+              <span v-else-if="thread.messages.length" class="text-xs text-subtle">没有更早的消息了</span>
+              <span v-else-if="!thread.pending.length" class="pt-16 text-sm text-subtle">还没有消息，打个招呼吧</span>
             </div>
 
             <template v-for="row in rows" :key="row.key">

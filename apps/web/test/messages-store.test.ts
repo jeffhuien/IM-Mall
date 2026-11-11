@@ -1,0 +1,155 @@
+import { ApiError, ErrorCode, type Message, type MessagePage } from "@im-mall/api-client";
+import { flushPromises } from "@vue/test-utils";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { useConversationsStore } from "../src/stores/conversations";
+import { useMessagesStore } from "../src/stores/messages";
+import { useSocketStore } from "../src/stores/socket";
+
+const { listMessages } = vi.hoisted(() => ({ listMessages: vi.fn() }));
+
+vi.mock("@im-mall/api-client", async importOriginal => ({
+  ...(await importOriginal<typeof import("@im-mall/api-client")>()),
+  listMessages,
+  listConversations: async () => [],
+}));
+
+const BOB = { id: "u-bob", username: "bob", displayName: "Bob" };
+
+function message(seq: number, clientMessageId = "cm" + seq): Message {
+  return { id: "m" + seq, conversationId: "c1", seq, sender: BOB, clientMessageId, content: "消息 " + seq, createdAt: new Date(2026, 0, 1, 0, seq).toISOString() };
+}
+
+function page(seqs: number[], hasMore = false): MessagePage {
+  return { rows: seqs.map(seq => message(seq)), hasMore, nextCursor: null };
+}
+
+const seqsOf = (store: ReturnType<typeof useMessagesStore>) => store.stateOf("c1").messages.map(m => m.seq);
+
+/** 打开会话 c1：最新一页是 1、2，随后的补齐没有新消息。 */
+async function openWith12() {
+  const store = useMessagesStore();
+  listMessages.mockResolvedValueOnce(page([1, 2])).mockResolvedValueOnce(page([]));
+  await store.open("c1");
+  listMessages.mockClear();
+  return store;
+}
+
+afterEach(() => {
+  listMessages.mockReset();
+});
+
+describe("收到消息", () => {
+  it("seq 正好接在末尾就追加；重复的忽略", async () => {
+    const store = await openWith12();
+
+    store.receive(message(3));
+    store.receive(message(3));
+    store.receive(message(2));
+
+    expect(seqsOf(store)).toEqual([1, 2, 3]);
+    expect(listMessages).not.toHaveBeenCalled();
+  });
+
+  it("中间有缺口：按 after=末尾 seq 补齐，不会先显示后面的消息", async () => {
+    const store = await openWith12();
+    listMessages.mockResolvedValueOnce(page([3, 4, 5]));
+
+    store.receive(message(5));
+    expect(seqsOf(store)).toEqual([1, 2]);
+    await flushPromises();
+
+    expect(listMessages).toHaveBeenCalledWith("c1", { after: 2, limit: 100 });
+    expect(seqsOf(store)).toEqual([1, 2, 3, 4, 5]);
+  });
+
+  it("补齐期间又发现缺口：结束后再补一次", async () => {
+    const store = await openWith12();
+    let release!: (value: MessagePage) => void;
+    listMessages.mockReturnValueOnce(new Promise(resolve => (release = resolve))).mockResolvedValueOnce(page([5, 6]));
+
+    store.receive(message(4)); // 缺 3，开始补齐
+    store.receive(message(6)); // 补齐请求还没返回，又发现缺口
+    release(page([3, 4]));
+    await flushPromises();
+
+    expect(listMessages).toHaveBeenNthCalledWith(2, "c1", { after: 4, limit: 100 });
+    expect(seqsOf(store)).toEqual([1, 2, 3, 4, 5, 6]);
+  });
+
+  it("补齐一页页拉取，直到没有更多", async () => {
+    const store = await openWith12();
+    listMessages.mockResolvedValueOnce(page([3, 4], true)).mockResolvedValueOnce(page([5]));
+
+    await store.catchUp("c1");
+
+    expect(listMessages.mock.calls.map(call => call[1])).toEqual([
+      { after: 2, limit: 100 },
+      { after: 4, limit: 100 },
+    ]);
+    expect(seqsOf(store)).toEqual([1, 2, 3, 4, 5]);
+  });
+
+  it("没打开过的会话不保存消息", () => {
+    const store = useMessagesStore();
+    store.receive(message(1));
+    expect(store.stateOf("c1").status).toBe("idle");
+    expect(store.stateOf("c1").messages).toEqual([]);
+  });
+});
+
+describe("发送", () => {
+  it("同一会话逐条发送：上一条确认后才发下一条", async () => {
+    const store = await openWith12();
+    const acks: ((m: Message) => void)[] = [];
+    const send = vi.spyOn(useSocketStore(), "sendMessage").mockImplementation(() => new Promise(resolve => acks.push(resolve)));
+
+    store.send("c1", "第一条");
+    store.send("c1", "第二条");
+    await flushPromises();
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(store.stateOf("c1").pending.map(p => p.state)).toEqual(["sending", "sending"]);
+
+    const first = send.mock.calls[0]![0];
+    acks[0]!({ ...message(3, first.clientMessageId), content: "第一条" });
+    await flushPromises();
+
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(send.mock.calls[1]![0].content).toBe("第二条");
+    // 确认的那条成为正式消息，pending 只剩第二条
+    expect(seqsOf(store)).toEqual([1, 2, 3]);
+    expect(store.stateOf("c1").pending.map(p => p.content)).toEqual(["第二条"]);
+  });
+
+  it("失败后保留在 pending 里显示原因；403000 时会话改为不能发送", async () => {
+    const store = await openWith12();
+    const conversations = useConversationsStore();
+    conversations.conversations = [
+      { id: "c1", type: "direct", title: null, peer: BOB, memberCount: 2, lastSeq: 2, lastMessage: null, lastMessageAt: null, createdAt: "2026-01-01T00:00:00.000000Z", canSend: true },
+    ];
+    vi.spyOn(useSocketStore(), "sendMessage").mockRejectedValue(new ApiError(403, ErrorCode.FORBIDDEN, "你们已不是好友，不能发送消息"));
+
+    store.send("c1", "在吗");
+    await flushPromises();
+
+    expect(store.stateOf("c1").pending[0]).toMatchObject({ state: "failed", error: "你们已不是好友，不能发送消息" });
+    expect(conversations.conversations[0]!.canSend).toBe(false);
+  });
+
+  it("加载期间发出的消息，加载完成后出现在列表里时从 pending 去掉", async () => {
+    const store = useMessagesStore();
+    let release!: (value: MessagePage) => void;
+    listMessages.mockReturnValueOnce(new Promise(resolve => (release = resolve))).mockResolvedValueOnce(page([]));
+    // 确认迟迟不到：只靠加载结果把 pending 去掉
+    vi.spyOn(useSocketStore(), "sendMessage").mockReturnValue(new Promise(() => {}));
+
+    const opening = store.open("c1");
+    store.send("c1", "hi");
+    const clientMessageId = store.stateOf("c1").pending[0]!.clientMessageId;
+    // 服务端已经写入这条消息：最新一页里包含它
+    release({ rows: [message(1), message(2), message(3, clientMessageId)], hasMore: false, nextCursor: null });
+    await opening;
+
+    expect(seqsOf(store)).toEqual([1, 2, 3]);
+    expect(store.stateOf("c1").pending).toEqual([]);
+  });
+});

@@ -1,43 +1,209 @@
-import type { MessagesSnapshot } from "@im-mall/im-core";
-import { messageStore } from "~/api/client";
+import * as api from "@im-mall/api-client";
+import type { Message } from "@im-mall/api-client";
+
+/** 已发出、还没收到服务端确认的消息。 */
+export interface PendingMessage {
+  clientMessageId: string;
+  content: string;
+  /** 本地时间，只用于显示。 */
+  createdAt: string;
+  state: "sending" | "failed";
+  /** 失败原因（服务端的 msg 或“网络异常”）。 */
+  error: string | null;
+}
+
+/** 一个会话的消息。 */
+export interface ConversationMessages {
+  status: "idle" | "loading" | "ready" | "error";
+  /** 按 seq 升序、连续、不重复。 */
+  messages: Message[];
+  /** 还没确认的消息，按发送顺序显示在末尾。 */
+  pending: PendingMessage[];
+  hasMoreBefore: boolean;
+  loadingBefore: boolean;
+}
+
+const PAGE_SIZE = 50;
+const CATCH_UP_PAGE_SIZE = 100;
+const EMPTY: ConversationMessages = { status: "idle", messages: [], pending: [], hasMoreBefore: false, loadingBefore: false };
+
+function lastSeq(conv: ConversationMessages): number {
+  return conv.messages.at(-1)?.seq ?? 0;
+}
 
 /**
- * 各会话的消息与发送状态（docs/design/P1-04 7.3 节）。去重、缺口补齐、发送状态对账都在 im-core 的
- * MessageStore 中，Vue 组件不重复实现；这个 store 按会话订阅它的快照并同步为响应式状态。
+ * 各会话的消息、发送状态与补齐（docs/design/P1-04 7.3 节，规则见前端架构方案第 5 节）。
+ *
+ * - 收到的消息 seq 正好接在末尾就追加；中间有缺口就按 after=末尾 seq 补齐，补齐结果里已经包含这条。
+ * - 同一会话的消息逐条发送，保证到达服务端的顺序与发送顺序一致。
  */
 export const useMessagesStore = defineStore("messages", () => {
-  const snapshots = shallowRef<Record<string, MessagesSnapshot>>({});
-  const subscribed = new Set<string>();
+  /** 打开过的会话，key 为会话 ID。 */
+  const byConversation = ref<Record<string, ConversationMessages>>({});
 
-  /** 每个会话只订阅一次，应用存续期间不取消；退出登录时 MessageStore.clear 会通知回到初始状态。 */
-  function watchConversation(id: string) {
-    if (subscribed.has(id)) return;
-    subscribed.add(id);
-    messageStore.subscribe(id, () => {
-      snapshots.value = { ...snapshots.value, [id]: messageStore.getSnapshot(id) };
+  // 下面三个只在 store 内部使用，不是界面状态，所以不放进 ref。
+  /** 进行中的补齐：同一会话只跑一个。 */
+  const catchingUp = new Map<string, Promise<void>>();
+  /** 补齐期间又发现了缺口：补齐结束后再补一次。 */
+  const catchUpAgain = new Set<string>();
+  /** 每个会话的发送队列：上一条发完再发下一条。 */
+  const sendQueues = new Map<string, Promise<void>>();
+
+  /** 页面读取用：没打开过的会话返回空状态。 */
+  function stateOf(conversationId: string | null): ConversationMessages {
+    return (conversationId && byConversation.value[conversationId]) || EMPTY;
+  }
+
+  function entryOf(conversationId: string): ConversationMessages {
+    byConversation.value[conversationId] ??= { status: "idle", messages: [], pending: [], hasMoreBefore: false, loadingBefore: false };
+    // 从 ref 里重新读取，拿到的是响应式对象，修改它界面才会更新。
+    return byConversation.value[conversationId]!;
+  }
+
+  /** 消息已经出现在列表里的，从 pending 中去掉。 */
+  function dropConfirmed(conv: ConversationMessages, messages: Message[]) {
+    const confirmed = new Set(messages.map(item => item.clientMessageId));
+    if (conv.pending.some(item => confirmed.has(item.clientMessageId))) conv.pending = conv.pending.filter(item => !confirmed.has(item.clientMessageId));
+  }
+
+  /** 把补齐拉到的消息接到末尾，跳过已经有的。 */
+  function appendNewer(conv: ConversationMessages, messages: Message[]) {
+    const newer = messages.filter(item => item.seq > lastSeq(conv));
+    conv.messages.push(...newer);
+    dropConfirmed(conv, newer);
+  }
+
+  /** 打开会话：第一次加载最新一页，之后再打开时补齐。 */
+  async function open(conversationId: string) {
+    const conv = entryOf(conversationId);
+    if (conv.status === "ready") return catchUp(conversationId);
+    if (conv.status === "loading") return;
+    conv.status = "loading";
+    try {
+      const page = await api.listMessages(conversationId, { limit: PAGE_SIZE });
+      conv.messages = page.rows;
+      conv.hasMoreBefore = page.hasMore;
+      conv.status = "ready";
+      dropConfirmed(conv, page.rows);
+    } catch (error) {
+      conv.status = "error";
+      throw error;
+    }
+    // 加载期间到达的实时消息被忽略了，补齐一次把它们取回来。
+    await catchUp(conversationId);
+  }
+
+  /** 向上翻页：加载更早的一页。 */
+  async function loadOlder(conversationId: string) {
+    const conv = byConversation.value[conversationId];
+    const first = conv?.messages[0];
+    if (!conv || !first || conv.status !== "ready" || conv.loadingBefore || !conv.hasMoreBefore) return;
+    conv.loadingBefore = true;
+    try {
+      const page = await api.listMessages(conversationId, { before: first.seq, limit: PAGE_SIZE });
+      conv.messages.unshift(...page.rows);
+      conv.hasMoreBefore = page.hasMore;
+    } finally {
+      conv.loadingBefore = false;
+    }
+  }
+
+  /** 补齐：按 after=末尾 seq 一页页拉取，直到没有更多。 */
+  function catchUp(conversationId: string): Promise<void> {
+    const conv = byConversation.value[conversationId];
+    if (!conv || conv.status !== "ready") return Promise.resolve();
+    const running = catchingUp.get(conversationId);
+    if (running) {
+      catchUpAgain.add(conversationId);
+      return running;
+    }
+    const task = (async () => {
+      do {
+        catchUpAgain.delete(conversationId);
+        let hasMore = true;
+        while (hasMore) {
+          const page = await api.listMessages(conversationId, { after: lastSeq(conv), limit: CATCH_UP_PAGE_SIZE });
+          appendNewer(conv, page.rows);
+          hasMore = page.hasMore;
+        }
+      } while (catchUpAgain.has(conversationId));
+    })().finally(() => {
+      catchingUp.delete(conversationId);
+      catchUpAgain.delete(conversationId);
     });
+    catchingUp.set(conversationId, task);
+    return task;
   }
 
-  /** 读取某个会话的快照；读取时才订阅，所以放进 computed 里使用即可。 */
-  function snapshotOf(id: string | null): MessagesSnapshot {
-    if (!id) return messageStore.getSnapshot("");
-    watchConversation(id);
-    return snapshots.value[id] ?? messageStore.getSnapshot(id);
+  /** 重新连上 Socket 后，对所有打开过的会话补齐；一个会话失败不影响其他会话。 */
+  async function catchUpAll() {
+    await Promise.allSettled(Object.keys(byConversation.value).map(id => catchUp(id)));
   }
 
-  return {
-    snapshotOf,
-    open: (id: string) => {
-      watchConversation(id);
-      return messageStore.open(id);
-    },
-    loadOlder: (id: string) => messageStore.loadOlder(id),
-    catchUp: (id: string) => messageStore.catchUp(id),
-    send: (id: string, content: string) => {
-      watchConversation(id);
-      messageStore.send(id, content);
-    },
-    retry: (id: string, clientMessageId: string) => messageStore.retry(id, clientMessageId),
-    discard: (id: string, clientMessageId: string) => messageStore.discard(id, clientMessageId),
-  };
+  /** 新消息：实时事件和自己发送成功的消息都走这里。 */
+  function receive(message: Message) {
+    const conv = byConversation.value[message.conversationId];
+    // 没打开过、正在加载的会话不处理：打开时会加载最新消息。
+    if (!conv || conv.status !== "ready") return;
+    const last = lastSeq(conv);
+    if (message.seq <= last) return; // 已经有了
+    if (message.seq === last + 1) {
+      conv.messages.push(message);
+      dropConfirmed(conv, [message]);
+    } else {
+      catchUp(message.conversationId).catch(() => {}); // 中间有缺口
+    }
+  }
+
+  /** 发送一条消息：先显示为“发送中”，排进这个会话的发送队列。 */
+  function send(conversationId: string, content: string) {
+    const clientMessageId = crypto.randomUUID();
+    entryOf(conversationId).pending.push({ clientMessageId, content, createdAt: new Date().toISOString(), state: "sending", error: null });
+    enqueue(conversationId, clientMessageId, content);
+  }
+
+  /** 用原来的 clientMessageId 重发：服务端已经写入过时返回原消息，不会重复。 */
+  function retry(conversationId: string, clientMessageId: string) {
+    const item = byConversation.value[conversationId]?.pending.find(p => p.clientMessageId === clientMessageId && p.state === "failed");
+    if (!item) return;
+    item.state = "sending";
+    item.error = null;
+    enqueue(conversationId, clientMessageId, item.content);
+  }
+
+  /** 删除一条发送失败的消息。 */
+  function discard(conversationId: string, clientMessageId: string) {
+    const conv = byConversation.value[conversationId];
+    if (conv) conv.pending = conv.pending.filter(p => !(p.clientMessageId === clientMessageId && p.state === "failed"));
+  }
+
+  function enqueue(conversationId: string, clientMessageId: string, content: string) {
+    const previous = sendQueues.get(conversationId) ?? Promise.resolve();
+    sendQueues.set(
+      conversationId,
+      previous.then(() => deliver(conversationId, clientMessageId, content)),
+    );
+  }
+
+  /** 真正发送一条消息；不会抛错，队列里的下一条照常发送。 */
+  async function deliver(conversationId: string, clientMessageId: string, content: string) {
+    const conv = entryOf(conversationId);
+    try {
+      const message = await useSocketStore().sendMessage({ conversationId, clientMessageId, content });
+      receive(message);
+      useConversationsStore().receive(message);
+      // 会话没加载成功时 receive 不会处理这条消息，pending 要自己去掉；打开会话时会加载到它。
+      if (conv.status !== "ready") conv.pending = conv.pending.filter(p => p.clientMessageId !== clientMessageId);
+    } catch (error) {
+      const item = conv.pending.find(p => p.clientMessageId === clientMessageId);
+      if (item) {
+        item.state = "failed";
+        item.error = error instanceof api.ApiError ? error.message : "网络异常，消息未发送成功";
+      }
+      // 403000：已不是好友，这个私聊不能再发送。
+      if (error instanceof api.ApiError && error.code === api.ErrorCode.FORBIDDEN) useConversationsStore().setCanSend(conversationId, false);
+    }
+  }
+
+  return { byConversation, stateOf, open, loadOlder, catchUp, catchUpAll, receive, send, retry, discard };
 });

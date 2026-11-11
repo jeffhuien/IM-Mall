@@ -1,9 +1,10 @@
-import { ErrorCode } from "@im-mall/api-client";
-import { ApiError, type ConversationDetail, type ConversationSummary, type Message } from "@im-mall/im-core";
+import { ApiError, type ConversationDetail, type ConversationSummary, ErrorCode, type Message } from "@im-mall/api-client";
 import { flushPromises, mount } from "@vue/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createMemoryHistory, createRouter } from "vue-router";
 import ChatPage from "../src/pages/index.vue";
+import { useAuthStore } from "../src/stores/auth";
+import { useSocketStore } from "../src/stores/socket";
 
 const ALICE = { id: "019a6b0e-0000-7000-8000-000000000001", username: "alice", displayName: "Alice" };
 const BOB = { id: "019a6b0e-0000-7000-8000-000000000002", username: "bob", displayName: "Bob" };
@@ -18,20 +19,11 @@ const { mocks } = vi.hoisted(() => ({
   },
 }));
 
-vi.mock("~/api/client", async () => {
-  const { createConversationStore, createMessageStore } = await import("@im-mall/im-core");
-  const conversationStore = createConversationStore(mocks.api as never);
-  return {
-    auth: {
-      getSnapshot: () => ({ status: "authenticated", user: { ...ALICE, email: null } }),
-      subscribe: () => () => {},
-    },
-    conversationsApi: mocks.api,
-    conversationStore,
-    messageStore: createMessageStore(mocks.api as never, { send: mocks.send, onSent: sent => conversationStore.applyMessage(sent) }),
-    realtime: { getSnapshot: () => ({ status: "connected" }), subscribe: () => () => {} },
-  };
-});
+// 会话与消息用真实的 store，只替换接口函数和 Socket 发送，覆盖页面与 store 的配合。
+vi.mock("@im-mall/api-client", async importOriginal => ({
+  ...(await importOriginal<typeof import("@im-mall/api-client")>()),
+  ...mocks.api,
+}));
 
 function summary(overrides: Partial<ConversationSummary>): ConversationSummary {
   return { id: "c1", type: "group", title: "周末爬山", peer: null, memberCount: 3, lastSeq: 0, lastMessage: null, lastMessageAt: null, createdAt: iso(500), canSend: true, ...overrides };
@@ -59,16 +51,17 @@ function setup(rows: ConversationSummary[] = [GROUP, DIRECT]) {
   mocks.api.listMessages.mockResolvedValue({ rows: [message(1), message(2)], hasMore: false, nextCursor: null });
 }
 
-afterEach(async () => {
+afterEach(() => {
   vi.clearAllMocks();
   document.body.innerHTML = "";
-  // mock 里的 store 是模块级单例，清空它们，避免状态在用例之间残留（与退出登录时相同）
-  const client = await import("~/api/client");
-  client.conversationStore.clear();
-  client.messageStore.clear();
 });
 
 async function mountPage(query = "") {
+  // 每个测试都是新的 pinia（test/setup.ts），store 状态不会残留。
+  const auth = useAuthStore();
+  auth.user = { ...ALICE, email: null };
+  auth.status = "authenticated";
+  vi.spyOn(useSocketStore(), "sendMessage").mockImplementation(mocks.send);
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [

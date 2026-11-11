@@ -2,6 +2,12 @@
 // store 和页面只调用这里的函数，不自己判断运行在哪一端。P6 桌面端换一套实现即可。
 import type { TokenStorage } from "@im-mall/api-client";
 
+/** REST 接口的根地址：同源 /api，开发时由 Vite 代理到 FastAPI。桌面端改为 API 的绝对地址。 */
+export const apiBaseUrl = "/api";
+
+/** Socket.IO 与 REST 同源，路径为 /api/socket.io。 */
+export const realtimeEndpoint = { url: location.origin, path: "/api/socket.io" };
+
 const TOKEN_KEY = "im-mall.refresh_token";
 
 /**

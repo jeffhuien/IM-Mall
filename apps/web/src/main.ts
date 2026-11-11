@@ -6,7 +6,7 @@ import { createRouter, createWebHistory } from "vue-router";
 import { routes } from "vue-router/auto-routes";
 import App from "./App.vue";
 import { safeRedirectPath } from "./composables/navigation";
-import { tokenStorage } from "./platform";
+import { apiBaseUrl, tokenStorage } from "./platform";
 import { useAuthStore } from "./stores/auth";
 
 // 样式加载顺序与 ui-design 原型一致：Element Plus 完整样式 → 全局重置与主题变量 → 各页样式 → UnoCSS 工具类。
@@ -30,8 +30,8 @@ const pinia = createPinia();
 setActivePinia(pinia);
 const authStore = useAuthStore();
 
-// 接口层：同源 /api（开发时由 Vite 代理）；refresh token 存在 sessionStorage；登录失效时由 auth store 处理。
-setupApi({ baseUrl: "/api", tokenStorage, onSessionExpired: () => authStore.sessionExpired() });
+// 接口层：接口地址和令牌存储由 platform 提供；登录失效时由 auth store 处理。
+setupApi({ baseUrl: apiBaseUrl, tokenStorage, onSessionExpired: () => authStore.sessionExpired() });
 
 // 每次加载页面都用 refresh token 换一次 access token（access token 只在内存里）。
 const restoring = authStore.restore();

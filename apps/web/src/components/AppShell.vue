@@ -5,10 +5,12 @@ import * as icons from "@element-plus/icons-vue";
 // 浏览器宽度 ≥ 1024px 时应用窗口按“显示尺寸”居中显示，更小时铺满；页面的侧边面板、通话、图片预览等浮层
 // 都放在 #app-window 内部，用 absolute 定位。设置页（/profile）上“设置”显示为当前页，账号菜单不含“个人资料”。
 const route = useRoute();
-// 创建实时连接状态 store：同步断线提示与头像状态点。
-useRealtimeStore();
+// 登录后的页面都套在外壳里：进入时建立实时连接（已连接时不重复连接）。断线时头像上的状态点变灰。
+const socketStore = useSocketStore();
+const { disconnected } = storeToRefs(socketStore);
+onMounted(() => socketStore.connect());
 const shell = useShellStore();
-const { winSize, windowed, winStyle, myStatus, myStatusInfo, connection, chatUnread, me } = storeToRefs(shell);
+const { winSize, windowed, winStyle, myStatus, myStatusInfo, chatUnread, me } = storeToRefs(shell);
 const onMeCommand = useMeCommand();
 const friendsStore = useFriendsStore();
 const { pendingReceived } = storeToRefs(friendsStore);
@@ -16,7 +18,7 @@ const refreshFriends = () => friendsStore.refresh();
 const sizes = WINDOW_SIZES;
 const statuses = USER_STATUSES;
 
-const online = computed(() => connection.value === "online");
+const online = computed(() => !disconnected.value);
 const onProfile = computed(() => route.path === "/profile");
 
 const nav = computed(() => [

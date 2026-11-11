@@ -294,9 +294,6 @@ importers:
       '@im-mall/api-client':
         specifier: workspace:*
         version: link:../../packages/api-client
-      '@im-mall/im-core':
-        specifier: workspace:*
-        version: link:../../packages/im-core
       '@vueuse/core':
         specifier: 'catalog:'
         version: 15.0.0(vue@3.5.44(typescript@6.0.3))
@@ -306,6 +303,9 @@ importers:
       pinia:
         specifier: 'catalog:'
         version: 4.1.0(@vue/devtools-api@8.2.1)(typescript@6.0.3)(vue@3.5.44(typescript@6.0.3))
+      socket.io-client:
+        specifier: 'catalog:'
+        version: 4.8.4(supports-color@10.2.2)
       vue:
         specifier: 'catalog:'
         version: 3.5.44(typescript@6.0.3)
