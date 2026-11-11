@@ -1,213 +1,286 @@
-<script>
+<script lang="ts">
 // 由 ui-design/pages/mall.html 移植：模板、样式类与交互逻辑保持与原型一致。
-import * as ElementPlusIconsVue from "@element-plus/icons-vue";
+// 商城由第三方 MKSaas 提供，尚未接入：嵌入区用与原型相同的模拟商城数据；模块级保存，切换页面后仍在。
+
+interface Product {
+  id: string;
+  title: string;
+  price: string;
+  cat: string;
+  icon: string;
+  tint: string;
+  self: boolean;
+  stock: number;
+  shop: string;
+  specs: string[];
+  desc: string;
+}
+
+interface OrderItem {
+  pid: string;
+  spec: string;
+  qty: number;
+}
+
+type CartItem = OrderItem & { checked: boolean };
+
+type OrderStatus = "unpaid" | "paid" | "shipped" | "done" | "cancelled";
+
+interface Order {
+  no: string;
+  time: string;
+  status: OrderStatus;
+  items: OrderItem[];
+  showTrack: boolean;
+  track: { time: string; text: string }[];
+}
+
+type StoreView = "home" | "cart" | "orders" | "detail";
 
 // ---------- 商城模拟数据（第三方 MKSaas 的内容） ----------
-const products = [
-  { id: 'p1', title: '便携充电宝 20000mAh 双向快充', price: '129.00', cat: '数码', icon: 'Lightning', tint: 'bg-sky-50 text-sky-600', self: true, stock: 86, shop: 'IM Mall 自营', specs: ['曜石黑', '云雾白'], desc: '20000mAh 大容量，支持双向快充，可登机携带。' },
-  { id: 'p2', title: '轻量折叠晴雨伞', price: '59.00', cat: '户外', icon: 'Umbrella', tint: 'bg-orange-50 text-orange-600', self: true, stock: 230, shop: 'IM Mall 自营', specs: ['藏青', '燕麦', '橄榄绿'], desc: '五折轻量设计，晴雨两用，附防水收纳套。' },
-  { id: 'p3', title: '户外防滑徒步鞋', price: '399.00', cat: '户外', icon: 'MapLocation', tint: 'bg-emerald-50 text-emerald-700', self: false, stock: 42, shop: '山野户外旗舰店', specs: ['39', '40', '41', '42', '43'], desc: '防滑橡胶大底，轻度防水，适合郊外徒步。' },
-  { id: 'p4', title: '降噪蓝牙耳机', price: '299.00', cat: '数码', icon: 'Headset', tint: 'bg-violet-50 text-violet-700', self: true, stock: 64, shop: 'IM Mall 自营', specs: ['黑色', '白色'], desc: '主动降噪，单次续航 8 小时。' },
-  { id: 'p5', title: '保温咖啡杯 450ml', price: '89.00', cat: '生活', icon: 'CoffeeCup', tint: 'bg-amber-50 text-amber-700', self: true, stock: 150, shop: 'IM Mall 自营', specs: ['奶白', '雾蓝'], desc: '双层真空保温，单手开盖。' },
-  { id: 'p6', title: '机械键盘 87 键', price: '349.00', cat: '数码', icon: 'Cpu', tint: 'bg-slate-100 text-slate-700', self: false, stock: 20, shop: '键客数码专营店', specs: ['红轴', '茶轴', '青轴'], desc: '87 键紧凑布局，支持热插拔。' },
-  { id: 'p7', title: '双肩电脑包 15.6 寸', price: '199.00', cat: '生活', icon: 'Suitcase', tint: 'bg-rose-50 text-rose-700', self: true, stock: 75, shop: 'IM Mall 自营', specs: ['深灰', '黑色'], desc: '防泼水面料，独立电脑仓。' },
-  { id: 'p8', title: '《深入理解计算机系统》', price: '139.00', cat: '图书', icon: 'Reading', tint: 'bg-teal-50 text-teal-700', self: false, stock: 300, shop: '知行图书专营店', specs: ['平装'], desc: '计算机系统经典教材。' },
+const products: Product[] = [
+  { id: "p1", title: "便携充电宝 20000mAh 双向快充", price: "129.00", cat: "数码", icon: "Lightning", tint: "bg-sky-50 text-sky-600", self: true, stock: 86, shop: "IM Mall 自营", specs: ["曜石黑", "云雾白"], desc: "20000mAh 大容量，支持双向快充，可登机携带。" },
+  { id: "p2", title: "轻量折叠晴雨伞", price: "59.00", cat: "户外", icon: "Umbrella", tint: "bg-orange-50 text-orange-600", self: true, stock: 230, shop: "IM Mall 自营", specs: ["藏青", "燕麦", "橄榄绿"], desc: "五折轻量设计，晴雨两用，附防水收纳套。" },
+  { id: "p3", title: "户外防滑徒步鞋", price: "399.00", cat: "户外", icon: "MapLocation", tint: "bg-emerald-50 text-emerald-700", self: false, stock: 42, shop: "山野户外旗舰店", specs: ["39", "40", "41", "42", "43"], desc: "防滑橡胶大底，轻度防水，适合郊外徒步。" },
+  { id: "p4", title: "降噪蓝牙耳机", price: "299.00", cat: "数码", icon: "Headset", tint: "bg-violet-50 text-violet-700", self: true, stock: 64, shop: "IM Mall 自营", specs: ["黑色", "白色"], desc: "主动降噪，单次续航 8 小时。" },
+  { id: "p5", title: "保温咖啡杯 450ml", price: "89.00", cat: "生活", icon: "CoffeeCup", tint: "bg-amber-50 text-amber-700", self: true, stock: 150, shop: "IM Mall 自营", specs: ["奶白", "雾蓝"], desc: "双层真空保温，单手开盖。" },
+  { id: "p6", title: "机械键盘 87 键", price: "349.00", cat: "数码", icon: "Cpu", tint: "bg-slate-100 text-slate-700", self: false, stock: 20, shop: "键客数码专营店", specs: ["红轴", "茶轴", "青轴"], desc: "87 键紧凑布局，支持热插拔。" },
+  { id: "p7", title: "双肩电脑包 15.6 寸", price: "199.00", cat: "生活", icon: "Suitcase", tint: "bg-rose-50 text-rose-700", self: true, stock: 75, shop: "IM Mall 自营", specs: ["深灰", "黑色"], desc: "防泼水面料，独立电脑仓。" },
+  { id: "p8", title: "《深入理解计算机系统》", price: "139.00", cat: "图书", icon: "Reading", tint: "bg-teal-50 text-teal-700", self: false, stock: 300, shop: "知行图书专营店", specs: ["平装"], desc: "计算机系统经典教材。" },
 ];
-const productOf = (id) => products.find((p) => p.id === id);
+const productOf = (id: string | undefined): Product => products.find(p => p.id === id) ?? products[0]!;
 
-export default {
-  setup() {
-    const go = useGo();
-    const toast = (message, type = 'info') => ElMessage({ message, type, grouping: true });
-
-    // ---------- 应用外壳：显示尺寸、我的状态（共享，见 composables/useShell.ts） ----------
-    const { sizes, winSize, windowed, winStyle, statuses, myStatus, myStatusInfo, onMeCommand } = useShell();
-
-    // ---------- 嵌入状态与单点登录 ----------
-    const frameState = ref('loading');
-    setTimeout(() => { if (frameState.value === 'loading') frameState.value = 'ready'; }, 900);
-    const sso = ref('pending');
-    const ssoReady = computed(() => sso.value === 'ready');
-    const stateInfo = computed(() => ({
-      unconfigured: { title: '商城尚未配置', desc: '当前环境没有配置商城地址，暂时无法进入商城。', icon: 'Setting', iconClass: 'bg-slate-100 text-slate-600' },
-      blocked: { title: '商城不允许在这里嵌入显示', desc: '对方站点限制了页面嵌入。可以在新窗口中打开商城继续购物。', icon: 'Lock', iconClass: 'bg-amber-50 text-amber-700' },
-      error: { title: '商城加载失败', desc: '网络异常或商城暂时不可用，请稍后重试。', icon: 'WarningFilled', iconClass: 'bg-red-50 text-danger' },
-    }[frameState.value] || {}));
-    function reload() {
-      frameState.value = 'loading';
-      setTimeout(() => { frameState.value = 'ready'; }, 900);
-    }
-    function openExternal() { toast('已在新窗口打开商城（原型不会真正跳转）'); }
-
-    // ---------- 商城内路由（模拟 iframe 内的页面历史） ----------
-    const hist = ref([{ view: 'home' }]);
-    const histIndex = ref(0);
-    const route = computed(() => hist.value[histIndex.value]);
-    const storeTab = computed(() => (route.value.view === 'detail' ? 'home' : route.value.view));
-    const currentPath = computed(() => ({ home: '/', cart: '/cart', orders: '/orders', detail: '/products/' + route.value.id }[route.value.view]));
-    const storeBody = ref();
-    function navTo(view, id) {
-      hist.value = hist.value.slice(0, histIndex.value + 1).concat({ view, id });
-      histIndex.value = hist.value.length - 1;
-    }
-    function back() { if (histIndex.value > 0) histIndex.value -= 1; }
-    function forward() { if (histIndex.value < hist.value.length - 1) histIndex.value += 1; }
-    watch(route, () => {
-      if (route.value.view === 'detail') { spec.value = productOf(route.value.id).specs[0]; qty.value = 1; }
-      nextTick(() => { if (storeBody.value) storeBody.value.scrollTop = 0; });
-    });
-    function copyLink() {
-      const url = 'https://mall.example.com' + currentPath.value;
-      if (navigator.clipboard) navigator.clipboard.writeText(url).then(() => toast('链接已复制', 'success'), () => toast('复制失败', 'error'));
-    }
-
-    // ---------- 首页 ----------
-    const categories = ['全部', '数码', '户外', '生活', '图书'];
-    const category = ref('全部');
-    const storeKeyword = ref('');
-    const visibleProducts = computed(() => {
-      const k = storeKeyword.value.trim().toLowerCase();
-      return products.filter((p) => (category.value === '全部' || p.cat === category.value) && (!k || p.title.toLowerCase().includes(k)));
-    });
-
-    // ---------- 详情 ----------
-    const product = computed(() => (route.value.view === 'detail' ? productOf(route.value.id) : null));
-    const spec = ref('');
-    const qty = ref(1);
-    function needLogin() {
-      if (ssoReady.value) return false;
-      toast('请先在商城内登录（单点登录接入后将自动登录）', 'warning');
-      return true;
-    }
-
-    // ---------- 购物车 ----------
-    const cart = ref([
-      { pid: 'p2', spec: '藏青', qty: 1, checked: true },
-      { pid: 'p5', spec: '奶白', qty: 2, checked: false },
-    ]);
-    const cartRows = computed(() => cart.value.map((ref_) => ({ key: ref_.pid + ref_.spec, ref: ref_, product: productOf(ref_.pid) })));
-    const cartCount = computed(() => cart.value.reduce((n, c) => n + c.qty, 0));
-    const checkedCount = computed(() => cart.value.filter((c) => c.checked).reduce((n, c) => n + c.qty, 0));
-    const allChecked = computed(() => cart.value.length > 0 && cart.value.every((c) => c.checked));
-    const money = (n) => n.toFixed(2);
-    const cartTotal = computed(() => money(cart.value.filter((c) => c.checked).reduce((n, c) => n + Number(productOf(c.pid).price) * c.qty, 0)));
-    function toggleAllCart() { const v = !allChecked.value; cart.value.forEach((c) => { c.checked = v; }); }
-    function removeCart(item) { cart.value = cart.value.filter((c) => c !== item); }
-    function addToCart(p) {
-      if (needLogin()) return;
-      const hit = cart.value.find((c) => c.pid === p.id && c.spec === spec.value);
-      if (hit) hit.qty = Math.min(p.stock, hit.qty + qty.value);
-      else cart.value.push({ pid: p.id, spec: spec.value, qty: qty.value, checked: true });
-      toast('已加入购物车', 'success');
-    }
-
-    // ---------- 订单 ----------
-    let orderSeq = 2611100100;
-    const orders = ref([
-      { no: '2611090087', time: '11月9日 20:14', status: 'shipped', items: [{ pid: 'p2', spec: '燕麦', qty: 1 }], showTrack: false,
-        track: [{ time: '今天 08:15', text: '快件已发出，预计明天送达' }, { time: '昨天 21:30', text: '商家已打包' }, { time: '11月9日 20:14', text: '订单已支付' }] },
-      { no: '2611100031', time: '今天 09:02', status: 'unpaid', items: [{ pid: 'p4', spec: '黑色', qty: 1 }], showTrack: false, track: [] },
-      { no: '2611050412', time: '11月5日 12:40', status: 'done', items: [{ pid: 'p5', spec: '雾蓝', qty: 1 }, { pid: 'p8', spec: '平装', qty: 1 }], showTrack: false, track: [] },
-    ]);
-    const statusMeta = {
-      unpaid: { label: '待付款', class: 'text-orange-700' },
-      paid: { label: '待发货', class: 'text-primary-700' },
-      shipped: { label: '待收货', class: 'text-primary-700' },
-      done: { label: '已完成', class: 'text-success' },
-      cancelled: { label: '已取消', class: 'text-subtle' },
-    };
-    const orderTab = ref('all');
-    const orderTabs = computed(() => [
-      { value: 'all', label: '全部' },
-      { value: 'unpaid', label: '待付款', count: orders.value.filter((o) => o.status === 'unpaid').length },
-      { value: 'paid', label: '待发货', count: orders.value.filter((o) => o.status === 'paid').length },
-      { value: 'shipped', label: '待收货', count: orders.value.filter((o) => o.status === 'shipped').length },
-      { value: 'done', label: '已完成' },
-    ]);
-    const visibleOrders = computed(() => orders.value.filter((o) => orderTab.value === 'all' || o.status === orderTab.value));
-    const orderTotal = (o) => money(o.items.reduce((n, it) => n + Number(productOf(it.pid).price) * it.qty, 0));
-    function nowLabel() {
-      const d = new Date();
-      return '今天 ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
-    }
-    function createOrder(items) {
-      const o = { no: String(++orderSeq), time: nowLabel(), status: 'unpaid', items, showTrack: false, track: [] };
-      orders.value.unshift(o);
-      return orders.value[0];
-    }
-    function checkout() {
-      if (needLogin()) return;
-      const items = cart.value.filter((c) => c.checked).map((c) => ({ pid: c.pid, spec: c.spec, qty: c.qty }));
-      cart.value = cart.value.filter((c) => !c.checked);
-      openPay(createOrder(items));
-    }
-    function buyNow(p) {
-      if (needLogin()) return;
-      openPay(createOrder([{ pid: p.id, spec: spec.value, qty: qty.value }]));
-    }
-    function confirmReceive(o) { o.status = 'done'; o.showTrack = false; toast('已确认收货', 'success'); }
-    function rebuy(o) {
-      o.items.forEach((it) => { if (!cart.value.find((c) => c.pid === it.pid && c.spec === it.spec)) cart.value.push({ ...it, checked: true }); });
-      navTo('cart');
-    }
-
-    // ---------- 支付 ----------
-    const payMethods = ['微信支付', '支付宝', '商城余额'];
-    const pay = ref(null);
-    function openPay(o) { pay.value = { order: o, method: payMethods[0], paying: false }; }
-    function doPay() {
-      pay.value.paying = true;
-      setTimeout(() => {
-        const o = pay.value.order;
-        o.status = 'paid';
-        o.track = [{ time: nowLabel(), text: '订单已支付，等待商家发货' }];
-        pay.value = null;
-        orderTab.value = 'all';
-        if (route.value.view !== 'orders') navTo('orders');
-        toast('支付成功', 'success');
-      }, 900);
-    }
-
-    // ---------- 分享到聊天（宿主能力） ----------
-    const conversations = [
-      { id: 'g-trip', name: '周末出游小组', avatar: 'rounded-xl bg-primary-600 text-white' },
-      { id: 'p-bob', name: 'Bob', avatar: 'rounded-full bg-teal-100 text-teal-800' },
-      { id: 'p-carol', name: 'Carol', avatar: 'rounded-full bg-amber-100 text-amber-800' },
-      { id: 'g-dev', name: '项目讨论', avatar: 'rounded-xl bg-primary-600 text-white' },
-      { id: 'g-fe', name: '前端学习交流群', avatar: 'rounded-xl bg-primary-600 text-white' },
-    ];
-    const share = ref(null);
-    const shareKeyword = ref('');
-    const shareSearchRef = ref();
-    const shareTargets = computed(() => conversations.filter((c) => !shareKeyword.value || c.name.toLowerCase().includes(shareKeyword.value.trim().toLowerCase())));
-    function openShare(p, order = null) {
-      share.value = { product: p, order, to: '', note: '', sending: false };
-      shareKeyword.value = '';
-      nextTick(() => shareSearchRef.value && shareSearchRef.value.focus());
-    }
-    function sendShare() {
-      if (!share.value.to) return;
-      share.value.sending = true;
-      setTimeout(() => {
-        const name = conversations.find((c) => c.id === share.value.to).name;
-        share.value = null;
-        toast('已分享到「' + name + '」', 'success');
-      }, 500);
-    }
-
-    return {
-      icons: ElementPlusIconsVue, toast,
-      sizes, winSize, windowed, winStyle, statuses, myStatus, myStatusInfo, onMeCommand,
-      frameState, sso, ssoReady, stateInfo, reload, openExternal,
-      hist, histIndex, route, storeTab, currentPath, storeBody, navTo, back, forward, copyLink,
-      categories, category, storeKeyword, visibleProducts, product, spec, qty, productOf,
-      cart, cartRows, cartCount, checkedCount, allChecked, cartTotal, toggleAllCart, removeCart, addToCart,
-      orders, statusMeta, orderTab, orderTabs, visibleOrders, orderTotal, checkout, buyNow, confirmReceive, rebuy,
-      payMethods, pay, openPay, doPay,
-      share, shareKeyword, shareSearchRef, shareTargets, openShare, sendShare,
-    };
+const cart = ref<CartItem[]>([
+  { pid: "p2", spec: "藏青", qty: 1, checked: true },
+  { pid: "p5", spec: "奶白", qty: 2, checked: false },
+]);
+let orderSeq = 2611100100;
+const orders = ref<Order[]>([
+  {
+    no: "2611090087",
+    time: "11月9日 20:14",
+    status: "shipped",
+    items: [{ pid: "p2", spec: "燕麦", qty: 1 }],
+    showTrack: false,
+    track: [
+      { time: "今天 08:15", text: "快件已发出，预计明天送达" },
+      { time: "昨天 21:30", text: "商家已打包" },
+      { time: "11月9日 20:14", text: "订单已支付" },
+    ],
   },
+  { no: "2611100031", time: "今天 09:02", status: "unpaid", items: [{ pid: "p4", spec: "黑色", qty: 1 }], showTrack: false, track: [] },
+  {
+    no: "2611050412",
+    time: "11月5日 12:40",
+    status: "done",
+    items: [
+      { pid: "p5", spec: "雾蓝", qty: 1 },
+      { pid: "p8", spec: "平装", qty: 1 },
+    ],
+    showTrack: false,
+    track: [],
+  },
+]);
+</script>
+
+<script setup lang="ts">
+// ---------- 嵌入状态与单点登录 ----------
+type FrameState = "loading" | "ready" | "unconfigured" | "blocked" | "error";
+const frameState = ref<FrameState>("loading");
+const frameTimer = setTimeout(() => {
+  if (frameState.value === "loading") frameState.value = "ready";
+}, 900);
+onBeforeUnmount(() => clearTimeout(frameTimer));
+const sso = ref<"pending" | "ready">("pending");
+const ssoReady = computed(() => sso.value === "ready");
+const STATE_INFO: Partial<Record<FrameState, { title: string; desc: string; icon: string; iconClass: string }>> = {
+  unconfigured: { title: "商城尚未配置", desc: "当前环境没有配置商城地址，暂时无法进入商城。", icon: "Setting", iconClass: "bg-slate-100 text-slate-600" },
+  blocked: { title: "商城不允许在这里嵌入显示", desc: "对方站点限制了页面嵌入。可以在新窗口中打开商城继续购物。", icon: "Lock", iconClass: "bg-amber-50 text-amber-700" },
+  error: { title: "商城加载失败", desc: "网络异常或商城暂时不可用，请稍后重试。", icon: "WarningFilled", iconClass: "bg-red-50 text-danger" },
 };
+const stateInfo = computed(() => STATE_INFO[frameState.value] ?? { title: "", desc: "", icon: "Setting", iconClass: "" });
+function reload() {
+  frameState.value = "loading";
+  setTimeout(() => {
+    frameState.value = "ready";
+  }, 900);
+}
+function openExternal() {
+  toast("已在新窗口打开商城（原型不会真正跳转）");
+}
+
+// ---------- 商城内路由（模拟 iframe 内的页面历史） ----------
+const hist = ref<{ view: StoreView; id?: string }[]>([{ view: "home" }]);
+const histIndex = ref(0);
+const route = computed(() => hist.value[histIndex.value] ?? { view: "home" as const });
+const storeTab = computed(() => (route.value.view === "detail" ? "home" : route.value.view));
+const PATHS: Record<StoreView, string> = { home: "/", cart: "/cart", orders: "/orders", detail: "/products/" };
+const currentPath = computed(() => PATHS[route.value.view] + (route.value.view === "detail" ? route.value.id : ""));
+const storeBody = ref<HTMLElement>();
+function navTo(view: StoreView, id?: string) {
+  hist.value = hist.value.slice(0, histIndex.value + 1).concat({ view, id });
+  histIndex.value = hist.value.length - 1;
+}
+function back() {
+  if (histIndex.value > 0) histIndex.value -= 1;
+}
+function forward() {
+  if (histIndex.value < hist.value.length - 1) histIndex.value += 1;
+}
+watch(route, () => {
+  if (route.value.view === "detail") {
+    spec.value = productOf(route.value.id).specs[0] ?? "";
+    qty.value = 1;
+  }
+  void nextTick(() => {
+    if (storeBody.value) storeBody.value.scrollTop = 0;
+  });
+});
+function copyLink() {
+  const url = "https://mall.example.com" + currentPath.value;
+  if (navigator.clipboard)
+    navigator.clipboard.writeText(url).then(
+      () => toast("链接已复制", "success"),
+      () => toast("复制失败", "error"),
+    );
+}
+
+// ---------- 首页 ----------
+const categories = ["全部", "数码", "户外", "生活", "图书"];
+const category = ref("全部");
+const storeKeyword = ref("");
+const visibleProducts = computed(() => {
+  const k = storeKeyword.value.trim().toLowerCase();
+  return products.filter(p => (category.value === "全部" || p.cat === category.value) && (!k || p.title.toLowerCase().includes(k)));
+});
+
+// ---------- 详情 ----------
+const product = computed(() => (route.value.view === "detail" ? productOf(route.value.id) : null));
+const spec = ref("");
+const qty = ref(1);
+function needLogin() {
+  if (ssoReady.value) return false;
+  toast("请先在商城内登录（单点登录接入后将自动登录）", "warning");
+  return true;
+}
+
+// ---------- 购物车 ----------
+const cartRows = computed(() => cart.value.map(item => ({ key: item.pid + item.spec, ref: item, product: productOf(item.pid) })));
+const cartCount = computed(() => cart.value.reduce((n, c) => n + c.qty, 0));
+const checkedCount = computed(() => cart.value.filter(c => c.checked).reduce((n, c) => n + c.qty, 0));
+const allChecked = computed(() => cart.value.length > 0 && cart.value.every(c => c.checked));
+const money = (n: number) => n.toFixed(2);
+const cartTotal = computed(() => money(cart.value.filter(c => c.checked).reduce((n, c) => n + Number(productOf(c.pid).price) * c.qty, 0)));
+function toggleAllCart() {
+  const v = !allChecked.value;
+  for (const c of cart.value) c.checked = v;
+}
+function removeCart(item: CartItem) {
+  cart.value = cart.value.filter(c => c !== item);
+}
+function addToCart(p: Product) {
+  if (needLogin()) return;
+  const hit = cart.value.find(c => c.pid === p.id && c.spec === spec.value);
+  if (hit) hit.qty = Math.min(p.stock, hit.qty + qty.value);
+  else cart.value.push({ pid: p.id, spec: spec.value, qty: qty.value, checked: true });
+  toast("已加入购物车", "success");
+}
+
+// ---------- 订单 ----------
+const statusMeta: Record<OrderStatus, { label: string; class: string }> = {
+  unpaid: { label: "待付款", class: "text-orange-700" },
+  paid: { label: "待发货", class: "text-primary-700" },
+  shipped: { label: "待收货", class: "text-primary-700" },
+  done: { label: "已完成", class: "text-success" },
+  cancelled: { label: "已取消", class: "text-subtle" },
+};
+const orderTab = ref<"all" | OrderStatus>("all");
+const orderTabs = computed<{ value: "all" | OrderStatus; label: string; count?: number }[]>(() => [
+  { value: "all", label: "全部" },
+  { value: "unpaid", label: "待付款", count: orders.value.filter(o => o.status === "unpaid").length },
+  { value: "paid", label: "待发货", count: orders.value.filter(o => o.status === "paid").length },
+  { value: "shipped", label: "待收货", count: orders.value.filter(o => o.status === "shipped").length },
+  { value: "done", label: "已完成" },
+]);
+const visibleOrders = computed(() => orders.value.filter(o => orderTab.value === "all" || o.status === orderTab.value));
+const orderTotal = (o: Order) => money(o.items.reduce((n, it) => n + Number(productOf(it.pid).price) * it.qty, 0));
+function nowLabel() {
+  const d = new Date();
+  return "今天 " + String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+}
+function createOrder(items: OrderItem[]): Order {
+  orderSeq += 1;
+  orders.value.unshift({ no: String(orderSeq), time: nowLabel(), status: "unpaid", items, showTrack: false, track: [] });
+  return orders.value[0]!;
+}
+function checkout() {
+  if (needLogin()) return;
+  const items = cart.value.filter(c => c.checked).map(c => ({ pid: c.pid, spec: c.spec, qty: c.qty }));
+  cart.value = cart.value.filter(c => !c.checked);
+  openPay(createOrder(items));
+}
+function buyNow(p: Product) {
+  if (needLogin()) return;
+  openPay(createOrder([{ pid: p.id, spec: spec.value, qty: qty.value }]));
+}
+function confirmReceive(o: Order) {
+  o.status = "done";
+  o.showTrack = false;
+  toast("已确认收货", "success");
+}
+function rebuy(o: Order) {
+  for (const it of o.items) if (!cart.value.find(c => c.pid === it.pid && c.spec === it.spec)) cart.value.push({ ...it, checked: true });
+  navTo("cart");
+}
+
+// ---------- 支付 ----------
+const payMethods = ["微信支付", "支付宝", "商城余额"];
+const pay = ref<{ order: Order; method: string; paying: boolean } | null>(null);
+function openPay(o: Order) {
+  pay.value = { order: o, method: payMethods[0]!, paying: false };
+}
+function doPay() {
+  const p = pay.value;
+  if (!p) return;
+  p.paying = true;
+  setTimeout(() => {
+    const o = p.order;
+    o.status = "paid";
+    o.track = [{ time: nowLabel(), text: "订单已支付，等待商家发货" }];
+    pay.value = null;
+    orderTab.value = "all";
+    if (route.value.view !== "orders") navTo("orders");
+    toast("支付成功", "success");
+  }, 900);
+}
+
+// ---------- 分享到聊天（宿主能力） ----------
+const conversations = [
+  { id: "g-trip", name: "周末出游小组", avatar: "rounded-xl bg-primary-600 text-white" },
+  { id: "p-bob", name: "Bob", avatar: "rounded-full bg-teal-100 text-teal-800" },
+  { id: "p-carol", name: "Carol", avatar: "rounded-full bg-amber-100 text-amber-800" },
+  { id: "g-dev", name: "项目讨论", avatar: "rounded-xl bg-primary-600 text-white" },
+  { id: "g-fe", name: "前端学习交流群", avatar: "rounded-xl bg-primary-600 text-white" },
+];
+const share = ref<{ product: Product; order: Order | null; to: string; note: string; sending: boolean } | null>(null);
+const shareKeyword = ref("");
+const shareSearchRef = ref<{ focus: () => void }>();
+const shareTargets = computed(() => conversations.filter(c => !shareKeyword.value || c.name.toLowerCase().includes(shareKeyword.value.trim().toLowerCase())));
+function openShare(p: Product, order: Order | null = null) {
+  share.value = { product: p, order, to: "", note: "", sending: false };
+  shareKeyword.value = "";
+  void nextTick(() => shareSearchRef.value?.focus());
+}
+function sendShare() {
+  const s = share.value;
+  if (!s?.to) return;
+  s.sending = true;
+  setTimeout(() => {
+    const name = conversations.find(c => c.id === s.to)?.name ?? "";
+    share.value = null;
+    toast("已分享到「" + name + "」", "success");
+  }, 500);
+}
 </script>
 
 <template>
@@ -291,11 +364,11 @@ export default {
                 <span class="hidden font-display text-base font-semibold sm:inline">MKSaas 商城</span>
               </button>
               <nav aria-label="商城导航" class="flex items-center gap-5">
-                <button type="button" class="store-tab" :aria-current="storeTab === 'home' ? 'page' : null" @click="navTo('home')">首页</button>
-                <button type="button" class="store-tab" :aria-current="storeTab === 'cart' ? 'page' : null" @click="navTo('cart')">
+                <button type="button" class="store-tab" :aria-current="storeTab === 'home' ? 'page' : undefined" @click="navTo('home')">首页</button>
+                <button type="button" class="store-tab" :aria-current="storeTab === 'cart' ? 'page' : undefined" @click="navTo('cart')">
                   购物车<span v-if="cartCount" class="flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-orange-600 px-1.5 text-[11px] font-semibold text-white">{{ cartCount }}</span>
                 </button>
-                <button type="button" class="store-tab" :aria-current="storeTab === 'orders' ? 'page' : null" @click="navTo('orders')">我的订单</button>
+                <button type="button" class="store-tab" :aria-current="storeTab === 'orders' ? 'page' : undefined" @click="navTo('orders')">我的订单</button>
               </nav>
               <form class="ml-auto w-full py-2 sm:w-[260px]" role="search" @submit.prevent="navTo('home')">
                 <el-input v-model="storeKeyword" placeholder="搜索商品" :prefix-icon="icons.Search" clearable aria-label="搜索商品"></el-input>

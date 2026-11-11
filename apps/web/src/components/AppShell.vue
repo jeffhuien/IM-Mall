@@ -94,7 +94,7 @@ watch(focused, value => {
             <el-icon :size="22"><setting></setting></el-icon>
           </a>
 
-          <el-dropdown trigger="click" placement="right-end" @command="onMeCommand">
+          <el-dropdown :persistent="false" trigger="click" placement="right-end" @command="onMeCommand">
             <button
               type="button"
               :aria-label="'当前账号 ' + me.nickname + '，状态：' + myStatusInfo.label + '，打开账号菜单'"

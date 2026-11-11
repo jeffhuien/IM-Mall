@@ -8,6 +8,17 @@ const router = useRouter();
 const ready = ref(false);
 void router.isReady().then(() => (ready.value = true));
 
+// 页面按路由拆分为独立代码块：首屏完成后在浏览器空闲时预加载其余页面，第一次切换时不用等加载。
+onMounted(() => {
+  const idle = window.requestIdleCallback ?? ((cb: () => void) => setTimeout(cb, 1500));
+  idle(() => {
+    for (const record of router.getRoutes()) {
+      const loader = record.components?.default;
+      if (typeof loader === "function" && !("setup" in loader) && !("render" in loader)) void (loader as () => Promise<unknown>)().catch(() => {});
+    }
+  });
+});
+
 // 页面模板照搬原型，站内跳转写的是普通 <a href>（含 el-link、tag="a" 的 el-button）：
 // 在这里统一拦截同源链接交给路由，避免整页刷新。新窗口打开、带修饰键、下载等情况保持浏览器默认行为。
 function onLinkClick(e: MouseEvent) {

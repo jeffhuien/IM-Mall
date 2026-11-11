@@ -1,360 +1,449 @@
-<script>
+<script lang="ts">
 // 由 ui-design/pages/friends.html 移植：模板与样式类保持与原型一致，数据换成真实接口（docs/design/P1-03）：
 // 好友列表、收到 / 发出的申请、按昵称或用户名查找、发送申请、同意 / 拒绝、删除好友。
 // 备注、分组、黑名单、群聊、在线状态暂无接口：备注、分组、黑名单只保存在本页内存中，群聊为空，在线状态一律显示离线。
-import * as ElementPlusIconsVue from "@element-plus/icons-vue";
-import { http, friendsApi } from "~/api/client";
+import type { UserBrief } from "@im-mall/im-core";
 
-const BLOCKED = '黑名单';
-const DEFAULT_GROUP = '我的好友';
-const AVATARS = ['bg-teal-100 text-teal-800', 'bg-amber-100 text-amber-800', 'bg-violet-100 text-violet-800', 'bg-rose-100 text-rose-800', 'bg-sky-100 text-sky-800', 'bg-emerald-100 text-emerald-800', 'bg-orange-100 text-orange-800', 'bg-fuchsia-100 text-fuchsia-800', 'bg-lime-100 text-lime-800', 'bg-cyan-100 text-cyan-800', 'bg-indigo-100 text-indigo-800', 'bg-pink-100 text-pink-800'];
+interface ContactUser {
+  name: string;
+  username: string;
+  avatar: string;
+  online: boolean;
+  sign: string;
+}
+
+/** 好友在本地的扩展信息：分组、备注、黑名单等暂无接口。 */
+interface FriendMeta {
+  id: string;
+  group: string;
+  remark: string;
+  source: string;
+  since: string;
+  prevGroup?: string;
+}
+
+const BLOCKED = "黑名单";
+const DEFAULT_GROUP = "我的好友";
+const AVATARS = [
+  "bg-teal-100 text-teal-800",
+  "bg-amber-100 text-amber-800",
+  "bg-violet-100 text-violet-800",
+  "bg-rose-100 text-rose-800",
+  "bg-sky-100 text-sky-800",
+  "bg-emerald-100 text-emerald-800",
+  "bg-orange-100 text-orange-800",
+  "bg-fuchsia-100 text-fuchsia-800",
+  "bg-lime-100 text-lime-800",
+  "bg-cyan-100 text-cyan-800",
+  "bg-indigo-100 text-indigo-800",
+  "bg-pink-100 text-pink-800",
+];
 
 // ---------- 本地扩展信息（模块级，切换页面后仍在） ----------
-const users = reactive({});            // id -> { name, username, avatar, online, sign }
-const friendMeta = reactive({});       // id -> { id, group, remark, source, since, prevGroup }
-const extraGroups = ref([DEFAULT_GROUP]);
+const users = reactive<Record<string, ContactUser>>({});
+const friendMeta = reactive<Record<string, FriendMeta>>({});
+const extraGroups = ref<string[]>([DEFAULT_GROUP]);
 
-function avatarOf(id) {
+function avatarOf(id: string): string {
   let h = 0;
   for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  return AVATARS[h % AVATARS.length];
+  return AVATARS[h % AVATARS.length]!;
 }
-function ensureUser(u, mine = false) {
+function ensureUser(u: UserBrief, mine = false) {
   const prev = users[u.id];
-  users[u.id] = { name: u.displayName, username: u.username, avatar: mine ? 'bg-primary-100 text-primary-800' : (prev?.avatar || avatarOf(u.id)), online: false, sign: '' };
+  users[u.id] = { name: u.displayName, username: u.username, avatar: mine ? "bg-primary-100 text-primary-800" : prev?.avatar || avatarOf(u.id), online: false, sign: "" };
 }
-const initialOf = (id) => (users[id] ? users[id].name.charAt(0).toUpperCase() : '');
+const initialOf = (id: string) => (users[id] ? users[id].name.charAt(0).toUpperCase() : "");
 
-function pad(n) { return String(n).padStart(2, '0'); }
-function dayLabel(iso) {
+const pad = (n: number) => String(n).padStart(2, "0");
+function dayLabel(iso: string): string {
   const d = new Date(iso);
   const now = new Date();
   const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  if (d >= start) return pad(d.getHours()) + ':' + pad(d.getMinutes());
-  if (d >= new Date(start.getTime() - 86400000)) return '昨天';
-  return (d.getFullYear() === now.getFullYear() ? '' : d.getFullYear() + '年') + (d.getMonth() + 1) + '月' + d.getDate() + '日';
+  if (d >= start) return pad(d.getHours()) + ":" + pad(d.getMinutes());
+  if (d >= new Date(start.getTime() - 86400000)) return "昨天";
+  return (d.getFullYear() === now.getFullYear() ? "" : d.getFullYear() + "年") + (d.getMonth() + 1) + "月" + d.getDate() + "日";
 }
-function dateLabel(iso) {
+function dateLabel(iso: string): string {
   const d = new Date(iso);
-  return d.getFullYear() + '年' + (d.getMonth() + 1) + '月' + d.getDate() + '日';
+  return d.getFullYear() + "年" + (d.getMonth() + 1) + "月" + d.getDate() + "日";
 }
-const isToday = (iso) => new Date(iso).toDateString() === new Date().toDateString();
+const isToday = (iso: string) => new Date(iso).toDateString() === new Date().toDateString();
+</script>
 
-export default {
-  setup() {
-    const toast = (message, type = 'info') => ElMessage({ message, type, grouping: true });
-    const go = useGo();
-    const { user } = useAuth();
-    const { status: friendStatus, friends: storeFriends, pendingReceived, refresh, send, handle, remove } = useFriends();
-    const me = computed(() => user.value?.id ?? '');
-    watch(user, (u) => { if (u) ensureUser(u, true); }, { immediate: true });
+<script setup lang="ts">
+import type { components } from "@im-mall/api-client";
+import type { FriendRequest, FriendRequestStatus, Relation, UserSearchResult } from "@im-mall/im-core";
+import { friendsApi, http } from "~/api/client";
 
-    // ---------- 应用外壳：显示尺寸、我的状态（共享，见 composables/useShell.ts） ----------
-    const { sizes, winSize, windowed, winStyle, statuses, myStatus, myStatusInfo, onMeCommand } = useShell();
+type View = "friend" | "group" | "requests" | "add" | null;
+type RelationView = "self" | "friend" | "incoming" | "sent" | "none";
 
-    // ---------- 好友与分组 ----------
-    function metaOf(id) {
-      if (!friendMeta[id]) friendMeta[id] = { id, group: DEFAULT_GROUP, remark: '', source: '好友申请', since: '' };
-      return friendMeta[id];
-    }
-    const friends = ref([]);
-    watch(storeFriends, (list) => {
-      friends.value = list.map((f) => {
-        ensureUser(f);
-        const m = metaOf(f.id);
-        m.since = dateLabel(f.friendSince);
-        return m;
-      });
-    }, { immediate: true });
-    const groupNames = computed(() => {
-      const set = new Set(extraGroups.value);
-      friends.value.forEach((f) => { if (f.group !== BLOCKED) set.add(f.group); });
-      return [...set];
-    });
-    const openGroups = ref([...extraGroups.value]);
-    function toggleGroup(name) {
-      openGroups.value = openGroups.value.includes(name) ? openGroups.value.filter((n) => n !== name) : [...openGroups.value, name];
-    }
-    const listKeyword = ref('');
-    const listState = computed(() => (friendStatus.value === 'loading' && !friends.value.length ? 'loading' : friends.value.length ? 'ready' : 'empty'));
-    const filteredFriends = computed(() => {
-      if (listState.value === 'empty') return [];
-      const k = listKeyword.value.trim().toLowerCase();
-      return friends.value.filter((f) => !k || [users[f.id].name, f.remark, users[f.id].username].some((t) => t && t.toLowerCase().includes(k)));
-    });
-    const friendGroups = computed(() => {
-      const names = [...groupNames.value, BLOCKED];
-      return names.map((name) => {
-        const items = filteredFriends.value.filter((f) => f.group === name)
-          .sort((a, b) => (users[b.id].online - users[a.id].online) || users[a.id].name.localeCompare(users[b.id].name));
-        return { name, items, blocked: name === BLOCKED, onlineCount: items.filter((f) => users[f.id].online).length, open: openGroups.value.includes(name) || !!listKeyword.value };
-      }).filter((g) => !(g.blocked && !g.items.length) && !(listKeyword.value && !g.items.length));
-    });
-    const friendCount = computed(() => (listState.value === 'empty' ? 0 : friends.value.filter((f) => f.group !== BLOCKED).length));
-    const isFriend = (id) => friends.value.some((f) => f.id === id);
+interface RequestRow {
+  id: string;
+  dir: "received" | "sent";
+  user: string;
+  message: string;
+  via: string;
+  time: string;
+  createdAt: string;
+  status: FriendRequestStatus;
+}
 
-    // 群聊暂无接口
-    const groups = [];
-    const filteredGroups = computed(() => {
-      const k = listKeyword.value.trim().toLowerCase();
-      return groups.filter((g) => !k || g.name.toLowerCase().includes(k));
-    });
-    const tab = ref('friends');
-    const tabs = computed(() => [
-      { value: 'friends', label: '好友', count: friendCount.value },
-      { value: 'groups', label: '群聊', count: groups.length },
-    ]);
+interface GroupInfo {
+  id: string;
+  name: string;
+  groupNo: string;
+  owner: string;
+  members: string[];
+  announcement: string;
+}
 
-    // ---------- 当前视图 ----------
-    const view = ref('friend');              // friend | group | requests | add
-    const selectedId = ref(null);
-    const mobileDetail = ref(window.innerWidth >= 768);
-    function select(v, id = null) {
-      view.value = v;
-      selectedId.value = id;
-      mobileDetail.value = true;
-      if (v === 'group') tab.value = 'groups';
-      if (v === 'friend') tab.value = 'friends';
-    }
-    // 首次加载完成后默认打开第一位好友（大屏）
-    watch(friends, (list) => {
-      if (view.value === 'friend' && !selectedId.value && window.innerWidth >= 768) {
-        const first = friendGroups.value.flatMap((g) => g.items).find((f) => f.group !== BLOCKED) || list[0];
-        if (first) selectedId.value = first.id;
-      }
-    }, { immediate: true });
-    function onPlusCommand(cmd) { if (cmd === 'add') select('add'); else go('/group-create'); }
-    const selectedFriend = computed(() => (view.value === 'friend' ? friends.value.find((f) => f.id === selectedId.value) : null));
-    const selectedGroup = computed(() => (view.value === 'group' ? groups.find((g) => g.id === selectedId.value) : null));
-    const mutualGroups = computed(() => groups.filter((g) => g.members.includes(selectedId.value)));
-    const detailTitle = computed(() => {
-      if (view.value === 'requests') return '新的朋友';
-      if (view.value === 'add') return '添加好友';
-      if (selectedFriend.value) return '好友资料';
-      if (selectedGroup.value) return '群聊资料';
-      return '联系人';
-    });
-
-    function block() {
-      const f = selectedFriend.value;
-      f.prevGroup = f.group;
-      f.group = BLOCKED;
-      toast('已加入黑名单', 'success');
-    }
-    function unblock() {
-      const f = selectedFriend.value;
-      f.group = f.prevGroup || DEFAULT_GROUP;
-      toast('已移出黑名单', 'success');
-    }
-    async function removeFriend() {
-      const id = selectedId.value;
-      const name = users[id].name;
-      try {
-        await remove(id);
-      } catch (error) {
-        toast(describeFriendError(error), 'error');
-        return;
-      }
-      delete friendMeta[id];
-      if (serverRelations[id]) serverRelations[id] = { relation: 'none', pendingRequestId: null };
-      toast('已删除好友 ' + name, 'success');
-      const next = friends.value.find((f) => f.group !== BLOCKED);
-      if (next) select('friend', next.id); else { view.value = null; }
-    }
-
-    // ---------- 好友申请 ----------
-    const requests = ref([]);
-    function toRequest(r, dir) {
-      const other = dir === 'received' ? r.requester : r.addressee;
-      ensureUser(other);
-      return { id: r.id, dir, user: other.id, message: r.message, via: '', time: dayLabel(r.createdAt), createdAt: r.createdAt, status: r.status };
-    }
-    async function loadRequests() {
-      try {
-        const [received, sent] = await Promise.all([
-          friendsApi.listRequests({ direction: 'received', limit: 50 }),
-          friendsApi.listRequests({ direction: 'sent', limit: 50 }),
-        ]);
-        requests.value = [...received.rows.map((r) => toRequest(r, 'received')), ...sent.rows.map((r) => toRequest(r, 'sent'))];
-      } catch (error) {
-        toast(describeError(error), 'error');
-      }
-    }
-    // 与服务端状态不一致（已处理、已是好友等）时重新拉取
-    async function resync() {
-      await Promise.all([refresh().catch(() => {}), loadRequests()]);
-    }
-    const reqTab = ref('received');
-    const reqList = computed(() => requests.value.filter((r) => r.dir === reqTab.value));
-    const pendingCount = computed(() => pendingReceived.value);
-    const sentToday = computed(() => requests.value.filter((r) => r.dir === 'sent' && isToday(r.createdAt)).length);
-    // 查找结果里带出的服务端关系（对方已向我申请但不在已加载的列表中时，用它的 pendingRequestId）
-    const serverRelations = reactive({});
-    const incomingFrom = (id) => requests.value.find((r) => r.dir === 'received' && r.user === id && r.status === 'pending')
-      || (serverRelations[id]?.relation === 'request_received' && serverRelations[id].pendingRequestId
-        ? { id: serverRelations[id].pendingRequestId, dir: 'received', user: id, status: 'pending' } : undefined);
-
-    async function acceptReq(r) {
-      if (!r) return;
-      try {
-        await handle(r.id, 'accepted');
-      } catch (error) {
-        toast(describeFriendError(error), 'error');
-        if (isConflict(error)) await resync();
-        return;
-      }
-      r.status = 'accepted';
-      const listed = requests.value.find((x) => x.id === r.id);
-      if (listed) listed.status = 'accepted';
-      if (serverRelations[r.user]) serverRelations[r.user].relation = 'friend';
-      toast('已添加 ' + users[r.user].name + ' 为好友，可以开始聊天了', 'success');
-    }
-    async function rejectReq(r) {
-      try {
-        await handle(r.id, 'rejected');
-        r.status = 'rejected';
-      } catch (error) {
-        toast(describeFriendError(error), 'error');
-        if (isConflict(error)) await resync();
-      }
-    }
-
-    // ---------- 查找 ----------
-    const searchMode = ref('nick');
-    const searchText = ref('');
-    const searchError = ref('');
-    const searching = ref(false);
-    const searched = ref(false);
-    const lastQuery = ref('');
-    const searchResults = ref([]);
-    const searchTotal = ref(0);
-    const page = ref(1);
-    const pageSize = 5;
-    watch(searchMode, () => { searchError.value = ''; });
-    watch(searchText, (v) => { if (!v) { searched.value = false; searchError.value = ''; } });
-
-    function relationOf(id) {
-      if (id === me.value) return 'self';
-      if (isFriend(id)) return 'friend';
-      if (incomingFrom(id)) return 'incoming';
-      if (requests.value.some((r) => r.dir === 'sent' && r.user === id && r.status === 'pending')) return 'sent';
-      if (serverRelations[id]?.relation === 'request_sent') return 'sent';
-      if (serverRelations[id]?.relation === 'friend') return 'friend';
-      return 'none';
-    }
-    function remember(rows) {
-      for (const u of rows) {
-        ensureUser(u, u.id === me.value);
-        serverRelations[u.id] = { relation: u.relation, pendingRequestId: u.pendingRequestId };
-      }
-      // 服务端显示已是好友、本地列表里却没有（如对方刚同意了申请）：重新拉取好友列表
-      if (rows.some((u) => u.relation === 'friend' && !isFriend(u.id))) refresh().catch(() => {});
-    }
-    async function fetchPage() {
-      const q = lastQuery.value;
-      searching.value = true;
-      try {
-        const res = await friendsApi.searchUsers({ keyword: q, page: page.value, pageSize });
-        remember(res.rows);
-        // 按用户名查找只保留用户名完全一致的结果（服务端同时做昵称模糊匹配）
-        const rows = searchMode.value === 'username' ? res.rows.filter((u) => u.username === q.toLowerCase()) : res.rows;
-        searchResults.value = rows.map((u) => ({ id: u.id, relation: relationOf(u.id), mutual: '' }));
-        searchTotal.value = searchMode.value === 'username' ? rows.length : res.total;
-        searched.value = true;
-      } catch (error) {
-        searchError.value = describeError(error);
-      } finally {
-        searching.value = false;
-      }
-    }
-    function doSearch() {
-      const q = searchText.value.trim();
-      // 只校验一项：关键词不能为空
-      if (!q) { searchError.value = '请输入要查找的昵称或用户名'; return; }
-      searchError.value = '';
-      lastQuery.value = q;
-      page.value = 1;
-      void fetchPage();
-    }
-    watch(page, (v, old) => { if (v !== old && searched.value) void fetchPage(); });
-    // 结果里的关系随申请状态实时更新
-    watch([requests, friends], () => {
-      searchResults.value = searchResults.value.map((u) => ({ ...u, relation: relationOf(u.id) }));
-    }, { deep: true });
-
-    // 可能认识的人：演示账号（Alice、Bob、Carol、Dave）中除自己以外的人
-    const recommends = ref([]);
-    async function loadRecommends() {
-      try {
-        const demo = await http.get('/v1/demo-accounts', { skipAuth: true });
-        const found = await Promise.all(demo.rows
-          .filter((d) => d.username !== user.value?.username)
-          .map((d) => friendsApi.searchUsers({ keyword: d.username, page: 1, pageSize: 20 }).then((res) => res.rows.find((u) => u.username === d.username)).catch(() => undefined)));
-        const rows = found.filter(Boolean);
-        remember(rows);
-        recommends.value = rows.map((u) => ({ id: u.id, reason: '演示账号' }));
-      } catch {
-        recommends.value = [];
-      }
-    }
-
-    // ---------- 添加好友弹窗 ----------
-    const addTarget = ref(null);
-    const addForm = reactive({ message: '', remark: '', group: DEFAULT_GROUP });
-    const addMsgRef = ref();
-    const sending = ref(false);
-    function openAdd(id) {
-      addTarget.value = id;
-      addForm.message = '你好，我是 ' + (user.value?.displayName ?? '');
-      addForm.remark = '';
-      addForm.group = DEFAULT_GROUP;
-      nextTick(() => addMsgRef.value && addMsgRef.value.focus());
-    }
-    async function sendRequest() {
-      const id = addTarget.value;
-      sending.value = true;
-      try {
-        const r = await send(id, addForm.message.trim());
-        if (!extraGroups.value.includes(addForm.group)) extraGroups.value.push(addForm.group);
-        // 备注和分组只保存在本地，成为好友后生效
-        Object.assign(metaOf(id), { group: addForm.group, remark: addForm.remark.trim(), source: '好友申请' });
-        if (r.status === 'accepted') {
-          // 对方也向我发过申请：后发出的一方直接视为同意
-          const incoming = requests.value.find((x) => x.dir === 'received' && x.user === id && x.status === 'pending');
-          if (incoming) incoming.status = 'accepted';
-          if (serverRelations[id]) serverRelations[id].relation = 'friend';
-          toast('对方也向你发送过申请，已直接成为好友', 'success');
-        } else {
-          requests.value.unshift(toRequest(r, 'sent'));
-          toast('好友申请已发送，等待对方验证', 'success');
-        }
-        addTarget.value = null;
-      } catch (error) {
-        toast(describeFriendError(error), 'error');
-        if (isConflict(error)) await resync();
-      } finally {
-        sending.value = false;
-      }
-    }
-
-    onMounted(() => {
-      refresh().catch((error) => toast(describeError(error), 'error'));
-      void loadRequests();
-      void loadRecommends();
-    });
-
-    return {
-      me, users, initialOf, BLOCKED, groups, toast, go,
-      sizes, winSize, windowed, winStyle, statuses, myStatus, myStatusInfo, onMeCommand,
-      friends, groupNames, friendGroups, filteredFriends, friendCount, toggleGroup, listKeyword, listState, filteredGroups, tab, tabs,
-      view, selectedId, mobileDetail, select, onPlusCommand, selectedFriend, selectedGroup, mutualGroups, detailTitle, block, unblock, removeFriend,
-      requests, reqTab, reqList, pendingCount, sentToday, incomingFrom, acceptReq, rejectReq,
-      searchMode, searchText, searchError, searching, searched, lastQuery, searchResults, searchTotal, page, pageSize, doSearch, relationOf, recommends,
-      addTarget, addForm, addMsgRef, sending, openAdd, sendRequest,
-      icons: ElementPlusIconsVue,
-    };
+const go = useGo();
+const { user } = useAuth();
+const { status: friendStatus, friends: storeFriends, pendingReceived, refresh, send, handle, remove } = useFriends();
+const me = computed(() => user.value?.id ?? "");
+watch(
+  user,
+  u => {
+    if (u) ensureUser(u, true);
   },
-};
+  { immediate: true },
+);
+
+// ---------- 好友与分组 ----------
+function metaOf(id: string): FriendMeta {
+  friendMeta[id] ??= { id, group: DEFAULT_GROUP, remark: "", source: "好友申请", since: "" };
+  return friendMeta[id];
+}
+const friends = ref<FriendMeta[]>([]);
+watch(
+  storeFriends,
+  list => {
+    friends.value = list.map(f => {
+      ensureUser(f);
+      const m = metaOf(f.id);
+      m.since = dateLabel(f.friendSince);
+      return m;
+    });
+  },
+  { immediate: true },
+);
+const groupNames = computed(() => {
+  const set = new Set(extraGroups.value);
+  for (const f of friends.value) if (f.group !== BLOCKED) set.add(f.group);
+  return [...set];
+});
+const openGroups = ref<string[]>([...extraGroups.value]);
+function toggleGroup(name: string) {
+  openGroups.value = openGroups.value.includes(name) ? openGroups.value.filter(n => n !== name) : [...openGroups.value, name];
+}
+const listKeyword = ref("");
+const listState = computed(() => (friendStatus.value === "loading" && !friends.value.length ? "loading" : friends.value.length ? "ready" : "empty"));
+const filteredFriends = computed(() => {
+  if (listState.value === "empty") return [];
+  const k = listKeyword.value.trim().toLowerCase();
+  return friends.value.filter(f => !k || [users[f.id]?.name, f.remark, users[f.id]?.username].some(t => t && t.toLowerCase().includes(k)));
+});
+const friendGroups = computed(() => {
+  const names = [...groupNames.value, BLOCKED];
+  return names
+    .map(name => {
+      const items = filteredFriends.value
+        .filter(f => f.group === name)
+        .sort((a, b) => Number(users[b.id]!.online) - Number(users[a.id]!.online) || users[a.id]!.name.localeCompare(users[b.id]!.name));
+      return { name, items, blocked: name === BLOCKED, onlineCount: items.filter(f => users[f.id]!.online).length, open: openGroups.value.includes(name) || !!listKeyword.value };
+    })
+    .filter(g => !(g.blocked && !g.items.length) && !(listKeyword.value && !g.items.length));
+});
+const friendCount = computed(() => (listState.value === "empty" ? 0 : friends.value.filter(f => f.group !== BLOCKED).length));
+const isFriend = (id: string) => friends.value.some(f => f.id === id);
+
+// 群聊暂无接口
+const groups: GroupInfo[] = [];
+const filteredGroups = computed(() => {
+  const k = listKeyword.value.trim().toLowerCase();
+  return groups.filter(g => !k || g.name.toLowerCase().includes(k));
+});
+const tab = ref<"friends" | "groups">("friends");
+const tabs = computed(() => [
+  { value: "friends" as const, label: "好友", count: friendCount.value },
+  { value: "groups" as const, label: "群聊", count: groups.length },
+]);
+
+// ---------- 当前视图 ----------
+const view = ref<View>("friend");
+/** 当前查看的好友或群聊 ID，空字符串表示未选择。 */
+const selectedId = ref("");
+const mobileDetail = ref(window.innerWidth >= 768);
+function select(v: View, id = "") {
+  view.value = v;
+  selectedId.value = id;
+  mobileDetail.value = true;
+  if (v === "group") tab.value = "groups";
+  if (v === "friend") tab.value = "friends";
+}
+// 首次加载完成后默认打开第一位好友（大屏）
+watch(
+  friends,
+  list => {
+    if (view.value === "friend" && !selectedId.value && window.innerWidth >= 768) {
+      const first = friendGroups.value.flatMap(g => g.items).find(f => f.group !== BLOCKED) ?? list[0];
+      if (first) selectedId.value = first.id;
+    }
+  },
+  { immediate: true },
+);
+function onPlusCommand(cmd: string) {
+  if (cmd === "add") select("add");
+  else go("/group-create");
+}
+const selectedFriend = computed(() => (view.value === "friend" ? friends.value.find(f => f.id === selectedId.value) : undefined));
+const selectedGroup = computed(() => (view.value === "group" ? groups.find(g => g.id === selectedId.value) : undefined));
+const mutualGroups = computed(() => groups.filter(g => g.members.includes(selectedId.value)));
+const detailTitle = computed(() => {
+  if (view.value === "requests") return "新的朋友";
+  if (view.value === "add") return "添加好友";
+  if (selectedFriend.value) return "好友资料";
+  if (selectedGroup.value) return "群聊资料";
+  return "联系人";
+});
+
+function block() {
+  const f = selectedFriend.value;
+  if (!f) return;
+  f.prevGroup = f.group;
+  f.group = BLOCKED;
+  toast("已加入黑名单", "success");
+}
+function unblock() {
+  const f = selectedFriend.value;
+  if (!f) return;
+  f.group = f.prevGroup || DEFAULT_GROUP;
+  toast("已移出黑名单", "success");
+}
+async function removeFriend() {
+  const id = selectedId.value;
+  const name = users[id]?.name ?? "";
+  try {
+    await remove(id);
+  } catch (error) {
+    toast(describeFriendError(error), "error");
+    return;
+  }
+  delete friendMeta[id];
+  if (serverRelations[id]) serverRelations[id] = { relation: "none", pendingRequestId: null };
+  toast("已删除好友 " + name, "success");
+  const next = friends.value.find(f => f.group !== BLOCKED);
+  if (next) select("friend", next.id);
+  else view.value = null;
+}
+
+// ---------- 好友申请 ----------
+const requests = ref<RequestRow[]>([]);
+function toRequest(r: FriendRequest, dir: RequestRow["dir"]): RequestRow {
+  const other = dir === "received" ? r.requester : r.addressee;
+  ensureUser(other);
+  return { id: r.id, dir, user: other.id, message: r.message, via: "", time: dayLabel(r.createdAt), createdAt: r.createdAt, status: r.status };
+}
+async function loadRequests() {
+  try {
+    const [received, sent] = await Promise.all([friendsApi.listRequests({ direction: "received", limit: 50 }), friendsApi.listRequests({ direction: "sent", limit: 50 })]);
+    requests.value = [...received.rows.map(r => toRequest(r, "received")), ...sent.rows.map(r => toRequest(r, "sent"))];
+  } catch (error) {
+    toast(describeError(error), "error");
+  }
+}
+// 与服务端状态不一致（已处理、已是好友等）时重新拉取
+async function resync() {
+  await Promise.all([refresh().catch(() => {}), loadRequests()]);
+}
+const reqTab = ref<RequestRow["dir"]>("received");
+const reqList = computed(() => requests.value.filter(r => r.dir === reqTab.value));
+const pendingCount = computed(() => pendingReceived.value);
+const sentToday = computed(() => requests.value.filter(r => r.dir === "sent" && isToday(r.createdAt)).length);
+// 查找结果里带出的服务端关系（对方已向我申请但不在已加载的列表中时，用它的 pendingRequestId）
+const serverRelations = reactive<Record<string, { relation: Relation; pendingRequestId: string | null }>>({});
+function incomingFrom(id: string): Pick<RequestRow, "id" | "user" | "status"> | undefined {
+  const listed = requests.value.find(r => r.dir === "received" && r.user === id && r.status === "pending");
+  if (listed) return listed;
+  const server = serverRelations[id];
+  if (server?.relation === "request_received" && server.pendingRequestId) return { id: server.pendingRequestId, user: id, status: "pending" };
+  return undefined;
+}
+
+async function acceptReq(r: Pick<RequestRow, "id" | "user" | "status"> | undefined) {
+  if (!r) return;
+  try {
+    await handle(r.id, "accepted");
+  } catch (error) {
+    toast(describeFriendError(error), "error");
+    if (isConflict(error)) await resync();
+    return;
+  }
+  r.status = "accepted";
+  const listed = requests.value.find(x => x.id === r.id);
+  if (listed) listed.status = "accepted";
+  if (serverRelations[r.user]) serverRelations[r.user]!.relation = "friend";
+  toast("已添加 " + (users[r.user]?.name ?? "") + " 为好友，可以开始聊天了", "success");
+}
+async function rejectReq(r: RequestRow) {
+  try {
+    await handle(r.id, "rejected");
+    r.status = "rejected";
+  } catch (error) {
+    toast(describeFriendError(error), "error");
+    if (isConflict(error)) await resync();
+  }
+}
+
+// ---------- 查找 ----------
+const searchMode = ref<"nick" | "username">("nick");
+const searchText = ref("");
+const searchError = ref("");
+const searching = ref(false);
+const searched = ref(false);
+const lastQuery = ref("");
+const searchResults = ref<{ id: string; relation: RelationView; mutual: string }[]>([]);
+const searchTotal = ref(0);
+const page = ref(1);
+const pageSize = 5;
+watch(searchMode, () => {
+  searchError.value = "";
+});
+watch(searchText, v => {
+  if (!v) {
+    searched.value = false;
+    searchError.value = "";
+  }
+});
+
+function relationOf(id: string): RelationView {
+  if (id === me.value) return "self";
+  if (isFriend(id)) return "friend";
+  if (incomingFrom(id)) return "incoming";
+  if (requests.value.some(r => r.dir === "sent" && r.user === id && r.status === "pending")) return "sent";
+  if (serverRelations[id]?.relation === "request_sent") return "sent";
+  if (serverRelations[id]?.relation === "friend") return "friend";
+  return "none";
+}
+function remember(rows: UserSearchResult[]) {
+  for (const u of rows) {
+    ensureUser(u, u.id === me.value);
+    serverRelations[u.id] = { relation: u.relation, pendingRequestId: u.pendingRequestId };
+  }
+  // 服务端显示已是好友、本地列表里却没有（如对方刚同意了申请）：重新拉取好友列表
+  if (rows.some(u => u.relation === "friend" && !isFriend(u.id))) refresh().catch(() => {});
+}
+async function fetchPage() {
+  const q = lastQuery.value;
+  searching.value = true;
+  try {
+    const res = await friendsApi.searchUsers({ keyword: q, page: page.value, pageSize });
+    remember(res.rows);
+    // 按用户名查找只保留用户名完全一致的结果（服务端同时做昵称模糊匹配）
+    const rows = searchMode.value === "username" ? res.rows.filter(u => u.username === q.toLowerCase()) : res.rows;
+    searchResults.value = rows.map(u => ({ id: u.id, relation: relationOf(u.id), mutual: "" }));
+    searchTotal.value = searchMode.value === "username" ? rows.length : res.total;
+    searched.value = true;
+  } catch (error) {
+    searchError.value = describeError(error);
+  } finally {
+    searching.value = false;
+  }
+}
+function doSearch() {
+  const q = searchText.value.trim();
+  // 只校验一项：关键词不能为空
+  if (!q) {
+    searchError.value = "请输入要查找的昵称或用户名";
+    return;
+  }
+  searchError.value = "";
+  lastQuery.value = q;
+  page.value = 1;
+  void fetchPage();
+}
+watch(page, (v, old) => {
+  if (v !== old && searched.value) void fetchPage();
+});
+// 结果里的关系随申请状态实时更新
+watch(
+  [requests, friends],
+  () => {
+    searchResults.value = searchResults.value.map(u => ({ ...u, relation: relationOf(u.id) }));
+  },
+  { deep: true },
+);
+
+// 可能认识的人：演示账号（Alice、Bob、Carol、Dave）中除自己以外的人
+const recommends = ref<{ id: string; reason: string }[]>([]);
+async function loadRecommends() {
+  try {
+    const demo = await http.get<components["schemas"]["DemoAccountsData"]>("/v1/demo-accounts", { skipAuth: true });
+    const found = await Promise.all(
+      demo.rows
+        .filter(d => d.username !== user.value?.username)
+        .map(d =>
+          friendsApi
+            .searchUsers({ keyword: d.username, page: 1, pageSize: 20 })
+            .then(res => res.rows.find(u => u.username === d.username))
+            .catch(() => undefined),
+        ),
+    );
+    const rows = found.filter((u): u is UserSearchResult => !!u);
+    remember(rows);
+    recommends.value = rows.map(u => ({ id: u.id, reason: "演示账号" }));
+  } catch {
+    recommends.value = [];
+  }
+}
+
+// ---------- 添加好友弹窗 ----------
+const addTarget = ref<string | null>(null);
+const addForm = reactive({ message: "", remark: "", group: DEFAULT_GROUP });
+const addMsgRef = ref<{ focus: () => void }>();
+const sending = ref(false);
+function openAdd(id: string) {
+  addTarget.value = id;
+  addForm.message = "你好，我是 " + (user.value?.displayName ?? "");
+  addForm.remark = "";
+  addForm.group = DEFAULT_GROUP;
+  void nextTick(() => addMsgRef.value?.focus());
+}
+async function sendRequest() {
+  const id = addTarget.value;
+  if (!id) return;
+  sending.value = true;
+  try {
+    const r = await send(id, addForm.message.trim());
+    if (!extraGroups.value.includes(addForm.group)) extraGroups.value.push(addForm.group);
+    // 备注和分组只保存在本地，成为好友后生效
+    Object.assign(metaOf(id), { group: addForm.group, remark: addForm.remark.trim(), source: "好友申请" });
+    if (r.status === "accepted") {
+      // 对方也向我发过申请：后发出的一方直接视为同意
+      const incoming = requests.value.find(x => x.dir === "received" && x.user === id && x.status === "pending");
+      if (incoming) incoming.status = "accepted";
+      if (serverRelations[id]) serverRelations[id]!.relation = "friend";
+      toast("对方也向你发送过申请，已直接成为好友", "success");
+    } else {
+      requests.value.unshift(toRequest(r, "sent"));
+      toast("好友申请已发送，等待对方验证", "success");
+    }
+    addTarget.value = null;
+  } catch (error) {
+    toast(describeFriendError(error), "error");
+    if (isConflict(error)) await resync();
+  } finally {
+    sending.value = false;
+  }
+}
+
+onMounted(() => {
+  refresh().catch(error => toast(describeError(error), "error"));
+  void loadRequests();
+  void loadRecommends();
+});
 </script>
 
 <template>
@@ -366,7 +455,7 @@ export default {
         <h1 id="contacts-title" class="sr-only">联系人</h1>
         <div class="flex items-center gap-2">
           <el-input v-model="listKeyword" placeholder="搜索联系人" :prefix-icon="icons.Search" clearable aria-label="搜索联系人" class="flex-1"></el-input>
-          <el-dropdown trigger="click" placement="bottom-end" @command="onPlusCommand">
+          <el-dropdown :persistent="false" trigger="click" placement="bottom-end" @command="onPlusCommand">
             <el-button :icon="icons.Plus" aria-label="新建" class="!h-8 !w-8 !p-0"></el-button>
             <template #dropdown>
               <el-dropdown-menu>
@@ -380,14 +469,14 @@ export default {
 
       <!-- 入口：新的朋友、添加好友 -->
       <div class="flex flex-col px-2">
-        <button type="button" @click="select('requests')" :aria-current="view === 'requests' ? 'true' : null"
+        <button type="button" @click="select('requests')" :aria-current="view === 'requests' ? 'true' : undefined"
                 class="flex items-center gap-3 rounded-xl px-2 py-2.5 text-left transition-colors" :class="view === 'requests' ? 'bg-primary-50' : 'hover:bg-slate-100'">
           <span class="flex h-11 w-11 flex-none items-center justify-center rounded-full bg-primary-600 text-white" aria-hidden="true"><el-icon :size="20"><user-filled></user-filled></el-icon></span>
           <span class="flex-1 text-[15px] font-medium">新的朋友</span>
           <span v-if="pendingCount" class="flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-danger px-1.5 text-[11px] font-semibold text-white" :aria-label="pendingCount + ' 条待处理申请'">{{ pendingCount }}</span>
           <el-icon class="text-subtle"><arrow-right></arrow-right></el-icon>
         </button>
-        <button type="button" @click="select('add')" :aria-current="view === 'add' ? 'true' : null"
+        <button type="button" @click="select('add')" :aria-current="view === 'add' ? 'true' : undefined"
                 class="flex items-center gap-3 rounded-xl px-2 py-2.5 text-left transition-colors" :class="view === 'add' ? 'bg-primary-50' : 'hover:bg-slate-100'">
           <span class="flex h-11 w-11 flex-none items-center justify-center rounded-full bg-emerald-600 text-white" aria-hidden="true"><el-icon :size="20"><plus></plus></el-icon></span>
           <span class="flex-1 text-[15px] font-medium">添加好友</span>
@@ -440,7 +529,7 @@ export default {
             </button>
             <ul v-if="g.open">
               <li v-for="f in g.items" :key="f.id">
-                <button type="button" @click="select('friend', f.id)" :aria-current="view === 'friend' && selectedId === f.id ? 'true' : null"
+                <button type="button" @click="select('friend', f.id)" :aria-current="view === 'friend' && selectedId === f.id ? 'true' : undefined"
                         class="flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors"
                         :class="view === 'friend' && selectedId === f.id ? 'bg-primary-50' : 'hover:bg-slate-100'">
                   <span class="relative flex-none">
@@ -468,7 +557,7 @@ export default {
       <!-- 群聊 -->
       <ul v-else class="scroll-y flex-1 pb-3 pt-2" role="tabpanel" aria-label="群聊">
         <li v-for="g in filteredGroups" :key="g.id">
-          <button type="button" @click="select('group', g.id)" :aria-current="view === 'group' && selectedId === g.id ? 'true' : null"
+          <button type="button" @click="select('group', g.id)" :aria-current="view === 'group' && selectedId === g.id ? 'true' : undefined"
                   class="flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors"
                   :class="view === 'group' && selectedId === g.id ? 'bg-primary-50' : 'hover:bg-slate-100'">
             <span class="flex h-10 w-10 flex-none items-center justify-center rounded-xl bg-primary-600 text-sm font-bold text-white" aria-hidden="true">{{ g.name.charAt(0) }}</span>

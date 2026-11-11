@@ -1,205 +1,271 @@
-<script>
+<script lang="ts">
 // 由 ui-design/pages/favorites.html 移植：模板、样式类与交互逻辑保持与原型一致。
-import * as ElementPlusIconsVue from "@element-plus/icons-vue";
+// 收藏暂无后端接口，使用与原型相同的演示数据；模块级保存，切换页面后仍在。
+
+type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
+
+interface FavCommon {
+  id: number;
+  title: string;
+  source: string;
+  savedAt: string;
+  tags: string[];
+  /** 最近使用排序用的序号（越大越近） */
+  usedRank: number;
+  /** 收藏时间排序用的序号（越大越新） */
+  savedRank: number;
+  text?: string;
+  url?: string;
+}
+
+type FavItem = FavCommon &
+  (
+    | { type: "note" | "text" | "image" | "link" }
+    | { type: "file"; file: { ext: string; size: string } }
+    | { type: "voice"; sec: number }
+    | { type: "product"; product: { price: string; icon: string } }
+  );
+
+type FavInit = DistributiveOmit<FavItem, "id" | "tags" | "usedRank" | "savedRank"> & { tags?: string[]; usedRank?: number };
 
 let fid = 100;
-const F = (o) => ({ id: ++fid, tags: [], usedRank: fid, ...o });
-const initialItems = [
-  F({ type: 'note', title: '周末出游清单', text: '- 折叠伞\n- 充电宝\n- 防滑鞋\n- 身份证\n- 9:00 公司楼下集合', source: '我的笔记', savedAt: '今天 10:50', tags: ['出游'], usedRank: 110 }),
-  F({ type: 'text', title: 'Carol 的消息', text: '断线重连之后要按 seq 补齐，别按时间排', source: '项目讨论 · Carol', savedAt: '今天 08:52', tags: ['工作'] }),
-  F({ type: 'image', title: '郊外风景照片', source: '周末出游小组 · Erin', savedAt: '昨天 21:13', tags: ['出游'] }),
-  F({ type: 'file', title: '周六出游路线与集合点.pdf', file: { ext: 'PDF', size: '2.4 MB' }, source: '周末出游小组 · Dave', savedAt: '今天 10:34', tags: ['出游'], usedRank: 108 }),
-  F({ type: 'product', title: '轻量折叠晴雨伞', product: { price: '59.00', icon: 'Umbrella' }, source: 'IM Mall 商城', savedAt: '11月9日', tags: ['出游'] }),
-  F({ type: 'voice', title: 'Bob 的语音', sec: 6, source: '周末出游小组 · Bob', savedAt: '今天 10:46', tags: [] }),
-  F({ type: 'text', title: 'AI 助手的回答', text: '根据预报，周六多云转小雨，上午更适合徒步。建议 9 点出发、下午 2 点前返程，带好雨具和防滑鞋。', source: '周末出游小组 · AI 助手', savedAt: '今天 10:49', tags: ['出游'] }),
-  F({ type: 'file', title: '接口规范.docx', file: { ext: 'DOCX', size: '312 KB' }, source: '项目讨论 · Grace', savedAt: '11月6日', tags: ['工作'] }),
-  F({ type: 'link', title: 'Socket.IO 断线重连说明', url: 'https://docs.example.com/socket-io/reconnect', source: '前端学习交流群 · Ivy', savedAt: '11月5日', tags: ['工作', '学习'] }),
-  F({ type: 'product', title: '降噪蓝牙耳机', product: { price: '299.00', icon: 'Headset' }, source: 'Bob', savedAt: '11月3日', tags: [] }),
+function F(o: FavInit): FavItem {
+  fid += 1;
+  return { id: fid, tags: [], usedRank: fid, savedRank: 0, ...o } as FavItem;
+}
+const initialItems: FavItem[] = [
+  F({ type: "note", title: "周末出游清单", text: "- 折叠伞\n- 充电宝\n- 防滑鞋\n- 身份证\n- 9:00 公司楼下集合", source: "我的笔记", savedAt: "今天 10:50", tags: ["出游"], usedRank: 110 }),
+  F({ type: "text", title: "Carol 的消息", text: "断线重连之后要按 seq 补齐，别按时间排", source: "项目讨论 · Carol", savedAt: "今天 08:52", tags: ["工作"] }),
+  F({ type: "image", title: "郊外风景照片", source: "周末出游小组 · Erin", savedAt: "昨天 21:13", tags: ["出游"] }),
+  F({ type: "file", title: "周六出游路线与集合点.pdf", file: { ext: "PDF", size: "2.4 MB" }, source: "周末出游小组 · Dave", savedAt: "今天 10:34", tags: ["出游"], usedRank: 108 }),
+  F({ type: "product", title: "轻量折叠晴雨伞", product: { price: "59.00", icon: "Umbrella" }, source: "IM Mall 商城", savedAt: "11月9日", tags: ["出游"] }),
+  F({ type: "voice", title: "Bob 的语音", sec: 6, source: "周末出游小组 · Bob", savedAt: "今天 10:46", tags: [] }),
+  F({ type: "text", title: "AI 助手的回答", text: "根据预报，周六多云转小雨，上午更适合徒步。建议 9 点出发、下午 2 点前返程，带好雨具和防滑鞋。", source: "周末出游小组 · AI 助手", savedAt: "今天 10:49", tags: ["出游"] }),
+  F({ type: "file", title: "接口规范.docx", file: { ext: "DOCX", size: "312 KB" }, source: "项目讨论 · Grace", savedAt: "11月6日", tags: ["工作"] }),
+  F({ type: "link", title: "Socket.IO 断线重连说明", url: "https://docs.example.com/socket-io/reconnect", source: "前端学习交流群 · Ivy", savedAt: "11月5日", tags: ["工作", "学习"] }),
+  F({ type: "product", title: "降噪蓝牙耳机", product: { price: "299.00", icon: "Headset" }, source: "Bob", savedAt: "11月3日", tags: [] }),
 ];
-// 收藏时间排序用的序号（越大越新）
-initialItems.forEach((it, i) => { it.savedRank = 100 - i; });
+initialItems.forEach((it, i) => {
+  it.savedRank = 100 - i;
+});
+const items = ref<FavItem[]>(initialItems);
+</script>
 
-export default {
-  setup() {
-    const go = useGo();
-    const toast = (message, type = 'info') => ElMessage({ message, type, grouping: true });
+<script setup lang="ts">
+import type { FormInstance, FormRules } from "element-plus";
 
-    // ---------- 应用外壳：显示尺寸、我的状态（共享，见 composables/useShell.ts） ----------
-    const { sizes, winSize, windowed, winStyle, statuses, myStatus, myStatusInfo, onMeCommand } = useShell();
+interface NoteDraft {
+  id: number | null;
+  title: string;
+  text: string;
+  tags: string[];
+}
 
-    // ---------- 数据与筛选 ----------
-    const items = ref(initialItems);
-    const listState = ref('ready');
-    const sourceItems = computed(() => (listState.value === 'empty' ? [] : items.value));
-    const TYPES = [
-      { value: 'all', label: '全部', icon: 'Star' },
-      { value: 'note', label: '笔记', icon: 'Notebook' },
-      { value: 'text', label: '文字', icon: 'ChatLineSquare' },
-      { value: 'image', label: '图片', icon: 'Picture' },
-      { value: 'file', label: '文件', icon: 'Document' },
-      { value: 'link', label: '链接', icon: 'Link' },
-      { value: 'voice', label: '语音', icon: 'Microphone' },
-      { value: 'product', label: '商品', icon: 'ShoppingBag' },
-    ];
-    const typeLabel = (t) => (TYPES.find((x) => x.value === t) || {}).label || '';
-    const categoryList = computed(() => TYPES.map((t) => ({ ...t, count: sourceItems.value.filter((it) => t.value === 'all' || it.type === t.value).length })));
-    const TAG_DOTS = ['bg-primary-500', 'bg-emerald-500', 'bg-amber-500', 'bg-rose-500', 'bg-violet-500', 'bg-sky-500'];
-    const allTags = computed(() => [...new Set(items.value.flatMap((it) => it.tags))]);
-    const tagList = computed(() => allTags.value.map((name, i) => ({ name, dot: TAG_DOTS[i % TAG_DOTS.length], count: sourceItems.value.filter((it) => it.tags.includes(name)).length })));
+// ---------- 数据与筛选 ----------
+const listState = ref<"ready" | "loading" | "empty">("ready");
+const sourceItems = computed(() => (listState.value === "empty" ? [] : items.value));
+const TYPES = [
+  { value: "all", label: "全部", icon: "Star" },
+  { value: "note", label: "笔记", icon: "Notebook" },
+  { value: "text", label: "文字", icon: "ChatLineSquare" },
+  { value: "image", label: "图片", icon: "Picture" },
+  { value: "file", label: "文件", icon: "Document" },
+  { value: "link", label: "链接", icon: "Link" },
+  { value: "voice", label: "语音", icon: "Microphone" },
+  { value: "product", label: "商品", icon: "ShoppingBag" },
+];
+const typeLabel = (t: string) => TYPES.find(x => x.value === t)?.label ?? "";
+const categoryList = computed(() => TYPES.map(t => ({ ...t, count: sourceItems.value.filter(it => t.value === "all" || it.type === t.value).length })));
+const TAG_DOTS = ["bg-primary-500", "bg-emerald-500", "bg-amber-500", "bg-rose-500", "bg-violet-500", "bg-sky-500"];
+const allTags = computed(() => [...new Set(items.value.flatMap(it => it.tags))]);
+const tagList = computed(() => allTags.value.map((name, i) => ({ name, dot: TAG_DOTS[i % TAG_DOTS.length], count: sourceItems.value.filter(it => it.tags.includes(name)).length })));
 
-    const filter = reactive({ kind: 'type', value: 'all' });
-    function setFilter(kind, value) { filter.kind = kind; filter.value = value; }
-    const mobileFilter = computed({
-      get: () => filter.kind + ':' + filter.value,
-      set: (v) => { const [k, ...rest] = v.split(':'); setFilter(k, rest.join(':')); },
-    });
-    const filterTitle = computed(() => (filter.kind === 'tag' ? '#' + filter.value : typeLabel(filter.value)));
-    const keyword = ref('');
-    const sortBy = ref('saved');
-    const searchText = (it) => [it.title, it.text, it.source, it.url, ...(it.tags || [])].filter(Boolean).join(' ').toLowerCase();
-    const visibleItems = computed(() => {
-      const k = keyword.value.trim().toLowerCase();
-      return sourceItems.value
-        .filter((it) => (filter.kind === 'type' ? filter.value === 'all' || it.type === filter.value : it.tags.includes(filter.value)))
-        .filter((it) => !k || searchText(it).includes(k))
-        .sort((a, b) => (sortBy.value === 'saved' ? b.savedRank - a.savedRank : b.usedRank - a.usedRank));
-    });
-    const usedSpace = computed(() => (12.6 + items.value.length * 0.4).toFixed(1) + ' MB');
-
-    // ---------- 多选 ----------
-    const selecting = ref(false);
-    const picked = ref([]);
-    const allPicked = computed(() => visibleItems.value.length > 0 && visibleItems.value.every((it) => picked.value.includes(it.id)));
-    function toggleSelecting() { selecting.value = !selecting.value; picked.value = []; if (selecting.value) selectedId.value = null; }
-    function togglePick(id) { picked.value = picked.value.includes(id) ? picked.value.filter((x) => x !== id) : [...picked.value, id]; }
-    function togglePickAll() { picked.value = allPicked.value ? [] : visibleItems.value.map((it) => it.id); }
-
-    // ---------- 详情 ----------
-    const selectedId = ref(null);
-    const detail = computed(() => items.value.find((it) => it.id === selectedId.value) || null);
-    function openDetail(id) {
-      selectedId.value = id;
-      const it = items.value.find((x) => x.id === id);
-      it.usedRank = ++fid + 1000;
-    }
-    const playing = ref(false);
-    let playTimer = null;
-    function togglePlay() {
-      clearTimeout(playTimer);
-      playing.value = !playing.value;
-      if (playing.value) playTimer = setTimeout(() => { playing.value = false; }, detail.value.sec * 1000);
-    }
-    watch(selectedId, () => { playing.value = false; });
-
-    const fileBadge = (ext) => ({ PDF: 'bg-red-50 text-red-700', DOCX: 'bg-blue-50 text-blue-700' }[ext] || 'bg-slate-100 text-slate-700');
-    const canCopy = (it) => ['text', 'note', 'link'].includes(it.type);
-    function copyItem(it) {
-      const text = it.type === 'link' ? it.url : it.text;
-      if (navigator.clipboard) navigator.clipboard.writeText(text).then(() => toast('已复制', 'success'), () => toast('复制失败', 'error'));
-    }
-    function actionsOf(it) {
-      const list = [{ cmd: 'forward', label: '转发到聊天', icon: 'Promotion' }];
-      if (canCopy(it)) list.push({ cmd: 'copy', label: '复制', icon: 'CopyDocument' });
-      if (it.type === 'note') list.push({ cmd: 'edit', label: '编辑笔记', icon: 'EditPen' });
-      list.push({ cmd: 'tags', label: '设置标签', icon: 'PriceTag' });
-      list.push({ cmd: 'delete', label: '删除', icon: 'Delete', divided: true });
-      return list;
-    }
-    function onCommand(cmd, it) {
-      if (cmd === 'forward') openForward([it.id]);
-      if (cmd === 'copy') copyItem(it);
-      if (cmd === 'edit') openNote(it);
-      if (cmd === 'tags') openTags([it.id]);
-      if (cmd === 'delete') removeItems([it.id]);
-    }
-    function removeItems(ids) {
-      const n = ids.length;
-      items.value = items.value.filter((it) => !ids.includes(it.id));
-      if (ids.includes(selectedId.value)) selectedId.value = null;
-      picked.value = picked.value.filter((id) => !ids.includes(id));
-      toast('已删除 ' + n + ' 项收藏', 'success');
-    }
-
-    // ---------- 笔记 ----------
-    const note = ref(null);
-    const noteFormRef = ref();
-    const noteTitleRef = ref();
-    const noteRules = { text: [{ required: true, whitespace: true, message: '请输入笔记正文', trigger: 'blur' }] };
-    function openNote(it = null) {
-      note.value = it ? { id: it.id, title: it.title, text: it.text, tags: [...it.tags] } : { id: null, title: '', text: '', tags: filter.kind === 'tag' ? [filter.value] : [] };
-      nextTick(() => noteTitleRef.value && noteTitleRef.value.focus());
-    }
-    async function saveNote() {
-      const ok = await noteFormRef.value.validate().catch(() => false);
-      if (!ok) return;
-      const n = note.value;
-      const title = n.title.trim() || n.text.trim().split('\n')[0].replace(/^[-*]\s*/, '').slice(0, 40);
-      if (n.id) {
-        Object.assign(items.value.find((it) => it.id === n.id), { title, text: n.text, tags: n.tags });
-        toast('笔记已保存', 'success');
-      } else {
-        const created = F({ type: 'note', title, text: n.text, tags: n.tags, source: '我的笔记', savedAt: '刚刚' });
-        created.savedRank = 1000 + created.id;
-        items.value.unshift(created);
-        selectedId.value = created.id;
-        toast('笔记已创建', 'success');
-      }
-      note.value = null;
-    }
-
-    // ---------- 标签 ----------
-    const tagEdit = ref(null);
-    function openTags(ids) {
-      const first = items.value.find((it) => it.id === ids[0]);
-      tagEdit.value = { ids: [...ids], tags: ids.length === 1 && first ? [...first.tags] : [] };
-    }
-    function toggleTagIn(t) {
-      const list = tagEdit.value.tags;
-      tagEdit.value.tags = list.includes(t) ? list.filter((x) => x !== t) : [...list, t];
-    }
-    function saveTags() {
-      items.value.forEach((it) => { if (tagEdit.value.ids.includes(it.id)) it.tags = [...tagEdit.value.tags]; });
-      tagEdit.value = null;
-      toast('标签已更新', 'success');
-    }
-
-    // ---------- 转发 ----------
-    const conversations = [
-      { id: 'g-trip', name: '周末出游小组', avatar: 'rounded-xl bg-primary-600 text-white' },
-      { id: 'p-bob', name: 'Bob', avatar: 'rounded-full bg-teal-100 text-teal-800' },
-      { id: 'p-carol', name: 'Carol', avatar: 'rounded-full bg-amber-100 text-amber-800' },
-      { id: 'g-dev', name: '项目讨论', avatar: 'rounded-xl bg-primary-600 text-white' },
-      { id: 'p-bot', name: 'AI 助手', avatar: 'rounded-full bg-primary-600 text-white' },
-    ];
-    const forward = ref(null);
-    const fwdKeyword = ref('');
-    const fwdTargets = computed(() => conversations.filter((c) => !fwdKeyword.value || c.name.toLowerCase().includes(fwdKeyword.value.trim().toLowerCase())));
-    function openForward(ids) { forward.value = { ids: [...ids], to: [], sending: false }; fwdKeyword.value = ''; }
-    function toggleFwd(id) { const to = forward.value.to; forward.value.to = to.includes(id) ? to.filter((x) => x !== id) : [...to, id]; }
-    function sendForward() {
-      forward.value.sending = true;
-      setTimeout(() => {
-        const names = forward.value.to.map((id) => conversations.find((c) => c.id === id).name).join('、');
-        items.value.forEach((it) => { if (forward.value.ids.includes(it.id)) it.usedRank = ++fid + 1000; });
-        forward.value = null;
-        if (selecting.value) toggleSelecting();
-        toast('已转发到 ' + names, 'success');
-      }, 500);
-    }
-
-    return {
-      icons: ElementPlusIconsVue, toast,
-      sizes, winSize, windowed, winStyle, statuses, myStatus, myStatusInfo, onMeCommand,
-      items, listState, categoryList, tagList, allTags, typeLabel, filter, setFilter, mobileFilter, filterTitle, keyword, sortBy, visibleItems, usedSpace,
-      selecting, picked, allPicked, toggleSelecting, togglePick, togglePickAll,
-      selectedId, detail, openDetail, playing, togglePlay, fileBadge, canCopy, copyItem, actionsOf, onCommand, removeItems,
-      note, noteFormRef, noteTitleRef, noteRules, openNote, saveNote,
-      tagEdit, openTags, toggleTagIn, saveTags,
-      forward, fwdKeyword, fwdTargets, openForward, toggleFwd, sendForward,
-    };
+const filter = reactive<{ kind: "type" | "tag"; value: string }>({ kind: "type", value: "all" });
+function setFilter(kind: "type" | "tag", value: string) {
+  filter.kind = kind;
+  filter.value = value;
+}
+const mobileFilter = computed({
+  get: () => filter.kind + ":" + filter.value,
+  set: (v: string) => {
+    const [k, ...rest] = v.split(":");
+    setFilter(k === "tag" ? "tag" : "type", rest.join(":"));
   },
-};
-// Link 图标名与原生 <link> 标签冲突，模板里用 <link-icon>
+});
+const filterTitle = computed(() => (filter.kind === "tag" ? "#" + filter.value : typeLabel(filter.value)));
+const keyword = ref("");
+const sortBy = ref<"saved" | "used">("saved");
+const searchText = (it: FavItem) =>
+  [it.title, it.text, it.source, it.url, ...it.tags]
+    .filter(Boolean)
+    .join(" ")
+    .toLowerCase();
+const visibleItems = computed(() => {
+  const k = keyword.value.trim().toLowerCase();
+  return sourceItems.value
+    .filter(it => (filter.kind === "type" ? filter.value === "all" || it.type === filter.value : it.tags.includes(filter.value)))
+    .filter(it => !k || searchText(it).includes(k))
+    .sort((a, b) => (sortBy.value === "saved" ? b.savedRank - a.savedRank : b.usedRank - a.usedRank));
+});
+const usedSpace = computed(() => (12.6 + items.value.length * 0.4).toFixed(1) + " MB");
+
+// ---------- 多选 ----------
+const selecting = ref(false);
+const picked = ref<number[]>([]);
+const allPicked = computed(() => visibleItems.value.length > 0 && visibleItems.value.every(it => picked.value.includes(it.id)));
+function toggleSelecting() {
+  selecting.value = !selecting.value;
+  picked.value = [];
+  if (selecting.value) selectedId.value = null;
+}
+function togglePick(id: number) {
+  picked.value = picked.value.includes(id) ? picked.value.filter(x => x !== id) : [...picked.value, id];
+}
+function togglePickAll() {
+  picked.value = allPicked.value ? [] : visibleItems.value.map(it => it.id);
+}
+
+// ---------- 详情 ----------
+const selectedId = ref<number | null>(null);
+const detail = computed(() => items.value.find(it => it.id === selectedId.value) ?? null);
+function openDetail(id: number) {
+  selectedId.value = id;
+  const it = items.value.find(x => x.id === id);
+  if (it) it.usedRank = ++fid + 1000;
+}
+const playing = ref(false);
+let playTimer: ReturnType<typeof setTimeout> | undefined;
+function togglePlay() {
+  clearTimeout(playTimer);
+  playing.value = !playing.value;
+  const d = detail.value;
+  if (playing.value && d?.type === "voice")
+    playTimer = setTimeout(() => {
+      playing.value = false;
+    }, d.sec * 1000);
+}
+watch(selectedId, () => {
+  playing.value = false;
+});
+onBeforeUnmount(() => clearTimeout(playTimer));
+
+const FILE_BADGES: Record<string, string> = { PDF: "bg-red-50 text-red-700", DOCX: "bg-blue-50 text-blue-700" };
+const fileBadge = (ext: string) => FILE_BADGES[ext] ?? "bg-slate-100 text-slate-700";
+const canCopy = (it: FavItem) => ["text", "note", "link"].includes(it.type);
+function copyItem(it: FavItem) {
+  const text = (it.type === "link" ? it.url : it.text) ?? "";
+  if (navigator.clipboard)
+    navigator.clipboard.writeText(text).then(
+      () => toast("已复制", "success"),
+      () => toast("复制失败", "error"),
+    );
+}
+function actionsOf(it: FavItem) {
+  const list: { cmd: string; label: string; icon: string; divided?: boolean }[] = [{ cmd: "forward", label: "转发到聊天", icon: "Promotion" }];
+  if (canCopy(it)) list.push({ cmd: "copy", label: "复制", icon: "CopyDocument" });
+  if (it.type === "note") list.push({ cmd: "edit", label: "编辑笔记", icon: "EditPen" });
+  list.push({ cmd: "tags", label: "设置标签", icon: "PriceTag" });
+  list.push({ cmd: "delete", label: "删除", icon: "Delete", divided: true });
+  return list;
+}
+function onCommand(cmd: string, it: FavItem) {
+  if (cmd === "forward") openForward([it.id]);
+  if (cmd === "copy") copyItem(it);
+  if (cmd === "edit") openNote(it);
+  if (cmd === "tags") openTags([it.id]);
+  if (cmd === "delete") removeItems([it.id]);
+}
+function removeItems(ids: number[]) {
+  const n = ids.length;
+  items.value = items.value.filter(it => !ids.includes(it.id));
+  if (selectedId.value !== null && ids.includes(selectedId.value)) selectedId.value = null;
+  picked.value = picked.value.filter(id => !ids.includes(id));
+  toast("已删除 " + n + " 项收藏", "success");
+}
+
+// ---------- 笔记 ----------
+const note = ref<NoteDraft | null>(null);
+const noteFormRef = ref<FormInstance>();
+const noteTitleRef = ref<{ focus: () => void }>();
+const noteRules: FormRules = { text: [{ required: true, whitespace: true, message: "请输入笔记正文", trigger: "blur" }] };
+function openNote(it: FavItem | null = null) {
+  note.value = it ? { id: it.id, title: it.title, text: it.text ?? "", tags: [...it.tags] } : { id: null, title: "", text: "", tags: filter.kind === "tag" ? [filter.value] : [] };
+  void nextTick(() => noteTitleRef.value?.focus());
+}
+async function saveNote() {
+  const ok = await noteFormRef.value?.validate().catch(() => false);
+  const n = note.value;
+  if (!ok || !n) return;
+  const title =
+    n.title.trim() ||
+    (n.text.trim().split("\n")[0] ?? "")
+      .replace(/^[-*]\s*/, "")
+      .slice(0, 40);
+  const existing = n.id === null ? undefined : items.value.find(it => it.id === n.id);
+  if (existing) {
+    Object.assign(existing, { title, text: n.text, tags: n.tags });
+    toast("笔记已保存", "success");
+  } else {
+    const created = F({ type: "note", title, text: n.text, tags: n.tags, source: "我的笔记", savedAt: "刚刚" });
+    created.savedRank = 1000 + created.id;
+    items.value.unshift(created);
+    selectedId.value = created.id;
+    toast("笔记已创建", "success");
+  }
+  note.value = null;
+}
+
+// ---------- 标签 ----------
+const tagEdit = ref<{ ids: number[]; tags: string[] } | null>(null);
+function openTags(ids: number[]) {
+  const first = items.value.find(it => it.id === ids[0]);
+  tagEdit.value = { ids: [...ids], tags: ids.length === 1 && first ? [...first.tags] : [] };
+}
+function toggleTagIn(t: string) {
+  if (!tagEdit.value) return;
+  const list = tagEdit.value.tags;
+  tagEdit.value.tags = list.includes(t) ? list.filter(x => x !== t) : [...list, t];
+}
+function saveTags() {
+  const edit = tagEdit.value;
+  if (!edit) return;
+  for (const it of items.value) if (edit.ids.includes(it.id)) it.tags = [...edit.tags];
+  tagEdit.value = null;
+  toast("标签已更新", "success");
+}
+
+// ---------- 转发 ----------
+const conversations = [
+  { id: "g-trip", name: "周末出游小组", avatar: "rounded-xl bg-primary-600 text-white" },
+  { id: "p-bob", name: "Bob", avatar: "rounded-full bg-teal-100 text-teal-800" },
+  { id: "p-carol", name: "Carol", avatar: "rounded-full bg-amber-100 text-amber-800" },
+  { id: "g-dev", name: "项目讨论", avatar: "rounded-xl bg-primary-600 text-white" },
+  { id: "p-bot", name: "AI 助手", avatar: "rounded-full bg-primary-600 text-white" },
+];
+const forward = ref<{ ids: number[]; to: string[]; sending: boolean } | null>(null);
+const fwdKeyword = ref("");
+const fwdTargets = computed(() => conversations.filter(c => !fwdKeyword.value || c.name.toLowerCase().includes(fwdKeyword.value.trim().toLowerCase())));
+function openForward(ids: number[]) {
+  forward.value = { ids: [...ids], to: [], sending: false };
+  fwdKeyword.value = "";
+}
+function toggleFwd(id: string) {
+  if (!forward.value) return;
+  const to = forward.value.to;
+  forward.value.to = to.includes(id) ? to.filter(x => x !== id) : [...to, id];
+}
+function sendForward() {
+  const fwd = forward.value;
+  if (!fwd) return;
+  fwd.sending = true;
+  setTimeout(() => {
+    const names = fwd.to.map(id => conversations.find(c => c.id === id)?.name ?? "").join("、");
+    for (const it of items.value) if (fwd.ids.includes(it.id)) it.usedRank = ++fid + 1000;
+    forward.value = null;
+    if (selecting.value) toggleSelecting();
+    toast("已转发到 " + names, "success");
+  }, 500);
+}
 </script>
 
 <template>
@@ -215,7 +281,7 @@ export default {
       <div class="scroll-y flex-1 px-2 pb-3">
         <ul>
           <li v-for="c in categoryList" :key="c.value">
-            <button type="button" @click="setFilter('type', c.value)" :aria-current="filter.kind === 'type' && filter.value === c.value ? 'true' : null"
+            <button type="button" @click="setFilter('type', c.value)" :aria-current="filter.kind === 'type' && filter.value === c.value ? 'true' : undefined"
                     class="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-[15px] transition-colors"
                     :class="filter.kind === 'type' && filter.value === c.value ? 'bg-primary-50 font-semibold text-primary-800' : 'text-ink hover:bg-slate-100'">
               <el-icon :size="18" :class="filter.kind === 'type' && filter.value === c.value ? 'text-primary-700' : 'text-subtle'"><component :is="icons[c.icon]"></component></el-icon>
@@ -227,7 +293,7 @@ export default {
         <p class="px-3 pb-1 pt-5 text-xs font-medium text-subtle">标签</p>
         <ul>
           <li v-for="t in tagList" :key="t.name">
-            <button type="button" @click="setFilter('tag', t.name)" :aria-current="filter.kind === 'tag' && filter.value === t.name ? 'true' : null"
+            <button type="button" @click="setFilter('tag', t.name)" :aria-current="filter.kind === 'tag' && filter.value === t.name ? 'true' : undefined"
                     class="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm transition-colors"
                     :class="filter.kind === 'tag' && filter.value === t.name ? 'bg-primary-50 font-semibold text-primary-800' : 'text-ink hover:bg-slate-100'">
               <span class="h-2.5 w-2.5 flex-none rounded-full" :class="t.dot" aria-hidden="true"></span>
@@ -284,7 +350,7 @@ export default {
 
         <ul v-else-if="visibleItems.length" class="mx-auto flex max-w-[820px] flex-col gap-3" aria-label="收藏列表">
           <li v-for="it in visibleItems" :key="it.id">
-            <el-dropdown trigger="contextmenu" placement="bottom-start" class="!block w-full" @command="(cmd) => onCommand(cmd, it)">
+            <el-dropdown :persistent="false" trigger="contextmenu" placement="bottom-start" class="!block w-full" @command="(cmd) => onCommand(cmd, it)">
               <div class="fav-card group relative flex w-full gap-3 rounded-2xl border bg-white p-4 transition-colors"
                    :class="[selectedId === it.id && !selecting ? 'border-primary-300 shadow-[0_0_0_3px_rgba(37,99,235,.12)]' : 'border-transparent hover:border-line', selecting && picked.includes(it.id) ? '!border-primary-300 !bg-primary-50' : '']">
                 <el-checkbox v-if="selecting" :model-value="picked.includes(it.id)" :aria-label="'选择 ' + it.title" class="!h-6 flex-none" @change="togglePick(it.id)"></el-checkbox>
@@ -321,7 +387,7 @@ export default {
                 <!-- 悬停操作（键盘可用） -->
                 <div v-if="!selecting" class="fav-actions absolute right-3 top-3 flex items-center gap-0.5 rounded-lg bg-white/95 p-0.5 shadow-sm">
                   <button type="button" class="flex h-8 w-8 items-center justify-center rounded-md text-muted hover:bg-slate-100 hover:text-ink" aria-label="转发到聊天" title="转发" @click="openForward([it.id])"><el-icon><promotion></promotion></el-icon></button>
-                  <el-dropdown trigger="click" placement="bottom-end" @command="(cmd) => onCommand(cmd, it)">
+                  <el-dropdown :persistent="false" trigger="click" placement="bottom-end" @command="(cmd) => onCommand(cmd, it)">
                     <button type="button" class="flex h-8 w-8 items-center justify-center rounded-md text-muted hover:bg-slate-100 hover:text-ink" aria-label="更多操作" title="更多"><el-icon><more-filled></more-filled></el-icon></button>
                     <template #dropdown>
                       <el-dropdown-menu>

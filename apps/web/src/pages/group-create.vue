@@ -1,146 +1,175 @@
-<script>
+<script lang="ts">
 // 由 ui-design/pages/group-create.html 移植：模板、样式类与交互逻辑保持与原型一致。
-import * as ElementPlusIconsVue from "@element-plus/icons-vue";
+// 群聊暂无后端接口，使用与原型相同的演示数据（当前用户为 Alice）。
 
-const ME = 'alice';
-const BLOCKED = '黑名单';
+interface DemoUser {
+  name: string;
+  avatar: string;
+  online: boolean;
+}
+
+interface DemoFriend {
+  id: string;
+  group: string;
+  remark: string;
+}
+
+interface DemoGroup {
+  name: string;
+  groupNo: string;
+  members: string[];
+}
+
+interface DoneInfo {
+  title: string;
+  desc: string;
+  name: string;
+  count: number;
+  avatar: string;
+}
+
+const BLOCKED = "黑名单";
 const MAX_MEMBERS = 500;
 
-// ---------- 演示数据（与联系人页一致） ----------
-const users = {
-  alice: { name: 'Alice', avatar: 'bg-primary-100 text-primary-800', online: true },
-  bob: { name: 'Bob', avatar: 'bg-teal-100 text-teal-800', online: true },
-  carol: { name: 'Carol', avatar: 'bg-amber-100 text-amber-800', online: false },
-  dave: { name: 'Dave', avatar: 'bg-violet-100 text-violet-800', online: true },
-  erin: { name: 'Erin', avatar: 'bg-rose-100 text-rose-800', online: true },
-  grace: { name: 'Grace', avatar: 'bg-emerald-100 text-emerald-800', online: true },
-  ivy: { name: 'Ivy', avatar: 'bg-fuchsia-100 text-fuchsia-800', online: true },
-  jack: { name: 'Jack', avatar: 'bg-lime-100 text-lime-800', online: false },
-  kate: { name: 'Kate', avatar: 'bg-cyan-100 text-cyan-800', online: true },
+// ---------- 演示数据（与联系人页一致；模块级保存，切换页面后仍在） ----------
+const users: Record<string, DemoUser> = {
+  alice: { name: "Alice", avatar: "bg-primary-100 text-primary-800", online: true },
+  bob: { name: "Bob", avatar: "bg-teal-100 text-teal-800", online: true },
+  carol: { name: "Carol", avatar: "bg-amber-100 text-amber-800", online: false },
+  dave: { name: "Dave", avatar: "bg-violet-100 text-violet-800", online: true },
+  erin: { name: "Erin", avatar: "bg-rose-100 text-rose-800", online: true },
+  grace: { name: "Grace", avatar: "bg-emerald-100 text-emerald-800", online: true },
+  ivy: { name: "Ivy", avatar: "bg-fuchsia-100 text-fuchsia-800", online: true },
+  jack: { name: "Jack", avatar: "bg-lime-100 text-lime-800", online: false },
+  kate: { name: "Kate", avatar: "bg-cyan-100 text-cyan-800", online: true },
 };
-const friends = [
-  { id: 'bob', group: '我的好友', remark: '' },
-  { id: 'carol', group: '我的好友', remark: 'Carol（设计）' },
-  { id: 'grace', group: '同事', remark: '' },
-  { id: 'kate', group: '同事', remark: '' },
-  { id: 'erin', group: '出游搭子', remark: '' },
-  { id: 'ivy', group: '出游搭子', remark: '' },
-  { id: 'jack', group: BLOCKED, remark: '' },
+const friends: DemoFriend[] = [
+  { id: "bob", group: "我的好友", remark: "" },
+  { id: "carol", group: "我的好友", remark: "Carol（设计）" },
+  { id: "grace", group: "同事", remark: "" },
+  { id: "kate", group: "同事", remark: "" },
+  { id: "erin", group: "出游搭子", remark: "" },
+  { id: "ivy", group: "出游搭子", remark: "" },
+  { id: "jack", group: BLOCKED, remark: "" },
 ];
-const groups = reactive({
-  'g-trip': { name: '周末出游小组', groupNo: '6280 1934', members: ['alice', 'bob', 'carol', 'dave', 'erin'] },
-  'g-dev': { name: '项目讨论', groupNo: '7731 0285', members: ['carol', 'alice', 'bob', 'grace'] },
-  'g-fe': { name: '前端学习交流群', groupNo: '5102 6648', members: ['kate', 'ivy', 'jack', 'alice', 'bob', 'erin', 'grace', 'dave'] },
+const groups = reactive<Record<string, DemoGroup>>({
+  "g-trip": { name: "周末出游小组", groupNo: "6280 1934", members: ["alice", "bob", "carol", "dave", "erin"] },
+  "g-dev": { name: "项目讨论", groupNo: "7731 0285", members: ["carol", "alice", "bob", "grace"] },
+  "g-fe": { name: "前端学习交流群", groupNo: "5102 6648", members: ["kate", "ivy", "jack", "alice", "bob", "erin", "grace", "dave"] },
+});
+</script>
+
+<script setup lang="ts">
+// ---------- 模式：新建 / 邀请（?invite=群ID） ----------
+const route = useRoute();
+const inviteParam = () => String(route.query.invite || "");
+const modeSwitch = ref(groups[inviteParam()] ? inviteParam() : "");
+watch(
+  () => route.query.invite,
+  () => {
+    modeSwitch.value = groups[inviteParam()] ? inviteParam() : "";
+  },
+);
+const inviteGroup = computed<DemoGroup | null>(() => groups[modeSwitch.value] ?? null);
+const backHref = "/";
+
+// ---------- 选择成员 ----------
+const keyword = ref("");
+const picked = ref<string[]>([]);
+const userOf = (id: string): DemoUser => users[id]!;
+const nameOf = (id: string) => friends.find(x => x.id === id)?.remark || userOf(id).name;
+const rows = computed(() =>
+  friends.map(f => {
+    const inGroup = !!inviteGroup.value?.members.includes(f.id);
+    const blocked = f.group === BLOCKED;
+    return { ...f, locked: inGroup || blocked, lockReason: inGroup ? "已在群中" : blocked ? "黑名单" : "" };
+  }),
+);
+const pickGroups = computed(() => {
+  const k = keyword.value.trim().toLowerCase();
+  const list = rows.value.filter(f => !k || [userOf(f.id).name, f.remark, f.id].some(t => t && t.toLowerCase().includes(k)));
+  // 黑名单分组排在最后
+  const names = [...new Set(list.map(f => f.group))].sort((a, b) => Number(a === BLOCKED) - Number(b === BLOCKED));
+  return names.map(name => ({ name, items: list.filter(f => f.group === name) }));
+});
+const selectableIds = computed(() =>
+  pickGroups.value
+    .flatMap(g => g.items)
+    .filter(f => !f.locked)
+    .map(f => f.id),
+);
+const allSelected = computed(() => selectableIds.value.length > 0 && selectableIds.value.every(id => picked.value.includes(id)));
+const isPicked = (id: string) => picked.value.includes(id) || !!inviteGroup.value?.members.includes(id);
+function togglePick(id: string) {
+  picked.value = picked.value.includes(id) ? picked.value.filter(x => x !== id) : [...picked.value, id];
+}
+function toggleAll() {
+  picked.value = allSelected.value ? picked.value.filter(id => !selectableIds.value.includes(id)) : [...new Set([...picked.value, ...selectableIds.value])];
+}
+
+// ---------- 群资料 ----------
+const form = reactive({ name: "", announcement: "", allowInvite: true, needVerify: false, showHistory: true });
+const autoName = computed(() => {
+  const names = ["Alice", ...picked.value.map(id => userOf(id).name)];
+  return names.length > 1 ? names.slice(0, 3).join("、") + (names.length > 3 ? "等" : "") : "";
+});
+const finalName = computed(() => form.name.trim() || autoName.value || "新群聊");
+const avatarUrl = ref("");
+const avatarInput = ref<HTMLInputElement>();
+function onPickAvatar(e: Event) {
+  const input = e.target as HTMLInputElement;
+  const file = input.files?.[0];
+  input.value = "";
+  if (!file) return;
+  if (!file.type.startsWith("image/")) {
+    toast("请选择图片文件", "warning");
+    return;
+  }
+  avatarUrl.value = URL.createObjectURL(file);
+}
+
+// 只校验两项：成员人数（新建至少再选 2 人）、群名称长度（输入框限制 30 字）
+const canSubmit = computed(() => (inviteGroup.value ? picked.value.length >= 1 : picked.value.length >= 2));
+const hint = computed(() => {
+  if (inviteGroup.value) {
+    const total = inviteGroup.value.members.length + picked.value.length;
+    return { text: picked.value.length ? "邀请后群成员共 " + total + " 人，新成员会收到入群通知" : "已在群中的好友不能重复邀请", warn: false };
+  }
+  const need = 2 - picked.value.length;
+  if (need > 0) return { text: "再选择 " + need + " 位好友即可创建（群聊至少 3 人）", warn: picked.value.length > 0 };
+  return { text: "群聊共 " + (picked.value.length + 1) + " 人，上限 " + MAX_MEMBERS + " 人", warn: false };
 });
 
-export default {
-  setup() {
-    const go = useGo();
-    const toast = (message, type = 'info') => ElMessage({ message, type, grouping: true });
-
-    // ---------- 应用外壳：显示尺寸、我的状态（共享，见 composables/useShell.ts） ----------
-    const { sizes, winSize, windowed, winStyle, statuses, myStatus, myStatusInfo, onMeCommand } = useShell();
-
-    // ---------- 模式：新建 / 邀请（?invite=群ID） ----------
-    const route = useRoute();
-    const inviteParam = () => String(route.query.invite || '');
-    const modeSwitch = ref(groups[inviteParam()] ? inviteParam() : '');
-    watch(() => route.query.invite, () => { modeSwitch.value = groups[inviteParam()] ? inviteParam() : ''; });
-    const inviteGroup = computed(() => groups[modeSwitch.value] || null);
-    const backHref = '/';
-
-    // ---------- 选择成员 ----------
-    const keyword = ref('');
-    const picked = ref([]);
-    const nameOf = (id) => { const f = friends.find((x) => x.id === id); return (f && f.remark) || users[id].name; };
-    const rows = computed(() => friends.map((f) => {
-      const inGroup = inviteGroup.value && inviteGroup.value.members.includes(f.id);
-      const blocked = f.group === BLOCKED;
-      return { ...f, locked: inGroup || blocked, lockReason: inGroup ? '已在群中' : blocked ? '黑名单' : '' };
-    }));
-    const pickGroups = computed(() => {
-      const k = keyword.value.trim().toLowerCase();
-      const list = rows.value.filter((f) => !k || [users[f.id].name, f.remark, f.id].some((t) => t && t.toLowerCase().includes(k)));
-      const names = [...new Set(list.map((f) => f.group))].sort((a, b) => (a === BLOCKED) - (b === BLOCKED));
-      return names.map((name) => ({ name, items: list.filter((f) => f.group === name) }));
-    });
-    const selectableIds = computed(() => pickGroups.value.flatMap((g) => g.items).filter((f) => !f.locked).map((f) => f.id));
-    const allSelected = computed(() => selectableIds.value.length > 0 && selectableIds.value.every((id) => picked.value.includes(id)));
-    const isPicked = (id) => picked.value.includes(id) || (inviteGroup.value && inviteGroup.value.members.includes(id));
-    function togglePick(id) {
-      picked.value = picked.value.includes(id) ? picked.value.filter((x) => x !== id) : [...picked.value, id];
+// ---------- 提交 ----------
+const submitting = ref(false);
+const done = ref<DoneInfo | null>(null);
+watch(modeSwitch, () => {
+  picked.value = [];
+  done.value = null;
+});
+function submit() {
+  if (!canSubmit.value) return;
+  submitting.value = true;
+  setTimeout(() => {
+    submitting.value = false;
+    const g = inviteGroup.value;
+    if (g) {
+      const names = picked.value.map(id => userOf(id).name).join("、");
+      g.members.push(...picked.value);
+      done.value = { title: "邀请已发送", desc: names + " 已加入群聊", name: g.name, count: g.members.length, avatar: "" };
+    } else {
+      done.value = { title: "群聊已创建", desc: "已通知所有成员，现在可以开始聊天了", name: finalName.value, count: picked.value.length + 1, avatar: avatarUrl.value };
     }
-    function toggleAll() {
-      picked.value = allSelected.value
-        ? picked.value.filter((id) => !selectableIds.value.includes(id))
-        : [...new Set([...picked.value, ...selectableIds.value])];
-    }
-    watch(modeSwitch, () => { picked.value = []; done.value = null; });
-
-    // ---------- 群资料 ----------
-    const form = reactive({ name: '', announcement: '', allowInvite: true, needVerify: false, showHistory: true });
-    const autoName = computed(() => {
-      const names = ['Alice', ...picked.value.map((id) => users[id].name)];
-      return names.length > 1 ? names.slice(0, 3).join('、') + (names.length > 3 ? '等' : '') : '';
-    });
-    const finalName = computed(() => form.name.trim() || autoName.value || '新群聊');
-    const avatarUrl = ref('');
-    const avatarInput = ref();
-    function onPickAvatar(e) {
-      const file = e.target.files && e.target.files[0];
-      e.target.value = '';
-      if (!file) return;
-      if (!file.type.startsWith('image/')) { toast('请选择图片文件', 'warning'); return; }
-      avatarUrl.value = URL.createObjectURL(file);
-    }
-
-    // 只校验两项：成员人数（新建至少再选 2 人）、群名称长度（输入框限制 30 字）
-    const canSubmit = computed(() => (inviteGroup.value ? picked.value.length >= 1 : picked.value.length >= 2));
-    const hint = computed(() => {
-      if (inviteGroup.value) {
-        const total = inviteGroup.value.members.length + picked.value.length;
-        return { text: picked.value.length ? '邀请后群成员共 ' + total + ' 人，新成员会收到入群通知' : '已在群中的好友不能重复邀请', warn: false };
-      }
-      const need = 2 - picked.value.length;
-      if (need > 0) return { text: '再选择 ' + need + ' 位好友即可创建（群聊至少 3 人）', warn: picked.value.length > 0 };
-      return { text: '群聊共 ' + (picked.value.length + 1) + ' 人，上限 ' + MAX_MEMBERS + ' 人', warn: false };
-    });
-
-    // ---------- 提交 ----------
-    const submitting = ref(false);
-    const done = ref(null);
-    function submit() {
-      if (!canSubmit.value) return;
-      submitting.value = true;
-      setTimeout(() => {
-        submitting.value = false;
-        if (inviteGroup.value) {
-          const g = inviteGroup.value;
-          const names = picked.value.map((id) => users[id].name).join('、');
-          g.members.push(...picked.value);
-          done.value = { title: '邀请已发送', desc: names + ' 已加入群聊', name: g.name, count: g.members.length, avatar: '' };
-        } else {
-          done.value = { title: '群聊已创建', desc: '已通知所有成员，现在可以开始聊天了', name: finalName.value, count: picked.value.length + 1, avatar: avatarUrl.value };
-        }
-        toast(done.value.title, 'success');
-      }, 700);
-    }
-    function reset() {
-      done.value = null;
-      picked.value = [];
-      form.name = '';
-      form.announcement = '';
-      avatarUrl.value = '';
-    }
-
-    return {
-      users, sizes, winSize, windowed, winStyle, statuses, myStatus, myStatusInfo, onMeCommand,
-      modeSwitch, inviteGroup, backHref, keyword, picked, nameOf, pickGroups, selectableIds, allSelected, isPicked, togglePick, toggleAll,
-      form, autoName, finalName, avatarUrl, avatarInput, onPickAvatar, canSubmit, hint, submitting, done, submit, reset,
-      icons: ElementPlusIconsVue,
-    };
-  },
-};
+    toast(done.value.title, "success");
+  }, 700);
+}
+function reset() {
+  done.value = null;
+  picked.value = [];
+  form.name = "";
+  form.announcement = "";
+  avatarUrl.value = "";
+}
 </script>
 
 <template>
@@ -247,7 +276,7 @@ export default {
                 <span v-else class="flex h-14 w-14 flex-none items-center justify-center rounded-2xl bg-primary-600 text-xl font-bold text-white" aria-hidden="true">{{ finalName.charAt(0) }}</span>
                 <div class="flex flex-col gap-1">
                   <div class="flex gap-2">
-                    <el-button size="small" @click="avatarInput.click()">{{ avatarUrl ? '更换头像' : '上传头像' }}</el-button>
+                    <el-button size="small" @click="avatarInput?.click()">{{ avatarUrl ? '更换头像' : '上传头像' }}</el-button>
                     <el-button v-if="avatarUrl" size="small" link type="danger" @click="avatarUrl = ''">移除</el-button>
                   </div>
                   <span class="text-xs text-subtle">不上传时使用群名称首字</span>

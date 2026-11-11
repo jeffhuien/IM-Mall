@@ -1,185 +1,238 @@
-<script>
+<script lang="ts">
 // 由 ui-design/pages/profile.html 移植：模板、样式类与交互逻辑保持与原型一致。
 // 昵称、用户名、邮箱、退出登录走真实接口；签名、性别等其余资料与各项设置暂无接口，只保存在本页内存中。
-import * as ElementPlusIconsVue from "@element-plus/icons-vue";
 
-// 暂无接口的资料：模块级保存，切换页面后仍在
-const localProfile = reactive({ sign: '', gender: '', birthday: '', region: '' });
-
-/** 邮箱脱敏：只露出用户名首尾各一个字符，如 a***e@example.com。 */
-function maskEmail(email) {
-  if (!email) return '未绑定';
-  const [name, domain] = email.split('@');
-  return (name.length <= 2 ? name.charAt(0) + '***' : name.charAt(0) + '***' + name.charAt(name.length - 1)) + '@' + domain;
+interface LocalProfile {
+  sign: string;
+  gender: string;
+  birthday: string;
+  region: string;
 }
 
-export default {
-  setup() {
-    const go = useGo();
-    const route = useRoute();
-    const router = useRouter();
-    const { user, updateProfile } = useAuth();
-    const toast = (message, type = 'info') => ElMessage({ message, type, grouping: true });
-    const store = prefStore;
+interface Device {
+  id: number;
+  name: string;
+  icon: string;
+  place: string;
+  active: string;
+  expires: string;
+  current?: boolean;
+}
 
-    // ---------- 应用外壳：显示尺寸、我的状态、发送快捷键（共享，见 composables/useShell.ts） ----------
-    const { sizes, winSize, windowed, winStyle, statuses, myStatus, myStatusInfo, onMeCommand, sendMode, myAvatar, me } = useShell();
-    function logout() { onMeCommand('logout'); }
+// 暂无接口的资料：模块级保存，切换页面后仍在
+const localProfile = reactive<LocalProfile>({ sign: "", gender: "", birthday: "", region: "" });
 
-    // ---------- 分区 ----------
-    const sections = [
-      { value: 'profile', label: '个人资料', icon: 'User' },
-      { value: 'security', label: '账号与安全', icon: 'Lock' },
-      { value: 'devices', label: '登录设备', icon: 'Monitor' },
-      { value: 'notify', label: '消息通知', icon: 'Bell' },
-      { value: 'privacy', label: '隐私', icon: 'View' },
-      { value: 'general', label: '通用', icon: 'Setting' },
-      { value: 'about', label: '关于', icon: 'InfoFilled' },
-    ];
-    const sectionOfHash = () => (sections.some((s) => s.value === route.hash.slice(1)) ? route.hash.slice(1) : 'profile');
-    const section = ref(sectionOfHash());
-    const mobileDetail = ref(window.innerWidth >= 768);
-    const currentSection = computed(() => sections.find((s) => s.value === section.value));
-    function openSection(v) { section.value = v; mobileDetail.value = true; router.replace({ hash: '#' + v }); }
-    // 导航栏“设置”跳到 #general 时本页不会重新创建，按地址栏的分区切换
-    watch(() => route.hash, () => { section.value = sectionOfHash(); mobileDetail.value = true; });
+/** 邮箱脱敏：只露出用户名首尾各一个字符，如 a***e@example.com。 */
+function maskEmail(email: string | null | undefined): string {
+  if (!email) return "未绑定";
+  const [name = "", domain = ""] = email.split("@");
+  return (name.length <= 2 ? name.charAt(0) + "***" : name.charAt(0) + "***" + name.charAt(name.length - 1)) + "@" + domain;
+}
+</script>
 
-    // ---------- 个人资料 ----------
-    const profile = reactive({ nickname: user.value?.displayName ?? '', ...localProfile, avatar: myAvatar.value });
-    watch(() => user.value?.displayName, (v) => { if (v !== undefined && !dirty.value) { profile.nickname = v; draft.nickname = v; } });
-    const draft = reactive({ ...profile });
-    const dirty = computed(() => Object.keys(profile).some((k) => (profile[k] || '') !== (draft[k] || '')));
-    const profileFormRef = ref();
-    // 只校验一项：昵称去除首尾空白后不能为空（长度由输入框限制为 32）
-    const profileRules = { nickname: [{ required: true, whitespace: true, message: '请输入昵称', trigger: 'blur' }] };
-    const saving = ref(false);
-    const avatarInput = ref();
-    function onPickAvatar(e) {
-      const file = e.target.files && e.target.files[0];
-      e.target.value = '';
-      if (!file) return;
-      if (!file.type.startsWith('image/')) { toast('请选择图片文件', 'warning'); return; }
-      draft.avatar = URL.createObjectURL(file);
-    }
-    async function saveProfile() {
-      const ok = await profileFormRef.value.validate().catch(() => false);
-      if (!ok) return;
-      saving.value = true;
-      draft.nickname = draft.nickname.trim();
-      try {
-        // 昵称保存到服务端；其余资料暂无接口，只更新本地
-        if (draft.nickname !== profile.nickname) await updateProfile({ displayName: draft.nickname });
-        Object.assign(profile, draft);
-        Object.assign(localProfile, { sign: draft.sign, gender: draft.gender, birthday: draft.birthday, region: draft.region });
-        myAvatar.value = draft.avatar;
-        toast('个人资料已保存', 'success');
-      } catch (error) {
-        toast(describeError(error), 'error');
-      } finally {
-        saving.value = false;
-      }
-    }
-    function resetProfile() { Object.assign(draft, profile); profileFormRef.value?.clearValidate(); }
-    const maskedEmail = computed(() => maskEmail(user.value?.email));
-    function copy(text) {
-      if (navigator.clipboard) navigator.clipboard.writeText(text).then(() => toast('已复制', 'success'), () => toast('复制失败', 'error'));
-    }
+<script setup lang="ts">
+import type { FormInstance, FormItemRule, FormRules } from "element-plus";
 
-    // ---------- 账号与安全 ----------
-    const pwChangedAt = ref('2026年11月4日');
-    const dialog = ref(null);
-    const dialogBusy = ref(false);
-    const firstFieldRef = ref();
-    const pwFormRef = ref();
-    const emailFormRef = ref();
-    const pw = reactive({ old: '', next: '', confirm: '' });
-    const pwRules = {
-      old: [{ required: true, message: '请输入当前密码', trigger: 'blur' }],
-      next: [{ required: true, message: '请输入新密码', trigger: 'blur' }],
-      confirm: [{ trigger: 'blur', validator: (r, v, cb) => (v === pw.next ? cb() : cb(new Error('两次输入的密码不一致'))) }],
-    };
-    const em = reactive({ email: '', code: '' });
-    const emRules = {
-      email: [{ required: true, type: 'email', message: '请输入正确的邮箱地址', trigger: 'blur' }],
-      code: [{ required: true, message: '请输入邮箱验证码', trigger: 'blur' }],
-    };
-    function openDialog(name) {
-      Object.assign(pw, { old: '', next: '', confirm: '' });
-      Object.assign(em, { email: '', code: '' });
-      dialog.value = name;
-      nextTick(() => firstFieldRef.value && firstFieldRef.value.focus());
-    }
-    async function savePassword() {
-      const ok = await pwFormRef.value.validate().catch(() => false);
-      if (!ok) return;
-      dialogBusy.value = true;
-      setTimeout(() => {
-        dialogBusy.value = false;
-        dialog.value = null;
-        pwChangedAt.value = '刚刚';
-        devices.value = devices.value.filter((d) => d.current);
-        toast('密码已修改，其他设备已退出登录', 'success');
-      }, 700);
-    }
-    const countdown = ref(0);
-    const sendingCode = ref(false);
-    let timer = null;
-    async function sendCode() {
-      const ok = await emailFormRef.value.validateField('email').catch(() => false);
-      if (!ok) return;
-      sendingCode.value = true;
-      setTimeout(() => {
-        sendingCode.value = false;
-        countdown.value = 60;
-        clearInterval(timer);
-        timer = setInterval(() => { countdown.value -= 1; if (countdown.value <= 0) clearInterval(timer); }, 1000);
-        toast('验证码已发送到新邮箱', 'success');
-      }, 600);
-    }
-    async function saveEmail() {
-      const ok = await emailFormRef.value.validate().catch(() => false);
-      if (!ok) return;
-      dialogBusy.value = true;
-      setTimeout(() => { dialogBusy.value = false; dialog.value = null; toast('邮箱已更换', 'success'); }, 700);
-    }
+const route = useRoute();
+const router = useRouter();
+const { user, updateProfile } = useAuth();
 
-    // ---------- 登录设备 ----------
-    const devices = ref([
-      { id: 1, name: 'Chrome · Windows', icon: 'Monitor', place: '上海', active: '刚刚', expires: '12月10日', current: true },
-      { id: 2, name: 'Edge · Windows', icon: 'Monitor', place: '上海', active: '2 天前', expires: '12月6日' },
-      { id: 3, name: 'Safari · iPhone', icon: 'Iphone', place: '杭州', active: '11月3日', expires: '12月3日' },
-    ]);
-    function kick(d) { devices.value = devices.value.filter((x) => x !== d); toast(d.name + ' 已退出登录', 'success'); }
-    function kickOthers() { devices.value = devices.value.filter((d) => d.current); toast('其他设备已全部退出登录', 'success'); }
+// ---------- 应用外壳：显示尺寸、我的状态、发送快捷键（共享，见 composables/useShell.ts） ----------
+const { sizes, winSize, onMeCommand, sendMode, myAvatar, me } = useShell();
+function logout() {
+  void onMeCommand("logout");
+}
 
-    // ---------- 通知 / 隐私 ----------
-    const notify = reactive({ enabled: true, preview: true, sound: true, group: true, friend: true, quiet: false, quietRange: ['23:00', '08:00'] });
-    function testNotify() {
-      if (!notify.enabled) { toast('新消息通知已关闭', 'warning'); return; }
-      ElNotification({ title: notify.preview ? 'Bob' : 'IM Mall', message: notify.preview ? '周六早上 9 点出发，记得带伞' : '你收到一条新消息', position: 'bottom-right', duration: 3000 });
-    }
-    const privacy = reactive({ byNick: true, byUsername: true, addMode: 'verify', presence: 'friends', typing: true, readReceipt: true });
-
-    // ---------- 通用 ----------
-    function clearPrefs() {
-      store.remove(SIZE_KEY);
-      store.remove(SEND_KEY);
-      winSize.value = 'standard';
-      sendMode.value = 'enter';
-      toast('本地缓存已清除', 'success');
-    }
-
-    return {
-      icons: ElementPlusIconsVue, go, toast, me, logout,
-      sizes, winSize, windowed, winStyle, statuses, myStatus, myStatusInfo, onMeCommand,
-      sections, section, currentSection, mobileDetail, openSection,
-      profile, draft, dirty, profileFormRef, profileRules, saving, avatarInput, onPickAvatar, saveProfile, resetProfile, maskedEmail, copy,
-      pwChangedAt, dialog, dialogBusy, firstFieldRef, pwFormRef, emailFormRef, pw, pwRules, em, emRules, openDialog, savePassword,
-      countdown, sendingCode, sendCode, saveEmail,
-      devices, kick, kickOthers, notify, testNotify, privacy, sendMode, clearPrefs,
-    };
+// ---------- 分区 ----------
+const sections = [
+  { value: "profile", label: "个人资料", icon: "User" },
+  { value: "security", label: "账号与安全", icon: "Lock" },
+  { value: "devices", label: "登录设备", icon: "Monitor" },
+  { value: "notify", label: "消息通知", icon: "Bell" },
+  { value: "privacy", label: "隐私", icon: "View" },
+  { value: "general", label: "通用", icon: "Setting" },
+  { value: "about", label: "关于", icon: "InfoFilled" },
+];
+const sectionOfHash = () => (sections.some(s => s.value === route.hash.slice(1)) ? route.hash.slice(1) : "profile");
+const section = ref(sectionOfHash());
+const mobileDetail = ref(window.innerWidth >= 768);
+const currentSection = computed(() => sections.find(s => s.value === section.value) ?? sections[0]!);
+function openSection(v: string) {
+  section.value = v;
+  mobileDetail.value = true;
+  void router.replace({ hash: "#" + v });
+}
+// 导航栏“设置”跳到 #general 时本页不会重新创建，按地址栏的分区切换
+watch(
+  () => route.hash,
+  () => {
+    section.value = sectionOfHash();
+    mobileDetail.value = true;
   },
+);
+
+// ---------- 个人资料 ----------
+type ProfileForm = LocalProfile & { nickname: string; avatar: string };
+const profile = reactive<ProfileForm>({ nickname: user.value?.displayName ?? "", ...localProfile, avatar: myAvatar.value });
+const draft = reactive<ProfileForm>({ ...profile });
+const dirty = computed(() => (Object.keys(profile) as (keyof ProfileForm)[]).some(k => (profile[k] || "") !== (draft[k] || "")));
+watch(
+  () => user.value?.displayName,
+  v => {
+    if (v !== undefined && !dirty.value) {
+      profile.nickname = v;
+      draft.nickname = v;
+    }
+  },
+);
+const profileFormRef = ref<FormInstance>();
+// 只校验一项：昵称去除首尾空白后不能为空（长度由输入框限制为 32）
+const profileRules: FormRules = { nickname: [{ required: true, whitespace: true, message: "请输入昵称", trigger: "blur" }] };
+const saving = ref(false);
+const avatarInput = ref<HTMLInputElement>();
+function onPickAvatar(e: Event) {
+  const input = e.target as HTMLInputElement;
+  const file = input.files?.[0];
+  input.value = "";
+  if (!file) return;
+  if (!file.type.startsWith("image/")) {
+    toast("请选择图片文件", "warning");
+    return;
+  }
+  draft.avatar = URL.createObjectURL(file);
+}
+async function saveProfile() {
+  const ok = await profileFormRef.value?.validate().catch(() => false);
+  if (!ok) return;
+  saving.value = true;
+  draft.nickname = draft.nickname.trim();
+  try {
+    // 昵称保存到服务端；其余资料暂无接口，只更新本地
+    if (draft.nickname !== profile.nickname) await updateProfile({ displayName: draft.nickname });
+    Object.assign(profile, draft);
+    Object.assign(localProfile, { sign: draft.sign, gender: draft.gender, birthday: draft.birthday, region: draft.region });
+    myAvatar.value = draft.avatar;
+    toast("个人资料已保存", "success");
+  } catch (error) {
+    toast(describeError(error), "error");
+  } finally {
+    saving.value = false;
+  }
+}
+function resetProfile() {
+  Object.assign(draft, profile);
+  profileFormRef.value?.clearValidate();
+}
+const maskedEmail = computed(() => maskEmail(user.value?.email));
+function copy(text: string) {
+  if (navigator.clipboard)
+    navigator.clipboard.writeText(text).then(
+      () => toast("已复制", "success"),
+      () => toast("复制失败", "error"),
+    );
+}
+
+// ---------- 账号与安全 ----------
+const pwChangedAt = ref("2026年11月4日");
+const dialog = ref<"password" | "email" | null>(null);
+const dialogBusy = ref(false);
+const firstFieldRef = ref<{ focus: () => void }>();
+const pwFormRef = ref<FormInstance>();
+const emailFormRef = ref<FormInstance>();
+const pw = reactive({ old: "", next: "", confirm: "" });
+const matchPassword: FormItemRule["validator"] = (_rule, v: string, cb) => (v === pw.next ? cb() : cb(new Error("两次输入的密码不一致")));
+const pwRules: FormRules = {
+  old: [{ required: true, message: "请输入当前密码", trigger: "blur" }],
+  next: [{ required: true, message: "请输入新密码", trigger: "blur" }],
+  confirm: [{ trigger: "blur", validator: matchPassword }],
 };
+const em = reactive({ email: "", code: "" });
+const emRules: FormRules = {
+  email: [{ required: true, type: "email", message: "请输入正确的邮箱地址", trigger: "blur" }],
+  code: [{ required: true, message: "请输入邮箱验证码", trigger: "blur" }],
+};
+function openDialog(name: "password" | "email") {
+  Object.assign(pw, { old: "", next: "", confirm: "" });
+  Object.assign(em, { email: "", code: "" });
+  dialog.value = name;
+  void nextTick(() => firstFieldRef.value?.focus());
+}
+async function savePassword() {
+  const ok = await pwFormRef.value?.validate().catch(() => false);
+  if (!ok) return;
+  dialogBusy.value = true;
+  setTimeout(() => {
+    dialogBusy.value = false;
+    dialog.value = null;
+    pwChangedAt.value = "刚刚";
+    devices.value = devices.value.filter(d => d.current);
+    toast("密码已修改，其他设备已退出登录", "success");
+  }, 700);
+}
+const countdown = ref(0);
+const sendingCode = ref(false);
+let timer: ReturnType<typeof setInterval> | undefined;
+async function sendCode() {
+  const ok = await emailFormRef.value?.validateField("email").catch(() => false);
+  if (!ok) return;
+  sendingCode.value = true;
+  setTimeout(() => {
+    sendingCode.value = false;
+    countdown.value = 60;
+    clearInterval(timer);
+    timer = setInterval(() => {
+      countdown.value -= 1;
+      if (countdown.value <= 0) clearInterval(timer);
+    }, 1000);
+    toast("验证码已发送到新邮箱", "success");
+  }, 600);
+}
+async function saveEmail() {
+  const ok = await emailFormRef.value?.validate().catch(() => false);
+  if (!ok) return;
+  dialogBusy.value = true;
+  setTimeout(() => {
+    dialogBusy.value = false;
+    dialog.value = null;
+    toast("邮箱已更换", "success");
+  }, 700);
+}
+onBeforeUnmount(() => clearInterval(timer));
+
+// ---------- 登录设备 ----------
+const devices = ref<Device[]>([
+  { id: 1, name: "Chrome · Windows", icon: "Monitor", place: "上海", active: "刚刚", expires: "12月10日", current: true },
+  { id: 2, name: "Edge · Windows", icon: "Monitor", place: "上海", active: "2 天前", expires: "12月6日" },
+  { id: 3, name: "Safari · iPhone", icon: "Iphone", place: "杭州", active: "11月3日", expires: "12月3日" },
+]);
+function kick(d: Device) {
+  devices.value = devices.value.filter(x => x !== d);
+  toast(d.name + " 已退出登录", "success");
+}
+function kickOthers() {
+  devices.value = devices.value.filter(d => d.current);
+  toast("其他设备已全部退出登录", "success");
+}
+
+// ---------- 通知 / 隐私 ----------
+const notify = reactive({ enabled: true, preview: true, sound: true, group: true, friend: true, quiet: false, quietRange: ["23:00", "08:00"] });
+function testNotify() {
+  if (!notify.enabled) {
+    toast("新消息通知已关闭", "warning");
+    return;
+  }
+  ElNotification({ title: notify.preview ? "Bob" : "IM Mall", message: notify.preview ? "周六早上 9 点出发，记得带伞" : "你收到一条新消息", position: "bottom-right", duration: 3000 });
+}
+const privacy = reactive({ byNick: true, byUsername: true, addMode: "verify", presence: "friends", typing: true, readReceipt: true });
+
+// ---------- 通用 ----------
+function clearPrefs() {
+  prefStore.remove(SIZE_KEY);
+  prefStore.remove(SEND_KEY);
+  winSize.value = "standard";
+  sendMode.value = "enter";
+  toast("本地缓存已清除", "success");
+}
 </script>
 
 <template>
@@ -199,7 +252,7 @@ export default {
       <h1 class="sr-only">个人资料与设置</h1>
       <ul class="scroll-y flex-1 p-2">
         <li v-for="s in sections" :key="s.value">
-          <button type="button" @click="openSection(s.value)" :aria-current="section === s.value ? 'page' : null"
+          <button type="button" @click="openSection(s.value)" :aria-current="section === s.value ? 'page' : undefined"
                   class="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-[15px] transition-colors"
                   :class="section === s.value ? 'bg-primary-50 font-semibold text-primary-800' : 'text-ink hover:bg-slate-100'">
             <el-icon :size="18" :class="section === s.value ? 'text-primary-700' : 'text-subtle'"><component :is="icons[s.icon]"></component></el-icon>
@@ -233,7 +286,7 @@ export default {
               <div class="flex flex-col items-center gap-2 sm:items-start">
                 <p class="text-sm text-muted">支持 JPG、PNG，建议 400 × 400 以上</p>
                 <div class="flex gap-2">
-                  <el-button @click="avatarInput.click()" :icon="icons.Upload">{{ draft.avatar ? '更换头像' : '上传头像' }}</el-button>
+                  <el-button @click="avatarInput?.click()" :icon="icons.Upload">{{ draft.avatar ? '更换头像' : '上传头像' }}</el-button>
                   <el-button v-if="draft.avatar" link type="danger" @click="draft.avatar = ''">移除</el-button>
                 </div>
               </div>
