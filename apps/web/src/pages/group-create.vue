@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ErrorCode } from "@im-mall/api-client";
-import { ApiError } from "@im-mall/im-core";
+import { ApiError } from "@im-mall/api-client";
 
 // 由 ui-design/pages/group-create.html 移植：布局与样式类与原型一致，成员来自真实好友列表，提交走创建群聊接口
 // （docs/design/P1-04 2.3 节）。P1 不支持邀请成员、群公告和入群设置，原型里的这些部分先不提供。

@@ -2,7 +2,7 @@
 // 由 ui-design/pages/friends.html 移植：模板与样式类保持与原型一致，数据换成真实接口（docs/design/P1-03）：
 // 好友列表、收到 / 发出的申请、按昵称或用户名查找、发送申请、同意 / 拒绝、删除好友。
 // 备注、分组、黑名单、群聊、在线状态暂无接口：备注、分组、黑名单只保存在本页内存中，群聊为空，在线状态一律显示离线。
-import type { UserBrief } from "@im-mall/im-core";
+import type { UserBrief } from "@im-mall/api-client";
 
 interface ContactUser {
   name: string;
@@ -72,9 +72,7 @@ const isToday = (iso: string) => new Date(iso).toDateString() === new Date().toD
 </script>
 
 <script setup lang="ts">
-import type { components } from "@im-mall/api-client";
-import type { FriendRequest, FriendRequestStatus, Relation, UserSearchResult } from "@im-mall/im-core";
-import { friendsApi, http } from "~/api/client";
+import { type FriendRequest, type FriendRequestStatus, listDemoAccounts, listFriendRequests, type Relation, searchUsers, type UserSearchResult } from "@im-mall/api-client";
 
 type View = "friend" | "group" | "requests" | "add" | null;
 type RelationView = "self" | "friend" | "incoming" | "sent" | "none";
@@ -267,7 +265,7 @@ function toRequest(r: FriendRequest, dir: RequestRow["dir"]): RequestRow {
 }
 async function loadRequests() {
   try {
-    const [received, sent] = await Promise.all([friendsApi.listRequests({ direction: "received", limit: 50 }), friendsApi.listRequests({ direction: "sent", limit: 50 })]);
+    const [received, sent] = await Promise.all([listFriendRequests({ direction: "received", limit: 50 }), listFriendRequests({ direction: "sent", limit: 50 })]);
     requests.value = [...received.rows.map(r => toRequest(r, "received")), ...sent.rows.map(r => toRequest(r, "sent"))];
   } catch (error) {
     toast(describeError(error), "error");
@@ -358,7 +356,7 @@ async function fetchPage() {
   const q = lastQuery.value;
   searching.value = true;
   try {
-    const res = await friendsApi.searchUsers({ keyword: q, page: page.value, pageSize });
+    const res = await searchUsers({ keyword: q, page: page.value, pageSize });
     remember(res.rows);
     // 按用户名查找只保留用户名完全一致的结果（服务端同时做昵称模糊匹配）
     const rows = searchMode.value === "username" ? res.rows.filter(u => u.username === q.toLowerCase()) : res.rows;
@@ -399,13 +397,12 @@ watch(
 const recommends = ref<{ id: string; reason: string }[]>([]);
 async function loadRecommends() {
   try {
-    const demo = await http.get<components["schemas"]["DemoAccountsData"]>("/v1/demo-accounts", { skipAuth: true });
+    const demo = await listDemoAccounts();
     const found = await Promise.all(
       demo.rows
         .filter(d => d.username !== user.value?.username)
         .map(d =>
-          friendsApi
-            .searchUsers({ keyword: d.username, page: 1, pageSize: 20 })
+          searchUsers({ keyword: d.username, page: 1, pageSize: 20 })
             .then(res => res.rows.find(u => u.username === d.username))
             .catch(() => undefined),
         ),

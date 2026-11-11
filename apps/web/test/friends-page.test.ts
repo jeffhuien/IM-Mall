@@ -1,16 +1,16 @@
-import type { FriendRequest, UserSearchResult } from "@im-mall/im-core";
+import type { FriendRequest, UserSearchResult } from "@im-mall/api-client";
 import { flushPromises, mount } from "@vue/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createMemoryHistory, createRouter } from "vue-router";
 import FriendsPage from "../src/pages/friends.vue";
+import { useAuthStore } from "../src/stores/auth";
 
 const T = new Date().toISOString();
 
-// 好友状态用真实的 createFriendStore，只替换底层接口，覆盖页面与 store 的配合。
+// 好友状态用真实的 friends store，只替换底层接口函数，覆盖页面与 store 的配合。
 const { ALICE, mocks } = vi.hoisted(() => ({
   ALICE: { id: "019a6b0e-0000-7000-8000-000000000001", username: "alice", displayName: "Alice" },
   mocks: {
-    createDirect: vi.fn(),
     api: {
       searchUsers: vi.fn(),
       listFriends: vi.fn(),
@@ -23,21 +23,18 @@ const { ALICE, mocks } = vi.hoisted(() => ({
   },
 }));
 
-vi.mock("~/api/client", async () => {
-  const { createConversationStore, createFriendStore } = await import("@im-mall/im-core");
-  return {
-    auth: {
-      getSnapshot: () => ({ status: "authenticated", user: { ...ALICE, email: null } }),
-      subscribe: () => () => {},
-    },
-    // “可能认识的人”读取演示账号，测试中不需要
-    http: { get: () => Promise.reject(new Error("offline")) },
-    friendsApi: mocks.api,
-    friendStore: createFriendStore(mocks.api),
-    // 好友页的“发消息”会用到会话 store，这里只需要一个空的实现
-    conversationStore: createConversationStore({ listConversations: async () => [], createDirect: mocks.createDirect } as never),
-  };
-});
+vi.mock("@im-mall/api-client", async importOriginal => ({
+  ...(await importOriginal<typeof import("@im-mall/api-client")>()),
+  searchUsers: mocks.api.searchUsers,
+  listFriends: mocks.api.listFriends,
+  removeFriend: mocks.api.removeFriend,
+  listFriendRequests: mocks.api.listRequests,
+  pendingRequestCount: mocks.api.pendingCount,
+  sendFriendRequest: mocks.api.sendRequest,
+  handleFriendRequest: mocks.api.handleRequest,
+  // “可能认识的人”读取演示账号，测试中不需要
+  listDemoAccounts: () => Promise.reject(new Error("offline")),
+}));
 
 function user(n: number, relation: UserSearchResult["relation"], pendingRequestId: string | null = null): UserSearchResult {
   return { id: "019a6b0e-0000-7000-8000-00000000010" + n, username: "user" + n, displayName: "User " + n, relation, pendingRequestId };
@@ -55,6 +52,9 @@ afterEach(() => {
 });
 
 async function mountPage() {
+  const auth = useAuthStore();
+  auth.user = { ...ALICE, email: null };
+  auth.status = "authenticated";
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
