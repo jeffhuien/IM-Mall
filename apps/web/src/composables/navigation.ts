@@ -1,5 +1,3 @@
-import type { Router } from "vue-router";
-
 /** 原型里的 go(href)：站内路径交给路由，不整页刷新。 */
 export function useGo() {
   const router = useRouter();
@@ -20,22 +18,9 @@ export function useMeCommand() {
       return;
     }
     if (cmd === "profile") await router.push("/profile");
-    if (cmd === "logout") {
-      await authStore.logout();
-      await router.replace("/login");
-    }
+    // 退出后重新加载页面，路由守卫会带到登录页。
+    if (cmd === "logout") await authStore.logout();
   };
-}
-
-/** 使用中登录态失效（刷新失败、退出）时回到登录页。在 main.ts 中调用一次。 */
-export function redirectToLoginOnSignOut(router: Router) {
-  const authStore = useAuthStore();
-  watch(
-    () => authStore.status,
-    (status, previous) => {
-      if (status === "anonymous" && previous === "authenticated") void router.replace("/login");
-    },
-  );
 }
 
 /** 只接受站内路径作为登录后的跳转目标，防止开放重定向；否则回到首页。 */

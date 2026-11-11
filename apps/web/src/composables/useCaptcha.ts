@@ -1,8 +1,4 @@
-import type { components } from "@im-mall/api-client";
-import type { CaptchaAnswer } from "@im-mall/im-core";
-import { http } from "~/api/client";
-
-type CaptchaData = components["schemas"]["CaptchaData"];
+import { type CaptchaAnswer, type CaptchaData, createCaptcha } from "@im-mall/api-client";
 
 /**
  * 图形验证码：由服务端生成图片，校验一次即作废（无论对错），所以每次提交后都要 refresh()；过期前自动换一张。
@@ -21,7 +17,7 @@ export function useCaptcha(code: { value: string }) {
   async function load() {
     state.value = "loading";
     try {
-      captcha.value = await http.post<CaptchaData>("/v1/captchas", undefined, { skipAuth: true });
+      captcha.value = await createCaptcha();
       state.value = "ready";
       // 提前 5 秒换新，避免用户提交时刚好过期。
       expiryDelay.value = Math.max(captcha.value.expiresIn - 5, 1) * 1000;

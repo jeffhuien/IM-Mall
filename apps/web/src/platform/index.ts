@@ -1,0 +1,41 @@
+// Web 与桌面端行为不同的部分都集中在这里（docs/engineering/前端架构方案.md 第 2 节）。
+// store 和页面只调用这里的函数，不自己判断运行在哪一端。P6 桌面端换一套实现即可。
+import type { TokenStorage } from "@im-mall/api-client";
+
+const TOKEN_KEY = "im-mall.refresh_token";
+
+/**
+ * refresh token 存在 sessionStorage：按标签页隔离、关闭标签页即清除，同一浏览器的两个标签页可以分别登录不同的演示账号。
+ * 隐私模式等情况下访问 sessionStorage 可能抛错：此时当作没有令牌，本次页面内仍可使用，刷新页面后需要重新登录。
+ */
+export const tokenStorage: TokenStorage = {
+  async load() {
+    try {
+      return sessionStorage.getItem(TOKEN_KEY);
+    } catch {
+      return null;
+    }
+  },
+  async save(refreshToken) {
+    try {
+      sessionStorage.setItem(TOKEN_KEY, refreshToken);
+    } catch {
+      // 无法持久化：令牌只在本次页面内有效。
+    }
+  },
+  async clear() {
+    try {
+      sessionStorage.removeItem(TOKEN_KEY);
+    } catch {
+      // 存储不可用时本来就没有保存令牌。
+    }
+  },
+};
+
+/**
+ * 重新加载应用：内存中的状态（各个 store、实时连接）全部清空。退出登录和登录失效后调用，
+ * 此时令牌已清除，路由守卫会把用户带到登录页。
+ */
+export function reloadApp() {
+  location.reload();
+}

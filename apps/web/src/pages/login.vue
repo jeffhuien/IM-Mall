@@ -1,14 +1,10 @@
 <script setup lang="ts">
-import { type components, ErrorCode } from "@im-mall/api-client";
-import { ApiError } from "@im-mall/im-core";
+import { ApiError, type DemoAccounts, ErrorCode, listDemoAccounts } from "@im-mall/api-client";
 import * as icons from "@element-plus/icons-vue";
 import type { FormInstance, FormRules } from "element-plus";
-import { http } from "~/api/client";
 
 // 由 ui-design/pages/login.html 移植：模板与样式类保持一致，图形验证码、演示账号与登录走真实接口。
 definePage({ meta: { public: true, guestOnly: true } });
-
-type DemoAccounts = components["schemas"]["DemoAccountsData"];
 
 const route = useRoute();
 const router = useRouter();
@@ -111,7 +107,7 @@ async function onSubmit() {
 }
 
 onMounted(async () => {
-  demo.value = await http.get<DemoAccounts>("/v1/demo-accounts", { skipAuth: true }).catch(() => null);
+  demo.value = await listDemoAccounts().catch(() => null);
 });
 </script>
 

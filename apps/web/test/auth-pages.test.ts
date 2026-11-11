@@ -1,5 +1,4 @@
-import { ErrorCode } from "@im-mall/api-client";
-import { ApiError } from "@im-mall/im-core";
+import { ApiError, ErrorCode } from "@im-mall/api-client";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Component } from "vue";
@@ -7,20 +6,16 @@ import { createMemoryHistory, createRouter } from "vue-router";
 import LoginPage from "../src/pages/login.vue";
 import RegisterPage from "../src/pages/register.vue";
 
-const mocks = vi.hoisted(() => ({ register: vi.fn(), login: vi.fn(), sendCode: vi.fn(), get: vi.fn() }));
+const mocks = vi.hoisted(() => ({ register: vi.fn(), login: vi.fn(), sendCode: vi.fn(), demoAccounts: vi.fn() }));
 
-vi.mock("~/api/client", () => ({
-  auth: {
-    getSnapshot: () => ({ status: "anonymous", user: null }),
-    subscribe: () => () => {},
-    register: mocks.register,
-    login: mocks.login,
-  },
-  http: {
-    // 每次请求图形验证码都返回新的 ID，便于断言提交的是哪一张。
-    post: (url: string, body: unknown) => (url === "/v1/captchas" ? Promise.resolve({ id: "cap-" + ++captchaCount, image: "data:image/webp;base64,", expiresIn: 120 }) : mocks.sendCode(url, body)),
-    get: mocks.get,
-  },
+vi.mock("@im-mall/api-client", async importOriginal => ({
+  ...(await importOriginal<typeof import("@im-mall/api-client")>()),
+  register: mocks.register,
+  login: mocks.login,
+  sendEmailCode: mocks.sendCode,
+  listDemoAccounts: mocks.demoAccounts,
+  // 每次请求图形验证码都返回新的 ID，便于断言提交的是哪一张。
+  createCaptcha: () => Promise.resolve({ id: "cap-" + ++captchaCount, image: "data:image/webp;base64,", expiresIn: 120 }),
 }));
 
 let captchaCount = 0;
@@ -82,7 +77,7 @@ async function fillForSubmit(wrapper: VueWrapper) {
 
 describe("注册页", () => {
   it("提交注册不需要图形验证码", async () => {
-    mocks.register.mockResolvedValue(undefined);
+    mocks.register.mockResolvedValue({ id: "u-1", username: "alice", displayName: "Alice", email: "alice@example.com" });
     const wrapper = await mountPage(RegisterPage, "/register");
     await fillForSubmit(wrapper);
 
@@ -131,7 +126,7 @@ describe("注册页", () => {
     await settle();
 
     // 输入时已转为大写
-    expect(mocks.sendCode).toHaveBeenCalledWith("/v1/auth/send-email-code", { email: "new@example.com", purpose: "register", captcha: { id: "cap-1", code: "AB3K" } });
+    expect(mocks.sendCode).toHaveBeenCalledWith("new@example.com", { id: "cap-1", code: "AB3K" });
     expect((input(wrapper, CAPTCHA).element as HTMLInputElement).value).toBe("");
     expect(captchaCount).toBe(2);
     expect(wrapper.text()).toContain("秒后重发");
@@ -171,7 +166,7 @@ describe("注册页", () => {
 
 describe("登录页", () => {
   it("表单登录带上图形验证码，失败后提示原因并换一张", async () => {
-    mocks.get.mockRejectedValue(new Error("offline"));
+    mocks.demoAccounts.mockRejectedValue(new Error("offline"));
     mocks.login.mockRejectedValue(new ApiError(400, ErrorCode.AUTH_BAD_CREDENTIALS, "密码错误"));
     const wrapper = await mountPage(LoginPage, "/login");
     await input(wrapper, 'autocomplete="username"').setValue("newbie");
@@ -188,7 +183,7 @@ describe("登录页", () => {
   });
 
   it("账号不存在时附带注册链接", async () => {
-    mocks.get.mockRejectedValue(new Error("offline"));
+    mocks.demoAccounts.mockRejectedValue(new Error("offline"));
     mocks.login.mockRejectedValue(new ApiError(400, ErrorCode.AUTH_ACCOUNT_NOT_FOUND, "账号不存在"));
     const wrapper = await mountPage(LoginPage, "/login");
     await input(wrapper, 'autocomplete="username"').setValue("nobody");
@@ -203,8 +198,8 @@ describe("登录页", () => {
   });
 
   it("点击演示账号只填入表单，输入图形验证码后按普通登录提交", async () => {
-    mocks.get.mockResolvedValue({ password: "im-mall-demo", rows: [{ username: "alice", displayName: "Alice" }] });
-    mocks.login.mockResolvedValue(undefined);
+    mocks.demoAccounts.mockResolvedValue({ password: "im-mall-demo", rows: [{ username: "alice", displayName: "Alice" }] });
+    mocks.login.mockResolvedValue({ id: "u-1", username: "alice", displayName: "Alice", email: null });
     const wrapper = await mountPage(LoginPage, "/login");
 
     const demo = wrapper.findAll("button").find(item => item.text().includes("Alice"))!;

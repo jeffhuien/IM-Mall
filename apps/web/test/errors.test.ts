@@ -1,4 +1,4 @@
-import { ApiError, AuthExpiredError } from "@im-mall/im-core";
+import { ApiError, AuthExpiredError } from "@im-mall/api-client";
 import { describe, expect, it } from "vitest";
 import { describeError } from "../src/composables/errors";
 

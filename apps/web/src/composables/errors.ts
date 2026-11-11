@@ -1,5 +1,4 @@
-import { ErrorCode } from "@im-mall/api-client";
-import { ApiError, AuthExpiredError } from "@im-mall/im-core";
+import { ApiError, AuthExpiredError, ErrorCode } from "@im-mall/api-client";
 
 /**
  * 把请求错误转为可展示的提示（接口规范第 10 节）：默认显示服务端的 msg；

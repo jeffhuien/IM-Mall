@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { safeRedirectPath } from "../src/composables/navigation";
-import { sessionTokenStore } from "../src/platform/token-store";
+import { tokenStorage as sessionTokenStore } from "../src/platform";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -17,7 +17,7 @@ describe("safeRedirectPath", () => {
   });
 });
 
-describe("sessionTokenStore", () => {
+describe("tokenStorage（sessionStorage）", () => {
   it("在 sessionStorage 中读写和清除 refresh token", async () => {
     await expect(sessionTokenStore.load()).resolves.toBeNull();
 

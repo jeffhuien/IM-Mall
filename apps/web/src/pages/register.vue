@@ -1,8 +1,6 @@
 <script setup lang="ts">
-import { ErrorCode } from "@im-mall/api-client";
-import { ApiError } from "@im-mall/im-core";
+import { ApiError, ErrorCode, sendEmailCode } from "@im-mall/api-client";
 import type { FormInstance, FormItemRule, FormRules } from "element-plus";
-import { http } from "~/api/client";
 
 // 由 ui-design/pages/register.html 移植：模板与样式类保持一致，发送邮箱验证码与注册走真实接口（docs/design/P1-02）。
 // 注册成功后直接处于登录状态，跳到 redirect 或首页。
@@ -158,7 +156,7 @@ async function sendCode() {
   await clearServerErrors("email", "captcha");
   sending.value = true;
   try {
-    await http.post("/v1/auth/send-email-code", { email: form.email.trim(), purpose: "register", captcha: answer() }, { skipAuth: true });
+    await sendEmailCode(form.email.trim(), answer());
     await refreshCaptcha();
     sentOnce.value = true;
     startCountdown(60);
