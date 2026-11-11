@@ -28,10 +28,11 @@ export default defineConfig({
     VueRouter({ dts: "src/typed-router.d.ts" }),
     vue(),
     vueJsx(),
-    // 自动引入 vue、@vueuse/core、vue-router 的 API 和 src/composables 的导出，以及 Element 的函数式 API（如 ElMessage）。
+    // 自动引入 vue、@vueuse/core、vue-router、pinia 的 API，src/composables 与 src/stores 的导出，
+    // 以及 Element 的函数式 API（如 ElMessage）。
     AutoImport({
-      imports: ["vue", "@vueuse/core", VueRouterAutoImports],
-      dirs: ["src/composables"],
+      imports: ["vue", "@vueuse/core", VueRouterAutoImports, "pinia"],
+      dirs: ["src/composables", "src/stores"],
       vueTemplate: true,
       resolvers: [elementResolver],
       dts: "src/auto-imports.d.ts",

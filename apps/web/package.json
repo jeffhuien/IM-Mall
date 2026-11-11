@@ -16,6 +16,7 @@
     "@im-mall/im-core": "workspace:*",
     "@vueuse/core": "catalog:",
     "element-plus": "catalog:",
+    "pinia": "catalog:",
     "vue": "catalog:",
     "vue-router": "catalog:"
   },

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { safeRedirectPath } from "../src/composables/useAuth";
+import { safeRedirectPath } from "../src/composables/navigation";
 import { sessionTokenStore } from "../src/platform/token-store";
 
 afterEach(() => {

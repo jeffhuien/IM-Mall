@@ -100,8 +100,10 @@ interface GroupInfo {
 }
 
 const go = useGo();
-const { user } = useAuth();
-const { status: friendStatus, friends: storeFriends, pendingReceived, refresh, send, handle, remove } = useFriends();
+const { user } = storeToRefs(useAuthStore());
+const friendsStore = useFriendsStore();
+const { status: friendStatus, friends: storeFriends, pendingReceived } = storeToRefs(friendsStore);
+const { refresh, send, handle, remove } = friendsStore;
 const me = computed(() => user.value?.id ?? "");
 watch(
   user,

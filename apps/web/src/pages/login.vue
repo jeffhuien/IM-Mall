@@ -12,7 +12,7 @@ type DemoAccounts = components["schemas"]["DemoAccountsData"];
 
 const route = useRoute();
 const router = useRouter();
-const { login } = useAuth();
+const { login } = useAuthStore();
 
 const formRef = ref<FormInstance>();
 const alertRef = ref<HTMLElement>();

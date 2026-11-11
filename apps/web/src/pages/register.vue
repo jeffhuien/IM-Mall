@@ -10,7 +10,7 @@ definePage({ meta: { public: true, guestOnly: true } });
 
 const route = useRoute();
 const router = useRouter();
-const { register } = useAuth();
+const { register } = useAuthStore();
 
 const formRef = ref<FormInstance>();
 const alertRef = ref<HTMLElement>();

@@ -1,3 +1,4 @@
+import { ErrorCode } from "@im-mall/api-client";
 import { ApiError, AuthExpiredError } from "@im-mall/im-core";
 
 /**
@@ -11,4 +12,18 @@ export function describeError(error: unknown): string {
   }
   if (error instanceof AuthExpiredError) return error.message;
   return "无法连接服务器，请稍后重试";
+}
+
+/** 发送好友申请过于频繁时附上 retryAfter 换算的小时数，其余交给通用的 describeError。 */
+export function describeFriendError(error: unknown): string {
+  if (error instanceof ApiError && error.code === ErrorCode.TOO_MANY_REQUESTS) {
+    const retryAfter = (error.data as { retryAfter?: number } | null)?.retryAfter;
+    if (retryAfter) return error.message + "（约 " + Math.ceil(retryAfter / 3600) + " 小时后可以再次申请）";
+  }
+  return describeError(error);
+}
+
+/** 409000：本地状态与服务端不一致（已是好友、已处理等），调用方应重新加载当前列表。 */
+export function isConflict(error: unknown): boolean {
+  return error instanceof ApiError && error.code === ErrorCode.CONFLICT;
 }

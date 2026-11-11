@@ -35,10 +35,15 @@ import type { FormInstance, FormItemRule, FormRules } from "element-plus";
 
 const route = useRoute();
 const router = useRouter();
-const { user, updateProfile } = useAuth();
+const authStore = useAuthStore();
+const { user } = storeToRefs(authStore);
+const { updateProfile } = authStore;
 
-// ---------- 应用外壳：显示尺寸、我的状态、发送快捷键（共享，见 composables/useShell.ts） ----------
-const { sizes, winSize, onMeCommand, sendMode, myAvatar, me } = useShell();
+// ---------- 应用外壳：显示尺寸、我的状态、发送快捷键（共享，见 stores/shell.ts） ----------
+const shell = useShellStore();
+const { winSize, sendMode, myAvatar, me } = storeToRefs(shell);
+const sizes = WINDOW_SIZES;
+const onMeCommand = useMeCommand();
 function logout() {
   void onMeCommand("logout");
 }
@@ -227,10 +232,7 @@ const privacy = reactive({ byNick: true, byUsername: true, addMode: "verify", pr
 
 // ---------- 通用 ----------
 function clearPrefs() {
-  prefStore.remove(SIZE_KEY);
-  prefStore.remove(SEND_KEY);
-  winSize.value = "standard";
-  sendMode.value = "enter";
+  shell.resetPreferences();
   toast("本地缓存已清除", "success");
 }
 </script>

@@ -357,8 +357,8 @@ const me = ME;
 const activeId = ref<string | null>(window.innerWidth >= 768 ? "g-trip" : null);
 const keyword = ref("");
 const draft = ref("");
-// 实时连接、发送快捷键、“消息”角标与导航栏共享（composables/useShell.ts）
-const { connection, sendMode, chatUnread } = useShell();
+// 实时连接、发送快捷键、“消息”角标与导航栏共享（stores/shell.ts）
+const { connection, sendMode, chatUnread } = storeToRefs(useShellStore());
 const listState = ref<"ready" | "loading" | "empty">("ready");
 const loadingOlder = ref(false);
 const msgBox = ref<HTMLElement>();
