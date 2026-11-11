@@ -6,6 +6,7 @@
 import io
 import json
 import logging
+import re
 
 import pytest
 from fastapi.testclient import TestClient
@@ -113,6 +114,73 @@ def test_log_file_receives_the_same_records(capture, tmp_path):
     configure()  # 关闭文件 handler，Windows 上才能读取并清理临时目录
 
     assert "request_id=trace-file" in log_file.read_text(encoding="utf-8")
+
+
+class _Terminal(io.StringIO):
+    """假装是终端的输出流。"""
+
+    def isatty(self) -> bool:
+        return True
+
+
+def _console_output(
+    stream: io.StringIO,
+    message: str = "probe_event conversation_id=c1 seq=3",
+    level: int = logging.WARNING,
+    **overrides,
+) -> str:
+    configure_logging(get_settings().model_copy(update=overrides), stream=stream)
+    try:
+        probe_logger.log(level, message)
+    finally:
+        configure_logging(get_settings())
+    return stream.getvalue()
+
+
+def test_terminal_output_is_colored_with_the_same_fields(monkeypatch):
+    monkeypatch.delenv("NO_COLOR", raising=False)
+
+    output = _console_output(_Terminal(), log_format="text")
+
+    assert "\033[33mWARNING" in output  # 级别按严重程度着色
+    assert "\033[1m\033[33mprobe_event" in output  # WARNING 的事件名加粗并用级别颜色
+    assert "\033[2mconversation_id=\033[0mc1" in output  # key 变暗，值保持原样
+    plain = re.sub(r"\033\[[0-9;]*m", "", output)
+    expected = "WARNING im_mall.test_probe request_id=- user_id=- probe_event conversation_id=c1"
+    assert expected in plain
+
+
+@pytest.mark.parametrize(
+    ("message", "red"),
+    [
+        ("http_request path=/x status_code=400 duration_ms=3", "400"),
+        ("http_request path=/x status_code=500 duration_ms=3", "500"),
+        ("socket_rejected code=401001 client_ip=127.0.0.1", "401001"),
+    ],
+)
+def test_error_codes_are_red(monkeypatch, message, red):
+    monkeypatch.delenv("NO_COLOR", raising=False)
+
+    output = _console_output(_Terminal(), message, logging.INFO, log_format="text")
+
+    assert f"\033[31m{red}\033[0m" in output
+
+
+def test_success_status_code_is_not_red(monkeypatch):
+    monkeypatch.delenv("NO_COLOR", raising=False)
+    message = "http_request path=/x status_code=200 duration_ms=3"
+
+    output = _console_output(_Terminal(), message, logging.INFO, log_format="text")
+
+    assert "\033[2mstatus_code=\033[0m200 " in output
+
+
+def test_no_color_when_not_a_terminal_or_no_color_is_set(monkeypatch):
+    monkeypatch.delenv("NO_COLOR", raising=False)
+    assert "\033[" not in _console_output(io.StringIO(), log_format="text")
+
+    monkeypatch.setenv("NO_COLOR", "1")
+    assert "\033[" not in _console_output(_Terminal(), log_format="text")
 
 
 def test_uvicorn_access_log_is_replaced_by_application_access_log():

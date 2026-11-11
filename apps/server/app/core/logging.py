@@ -5,6 +5,8 @@
 
 import json
 import logging
+import os
+import re
 import sys
 from datetime import UTC, datetime
 from logging.handlers import RotatingFileHandler
@@ -19,6 +21,32 @@ _HANDLER_PREFIX = "im_mall."
 _TEXT_FORMAT = (
     "%(asctime)s %(levelname)s %(name)s request_id=%(request_id)s user_id=%(user_id)s %(message)s"
 )
+
+# ---- 控制台颜色（ANSI 转义码） ----
+_RESET = "\033[0m"
+_BOLD = "\033[1m"
+_DIM = "\033[2m"
+_BLUE = "\033[34m"
+_RED = "\033[31m"
+_LEVEL_COLORS = {
+    "DEBUG": "\033[36m",  # 青
+    "INFO": "\033[32m",  # 绿
+    "WARNING": "\033[33m",  # 黄
+    "ERROR": "\033[31m",  # 红
+    "CRITICAL": "\033[1;97;41m",  # 红底白字
+}
+# 业务日志的写法是“事件名 key=value ...”（日志规范第 3 节）：事件名加粗，key= 变暗，值保持正常亮度。
+_EVENT = re.compile(r"^[a-z][a-z0-9_]*(?= |$)")
+_FIELD = re.compile(r"(?<= )([a-z_][a-z0-9_]*=)(\S*)")
+# 这些字段的值 ≥ 400 时标红：HTTP 状态码（status_code）与业务错误码（code，如 401001）。
+_ERROR_CODE_KEYS = {"status_code=", "code="}
+
+
+def _color_field(match: re.Match[str]) -> str:
+    key, value = match.groups()
+    if key in _ERROR_CODE_KEYS and value.isdigit() and int(value) >= 400:
+        value = _RED + value + _RESET
+    return _DIM + key + _RESET + value
 
 
 class RequestContextFilter(logging.Filter):
@@ -53,15 +81,73 @@ class JsonFormatter(logging.Formatter):
         return json.dumps(payload, ensure_ascii=False, default=str)
 
 
-def _formatter(settings: Settings) -> logging.Formatter:
+class ColorFormatter(logging.Formatter):
+    """控制台用的彩色 text 格式，字段与 text 格式相同，只加颜色。
+
+    级别按严重程度着色；时间、request_id、user_id 变暗；logger 名为蓝色；事件名加粗；
+    WARNING 及以上的事件名也用级别颜色；status_code、code 的值 ≥ 400 时为红色；异常堆栈为红色。
+    """
+
+    def format(self, record: logging.LogRecord) -> str:
+        color = _LEVEL_COLORS.get(record.levelname, "")
+        message = _FIELD.sub(_color_field, record.getMessage())
+        event_color = _BOLD + (color if record.levelno >= logging.WARNING else "")
+        message = _EVENT.sub(lambda m: event_color + m.group(0) + _RESET, message, count=1)
+        request_id = getattr(record, "request_id", "-")
+        user_id = getattr(record, "user_id", "-")
+        line = (
+            f"{_DIM}{self.formatTime(record)}{_RESET} "
+            f"{color}{record.levelname:<7}{_RESET} "
+            f"{_BLUE}{record.name}{_RESET} "
+            f"{_DIM}request_id={request_id} user_id={user_id}{_RESET} {message}"
+        )
+        if record.exc_info:
+            line += f"\n{_RED}{self.formatException(record.exc_info)}{_RESET}"
+        if record.stack_info:
+            line += f"\n{self.formatStack(record.stack_info)}"
+        return line
+
+
+def _use_color(stream: TextIO) -> bool:
+    """输出到终端时才加颜色；写文件、被管道收集（Docker、systemd）时不加。
+
+    设置 NO_COLOR 环境变量可关闭（https://no-color.org）。
+    """
+    if os.environ.get("NO_COLOR") or not getattr(stream, "isatty", lambda: False)():
+        return False
+    if sys.platform == "win32":
+        _enable_windows_ansi()
+    return True
+
+
+def _enable_windows_ansi() -> None:
+    """Windows 控制台默认不解析 ANSI 转义码，为标准错误输出打开虚拟终端处理。失败时忽略。"""
+    try:
+        import ctypes
+
+        kernel32 = ctypes.windll.kernel32  # type: ignore[attr-defined]
+        handle = kernel32.GetStdHandle(-12)  # STD_ERROR_HANDLE
+        mode = ctypes.c_uint32()
+        if kernel32.GetConsoleMode(handle, ctypes.byref(mode)):
+            # 0x0004：ENABLE_VIRTUAL_TERMINAL_PROCESSING
+            kernel32.SetConsoleMode(handle, mode.value | 0x0004)
+    except Exception:  # noqa: BLE001 - 只影响颜色，不能让日志配置失败
+        pass
+
+
+def _formatter(settings: Settings, *, color: bool = False) -> logging.Formatter:
     if settings.log_format == "json":
         return JsonFormatter()
+    if color:
+        return ColorFormatter()
     return logging.Formatter(_TEXT_FORMAT)
 
 
-def _install(handler: logging.Handler, name: str, settings: Settings) -> None:
+def _install(
+    handler: logging.Handler, name: str, settings: Settings, *, color: bool = False
+) -> None:
     handler.name = _HANDLER_PREFIX + name
-    handler.setFormatter(_formatter(settings))
+    handler.setFormatter(_formatter(settings, color=color))
     handler.addFilter(RequestContextFilter())
     logging.getLogger().addHandler(handler)
 
@@ -75,7 +161,8 @@ def configure_logging(settings: Settings, stream: TextIO | None = None) -> None:
             handler.close()
     root.setLevel(settings.log_level)
 
-    _install(logging.StreamHandler(stream or sys.stderr), "console", settings)
+    console = stream or sys.stderr
+    _install(logging.StreamHandler(console), "console", settings, color=_use_color(console))
     if settings.log_file is not None:
         settings.log_file.parent.mkdir(parents=True, exist_ok=True)
         file_handler = RotatingFileHandler(
