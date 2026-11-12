@@ -17,7 +17,17 @@ const iso = (minutesAgo: number) => new Date(NOW - minutesAgo * 60_000).toISOStr
 
 const { mocks } = vi.hoisted(() => ({
   mocks: {
-    api: { listConversations: vi.fn(), getConversation: vi.fn(), listMessages: vi.fn(), createDirect: vi.fn(), createGroup: vi.fn(), markRead: vi.fn() },
+    api: {
+      listConversations: vi.fn(),
+      getConversation: vi.fn(),
+      listMessages: vi.fn(),
+      createDirect: vi.fn(),
+      createGroup: vi.fn(),
+      markRead: vi.fn(),
+      sendFriendRequest: vi.fn(),
+      listFriends: vi.fn(),
+      pendingRequestCount: vi.fn(),
+    },
     send: vi.fn(),
   },
 }));
@@ -241,6 +251,24 @@ describe("聊天页", () => {
 
     expect(document.querySelector("#composer")).toBeNull();
     expect(document.body.textContent).toContain("你们已不是好友，无法发送新消息");
+  });
+
+  it("“重新添加好友”在本页直接弹窗；对方也申请过时直接成为好友，可以继续发消息", async () => {
+    setup([{ ...DIRECT, canSend: false }]);
+    mocks.api.sendFriendRequest.mockResolvedValue({ id: "req-1", requester: ALICE, addressee: CAROL, message: "", status: "accepted", createdAt: iso(0), handledAt: iso(0) });
+    mocks.api.listFriends.mockResolvedValue([{ ...CAROL, friendSince: iso(0), online: false }]);
+    mocks.api.pendingRequestCount.mockResolvedValue(0);
+    await mountPage();
+
+    buttonOf(document, "重新添加好友")!.click();
+    await flushPromises();
+    const dialog = document.querySelector('[role="dialog"]')!;
+    expect(dialog.textContent).toContain("@carol");
+    buttonOf(dialog, "发送申请")!.click();
+    await flushPromises();
+
+    expect(mocks.api.sendFriendRequest).toHaveBeenCalledWith(CAROL.id, "你好，我是 Alice");
+    expect(document.querySelector("#composer")).not.toBeNull();
   });
 
   it("无权限（404000）显示提示并刷新会话列表", async () => {

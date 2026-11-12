@@ -81,8 +81,36 @@ button {
   font-size: 15px;
 }
 .el-button--large {
+  /* Element Plus 把大号按钮写死为 40px，这里跟大号输入框一样取 --el-component-size-large，并排时高度一致 */
+  --el-button-size: var(--el-component-size-large);
   font-size: 15px;
   font-weight: 600;
+}
+/* 标签与按钮同一圆角（Element Plus 默认标签是 4px） */
+.el-tag {
+  --el-tag-border-radius: var(--el-border-radius-base);
+}
+.el-tag--small {
+  --el-tag-border-radius: 8px;
+}
+/* 分段切换（如联系人页的好友 / 群聊）：灰色底槽 + 主题色选中块，底槽在白色侧栏和灰色内容区上都看得出来。 */
+.el-segmented {
+  --el-segmented-bg-color: #e8edf3;
+  --el-segmented-padding: 4px;
+  --el-segmented-color: #475569;
+  --el-segmented-item-selected-color: #fff;
+  --el-segmented-item-selected-bg-color: var(--el-color-primary);
+  --el-segmented-item-hover-color: #0f172a;
+  --el-segmented-item-hover-bg-color: transparent;
+  --el-segmented-item-active-bg-color: transparent;
+  min-height: 44px;
+  font-weight: 500;
+}
+.el-segmented__item {
+  padding: 0 16px;
+}
+.el-segmented__item-selected {
+  box-shadow: 0 1px 2px rgb(37 99 235 / 0.25);
 }
 :focus-visible {
   outline: 2px solid #2563eb;

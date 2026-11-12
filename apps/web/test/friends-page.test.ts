@@ -92,8 +92,9 @@ function friendsPanelText(): string {
   return document.querySelector('[role="tabpanel"][aria-label="好友"]')!.textContent!.replace(/\s+/g, " ");
 }
 
+/** 查找结果里可点击的按钮文字（“等待验证”“这是你自己”是禁用按钮，不算）。 */
 function resultButtons(): string[] {
-  return Array.from(document.querySelectorAll('[data-test="search-results"] li button')).map(button => button.textContent!.trim());
+  return Array.from(document.querySelectorAll('[data-test="search-results"] li button:not(:disabled)')).map(button => button.textContent!.trim());
 }
 
 async function search(keyword: string) {
@@ -117,7 +118,7 @@ describe("联系人页：添加好友", () => {
     await search("  user ");
 
     expect(mocks.api.searchUsers).toHaveBeenLastCalledWith({ keyword: "user", page: 1, pageSize: 5 });
-    // 已申请的一行显示“等待验证”标签，不是按钮。
+    // 已申请的一行显示禁用的“等待验证”按钮，不能点。
     expect(resultButtons()).toEqual(["添加", "同意对方申请", "查看资料"]);
     expect(document.querySelector('[data-test="search-results"]')!.textContent).toContain("等待验证");
     expect(document.body.textContent).toContain("找到 12 个用户");
@@ -160,7 +161,7 @@ describe("联系人页：添加好友", () => {
     expect(resultButtons()).toEqual(["添加"]);
     expect(document.querySelector('[data-test="search-results"] li')!.textContent).toContain("等待验证");
 
-    document.querySelectorAll<HTMLButtonElement>('[data-test="search-results"] li button')[0]!.click();
+    document.querySelectorAll<HTMLButtonElement>('[data-test="search-results"] li button:not(:disabled)')[0]!.click();
     await settle();
     clickButton(document, "发送申请");
     await settle();
@@ -168,33 +169,38 @@ describe("联系人页：添加好友", () => {
   });
 });
 
-describe("联系人页：从聊天页重新添加好友（?add=用户名）", () => {
-  it("还没有申请时直接打开申请弹窗", async () => {
+describe("联系人页：新的朋友", () => {
+  it("收到的和发出的合在一个列表里按时间排序；被拒绝的申请点“重新申请”直接弹窗", async () => {
     setupApi();
-    mocks.api.searchUsers.mockResolvedValue({ rows: [user(1, "none")], page: 1, pageSize: 5, total: 1 });
-    await mountPage("/friends?add=user1");
-    await settle();
+    const bob = { id: "019a6b0e-0000-7000-8000-000000000002", username: "bob", displayName: "Bob" };
+    const carol = { id: "019a6b0e-0000-7000-8000-000000000003", username: "carol", displayName: "Carol" };
+    const older = new Date(Date.now() - 3600_000).toISOString();
+    const received: FriendRequest = { id: "req-r", requester: carol, addressee: ALICE, message: "", status: "pending", createdAt: older, handledAt: null };
+    const rejected: FriendRequest = { id: "req-s", requester: ALICE, addressee: bob, message: "", status: "rejected", createdAt: T, handledAt: T };
+    mocks.api.pendingCount.mockResolvedValue(1);
+    mocks.api.listRequests.mockImplementation(async ({ direction }: { direction: string }) => ({ rows: direction === "received" ? [received] : [rejected], nextCursor: null, hasMore: false }));
+    mocks.api.sendRequest.mockResolvedValue({ ...rejected, id: "req-new", status: "pending", handledAt: null });
+    await mountPage();
 
-    expect(mocks.api.searchUsers).toHaveBeenCalledWith({ keyword: "user1", page: 1, pageSize: 5 });
+    clickButton(document, "新的朋友1");
+    await settle();
+    const rows = Array.from(document.querySelectorAll('[data-test="request-list"] li')).map(li => li.textContent!.replace(/\s+/g, " "));
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toContain("Bob");
+    expect(rows[0]).toContain("对方已拒绝");
+    expect(rows[1]).toContain("Carol");
+    expect(rows[1]).toContain("请求添加你为好友");
+
+    clickButton(document, "重新申请");
+    await settle();
     const dialog = document.querySelector('[role="dialog"]')!;
-    expect(dialog.textContent).toContain("@user1");
+    expect(dialog.textContent).toContain("@bob");
     clickButton(dialog, "发送申请");
     await settle();
-    expect(mocks.api.sendRequest).toHaveBeenCalledWith(user(1, "none").id, "你好，我是 Alice");
-  });
-
-  it("已经申请过时不弹窗，查找结果显示“等待验证”", async () => {
-    setupApi();
-    mocks.api.searchUsers.mockResolvedValue({ rows: [user(1, "request_sent")], page: 1, pageSize: 5, total: 1 });
-    await mountPage("/friends?add=user1");
-    await settle();
-
+    expect(mocks.api.sendRequest).toHaveBeenCalledWith(bob.id, "你好，我是 Alice");
     expect(document.querySelector('[role="dialog"]')).toBeNull();
-    expect(document.querySelector('[data-test="search-results"]')!.textContent).toContain("等待验证");
   });
-});
 
-describe("联系人页：新的朋友", () => {
   it("同意后好友列表里出现对方", async () => {
     setupApi();
     const carol = { id: "019a6b0e-0000-7000-8000-000000000003", username: "carol", displayName: "Carol" };
@@ -262,7 +268,9 @@ describe("联系人页：群聊", () => {
     mocks.api.getConversation.mockResolvedValue({ ...group, creatorId: ALICE.id, members: [ALICE, bob] });
     await mountPage();
 
-    clickButton(document, "群聊1");
+    // 好友 / 群聊 是 el-segmented：每一项是 label 包着单选 input，点 input 切换。
+    const groupsTab = Array.from(document.querySelectorAll<HTMLLabelElement>(".el-segmented__item")).find(item => item.textContent!.trim() === "群聊1")!;
+    groupsTab.querySelector("input")!.click();
     await settle();
     const panel = document.querySelector('[role="tabpanel"][aria-label="群聊"]')!;
     expect(panel.textContent).toContain("周末爬山");

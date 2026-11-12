@@ -94,7 +94,7 @@ const { user } = storeToRefs(useAuthStore());
 const friendsStore = useFriendsStore();
 const { status: friendStatus, friends: storeFriends, pendingReceived, onlineIds } = storeToRefs(friendsStore);
 const isOnline = (id: string) => onlineIds.value.has(id);
-const { refresh, send, handle, remove } = friendsStore;
+const { refresh, handle, remove } = friendsStore;
 const conversationsStore = useConversationsStore();
 const me = computed(() => user.value?.id ?? "");
 
@@ -283,8 +283,8 @@ async function loadRequests() {
 async function resync() {
   await Promise.all([refresh().catch(() => {}), loadRequests()]);
 }
-const reqTab = ref<RequestRow["dir"]>("received");
-const reqList = computed(() => requests.value.filter(r => r.dir === reqTab.value));
+/** 收到的和发出的合在一起，按时间从新到旧（每行文字说明方向）。 */
+const reqList = computed(() => requests.value.toSorted((a, b) => b.createdAt.localeCompare(a.createdAt)));
 const pendingCount = computed(() => pendingReceived.value);
 const sentToday = computed(() => requests.value.filter(r => r.dir === "sent" && isToday(r.createdAt)).length);
 // 查找结果里带出的服务端关系（对方已向我申请但不在已加载的列表中时，用它的 pendingRequestId）
@@ -323,7 +323,7 @@ async function rejectReq(r: RequestRow) {
 }
 
 // ---------- 查找 ----------
-const searchMode = ref<"nick" | "username">("nick");
+// 一个关键词同时查两种：用户名完全相同，或昵称包含关键词（服务端匹配并把用户名完全相同的排在最前）。
 const searchText = ref("");
 const searchError = ref("");
 const searching = ref(false);
@@ -333,9 +333,6 @@ const searchResults = ref<{ id: string; relation: RelationView; mutual: string }
 const searchTotal = ref(0);
 const page = ref(1);
 const pageSize = 5;
-watch(searchMode, () => {
-  searchError.value = "";
-});
 watch(searchText, v => {
   if (!v) {
     searched.value = false;
@@ -366,10 +363,8 @@ async function fetchPage() {
   try {
     const res = await searchUsers({ keyword: q, page: page.value, pageSize });
     remember(res.rows);
-    // 按用户名查找只保留用户名完全一致的结果（服务端同时做昵称模糊匹配）
-    const rows = searchMode.value === "username" ? res.rows.filter(u => u.username === q.toLowerCase()) : res.rows;
-    searchResults.value = rows.map(u => ({ id: u.id, relation: relationOf(u.id), mutual: "" }));
-    searchTotal.value = searchMode.value === "username" ? rows.length : res.total;
+    searchResults.value = res.rows.map(u => ({ id: u.id, relation: relationOf(u.id), mutual: "" }));
+    searchTotal.value = res.total;
     searched.value = true;
   } catch (error) {
     searchError.value = describeError(error);
@@ -423,60 +418,37 @@ async function loadRecommends() {
   }
 }
 
-// ---------- 添加好友弹窗 ----------
+// ---------- 添加好友弹窗（AddFriendDialog；备注名、分组只在本页内存中，由插槽补充） ----------
 const addTarget = ref<string | null>(null);
-const addForm = reactive({ message: "", remark: "", group: DEFAULT_GROUP });
-const addMsgRef = ref<{ focus: () => void }>();
-const sending = ref(false);
+const addTargetUser = computed(() => {
+  const u = addTarget.value ? users[addTarget.value] : undefined;
+  return u && { id: addTarget.value!, displayName: u.name, username: u.username };
+});
+const addForm = reactive({ remark: "", group: DEFAULT_GROUP });
 function openAdd(id: string) {
   addTarget.value = id;
-  addForm.message = "你好，我是 " + (user.value?.displayName ?? "");
   addForm.remark = "";
   addForm.group = DEFAULT_GROUP;
-  void nextTick(() => addMsgRef.value?.focus());
 }
-async function sendRequest() {
-  const id = addTarget.value;
-  if (!id) return;
-  sending.value = true;
-  try {
-    const r = await send(id, addForm.message.trim());
-    if (!extraGroups.value.includes(addForm.group)) extraGroups.value.push(addForm.group);
-    // 备注和分组只保存在本地，成为好友后生效
-    Object.assign(metaOf(id), { group: addForm.group, remark: addForm.remark.trim(), source: "好友申请" });
-    if (r.status === "accepted") {
-      // 对方也向我发过申请：后发出的一方直接视为同意
-      const incoming = requests.value.find(x => x.dir === "received" && x.user === id && x.status === "pending");
-      if (incoming) incoming.status = "accepted";
-      if (serverRelations[id]) serverRelations[id]!.relation = "friend";
-      toast("对方也向你发送过申请，已直接成为好友", "success");
-    } else {
-      requests.value.unshift(toRequest(r, "sent"));
-      toast("好友申请已发送，等待对方验证", "success");
-    }
-    addTarget.value = null;
-  } catch (error) {
-    toast(describeFriendError(error), "error");
-    if (isConflict(error)) await resync();
-  } finally {
-    sending.value = false;
+function onRequestSent(r: FriendRequest) {
+  const id = r.addressee.id;
+  if (!extraGroups.value.includes(addForm.group)) extraGroups.value.push(addForm.group);
+  // 备注和分组只保存在本地，成为好友后生效
+  Object.assign(metaOf(id), { group: addForm.group, remark: addForm.remark.trim(), source: "好友申请" });
+  if (r.status === "accepted") {
+    // 对方也向我发过申请：后发出的一方直接视为同意
+    const incoming = requests.value.find(x => x.dir === "received" && x.user === id && x.status === "pending");
+    if (incoming) incoming.status = "accepted";
+    if (serverRelations[id]) serverRelations[id]!.relation = "friend";
+    toast("对方也向你发送过申请，已直接成为好友", "success");
+  } else {
+    requests.value.unshift(toRequest(r, "sent"));
+    toast("好友申请已发送，等待对方验证", "success");
   }
+  addTarget.value = null;
 }
-
-// 聊天页“重新添加好友”跳转过来（/friends?add=用户名）：按用户名查到对方；还没有申请时直接打开申请弹窗，
-// 已申请或对方已向我申请时停在查找结果上，按钮显示“等待验证”或“同意对方申请”。
-const route = useRoute();
-const router = useRouter();
-async function addFromQuery(username: string) {
-  void router.replace({ query: {} }); // 刷新页面时不再重复弹出
-  select("add");
-  searchMode.value = "username";
-  searchText.value = username;
-  lastQuery.value = username;
-  page.value = 1;
-  await fetchPage();
-  const target = searchResults.value[0];
-  if (target?.relation === "none") openAdd(target.id);
+function onRequestFailed(error: unknown) {
+  if (isConflict(error)) void resync();
 }
 
 onMounted(() => {
@@ -484,7 +456,6 @@ onMounted(() => {
   conversationsStore.refresh().catch(() => {});
   void loadRequests();
   void loadRecommends();
-  if (typeof route.query.add === "string" && route.query.add) void addFromQuery(route.query.add);
 });
 </script>
 
@@ -527,12 +498,11 @@ onMounted(() => {
       </div>
 
       <!-- 好友 / 群聊 切换 -->
-      <div class="mx-3 mt-2 flex rounded-[10px] bg-slate-100 p-1" role="tablist" aria-label="联系人类型">
-        <button v-for="t in tabs" :key="t.value" type="button" role="tab" :aria-selected="tab === t.value ? 'true' : 'false'" @click="tab = t.value"
-                class="h-9 flex-1 rounded-lg text-sm font-medium transition-colors" :class="tab === t.value ? 'bg-white text-ink shadow-sm' : 'text-muted hover:text-ink'">
-          {{ t.label }}<span class="ml-1 text-xs font-normal text-subtle">{{ t.count }}</span>
-        </button>
-      </div>
+      <el-segmented v-model="tab" :options="tabs" block class="mx-3 mt-2" aria-label="联系人类型">
+        <template #default="{ item }">
+          {{ item.label }}<span class="ml-1 text-xs font-normal opacity-70">{{ item.count }}</span>
+        </template>
+      </el-segmented>
 
       <!-- 加载中 -->
       <div v-if="listState === 'loading'" class="flex flex-col px-2 pt-2" aria-busy="true" aria-label="联系人加载中">
@@ -715,11 +685,8 @@ onMounted(() => {
         <!-- 新的朋友 -->
         <div v-else-if="view === 'requests'" class="mx-auto flex max-w-[640px] flex-col gap-4">
           <div class="flex items-center justify-between gap-3">
-            <el-radio-group v-model="reqTab">
-              <el-radio-button value="received">收到的<span v-if="pendingCount">（{{ pendingCount }}）</span></el-radio-button>
-              <el-radio-button value="sent">发出的</el-radio-button>
-            </el-radio-group>
-            <el-button link type="primary" @click="select('add')">添加好友</el-button>
+            <p class="px-1 text-[13px] font-medium text-subtle">{{ pendingCount ? pendingCount + ' 条待处理' : '好友申请' }}</p>
+            <el-button type="primary" plain :icon="icons.Plus" @click="select('add')">添加好友</el-button>
           </div>
 
           <ul v-if="reqList.length" data-test="request-list" class="overflow-hidden rounded-2xl bg-white">
@@ -738,29 +705,25 @@ onMounted(() => {
                   <el-button @click="rejectReq(r)">拒绝</el-button>
                   <el-button type="primary" @click="acceptReq(r)">同意</el-button>
                 </template>
-                <el-tag v-else-if="r.status === 'pending'" type="primary" effect="plain">等待验证</el-tag>
-                <el-tag v-else-if="r.status === 'accepted'" type="success" effect="plain">已同意</el-tag>
+                <el-tag v-else-if="r.status === 'pending'" size="large" type="primary" effect="plain">等待验证</el-tag>
+                <el-tag v-else-if="r.status === 'accepted'" size="large" type="success" effect="plain">已同意</el-tag>
                 <template v-else-if="r.status === 'rejected'">
-                  <el-tag type="info" effect="plain">{{ r.dir === 'received' ? '已拒绝' : '对方已拒绝' }}</el-tag>
-                  <el-button v-if="r.dir === 'sent'" link type="primary" @click="openAdd(r.user)">重新申请</el-button>
+                  <el-tag size="large" type="danger" effect="plain">{{ r.dir === 'received' ? '已拒绝' : '对方已拒绝' }}</el-tag>
+                  <el-button v-if="r.dir === 'sent'" type="primary" plain @click="openAdd(r.user)">重新申请</el-button>
                 </template>
-                <el-tag v-else type="info" effect="plain">已过期</el-tag>
+                <el-tag v-else size="large" type="info" effect="plain">已过期</el-tag>
               </div>
             </li>
           </ul>
-          <el-empty v-else :image-size="96" :description="reqTab === 'received' ? '暂时没有新的好友申请' : '还没有发出过好友申请'"></el-empty>
+          <el-empty v-else :image-size="96" description="暂时没有好友申请"></el-empty>
         </div>
 
         <!-- 添加好友 -->
         <div v-else-if="view === 'add'" class="mx-auto flex max-w-[640px] flex-col gap-4">
           <form class="flex flex-col gap-3 rounded-2xl bg-white p-4" @submit.prevent="doSearch" role="search">
-            <el-radio-group v-model="searchMode" size="small" aria-label="查找方式">
-              <el-radio-button value="nick">按昵称（模糊）</el-radio-button>
-              <el-radio-button value="username">按用户名（精确）</el-radio-button>
-            </el-radio-group>
             <div class="flex gap-2">
               <el-input v-model="searchText" size="large" maxlength="32" clearable :prefix-icon="icons.Search" aria-label="查找关键词"
-                        :placeholder="searchMode === 'nick' ? '输入昵称，例如 Mia' : '输入完整用户名，例如 mia'" class="flex-1"></el-input>
+                        placeholder="输入昵称或完整用户名，例如 Mia / mia" class="flex-1"></el-input>
               <el-button type="primary" size="large" native-type="submit" :loading="searching">查找</el-button>
             </div>
             <p v-if="searchError" class="text-[13px] text-danger">{{ searchError }}</p>
@@ -781,12 +744,12 @@ onMounted(() => {
                 </span>
                 <el-button v-if="u.relation === 'self'" disabled>这是你自己</el-button>
                 <el-button v-else-if="u.relation === 'friend'" @click="select('friend', u.id)">查看资料</el-button>
-                <el-tag v-else-if="u.relation === 'sent'" type="primary" effect="plain">等待验证</el-tag>
+                <el-button v-else-if="u.relation === 'sent'" disabled>等待验证</el-button>
                 <el-button v-else-if="u.relation === 'incoming'" type="primary" @click="acceptReq(incomingFrom(u.id))">同意对方申请</el-button>
                 <el-button v-else type="primary" plain :icon="icons.Plus" @click="openAdd(u.id)">添加</el-button>
               </li>
             </ul>
-            <el-empty v-else :image-size="88" :description="searchMode === 'nick' ? '没有昵称包含“' + lastQuery + '”的用户' : '没有用户名为“' + lastQuery + '”的用户'"></el-empty>
+            <el-empty v-else :image-size="88" :description="'没有昵称包含“' + lastQuery + '”或用户名为“' + lastQuery + '”的用户'"></el-empty>
             <el-pagination v-if="searchTotal > pageSize" v-model:current-page="page" :page-size="pageSize" :total="searchTotal" layout="prev, pager, next" background class="justify-center"></el-pagination>
           </template>
 
@@ -800,10 +763,10 @@ onMounted(() => {
                   <span class="truncate text-[15px] font-medium">{{ users[u.id].name }}</span>
                   <span class="truncate text-xs text-subtle">{{ u.reason }}</span>
                 </span>
-                <el-tag v-if="relationOf(u.id) === 'sent'" type="primary" effect="plain">等待验证</el-tag>
-                <el-button v-else-if="relationOf(u.id) === 'incoming'" type="primary" size="small" @click="acceptReq(incomingFrom(u.id))">同意</el-button>
-                <el-button v-else-if="relationOf(u.id) === 'friend'" size="small" @click="select('friend', u.id)">查看</el-button>
-                <el-button v-else type="primary" plain size="small" @click="openAdd(u.id)">添加</el-button>
+                <el-button v-if="relationOf(u.id) === 'friend'" @click="select('friend', u.id)">查看资料</el-button>
+                <el-button v-else-if="relationOf(u.id) === 'sent'" disabled>等待验证</el-button>
+                <el-button v-else-if="relationOf(u.id) === 'incoming'" type="primary" @click="acceptReq(incomingFrom(u.id))">同意对方申请</el-button>
+                <el-button v-else type="primary" plain :icon="icons.Plus" @click="openAdd(u.id)">添加</el-button>
               </li>
             </ul>
           </template>
@@ -818,38 +781,17 @@ onMounted(() => {
 
     <!-- ===== 添加好友弹窗：覆盖应用窗口 ===== -->
     <transition name="fade">
-      <div v-if="addTarget" class="absolute inset-0 z-40 flex items-center justify-center bg-slate-900/40 p-4" @click.self="addTarget = null" @keydown.esc="addTarget = null">
-        <form role="dialog" aria-modal="true" aria-labelledby="add-title" class="flex w-full max-w-[440px] flex-col gap-5 rounded-2xl bg-white p-6 shadow-[0_24px_64px_rgba(15,23,42,.2)]" @submit.prevent="sendRequest">
-          <div class="flex items-start justify-between gap-3">
-            <h3 id="add-title" class="text-lg font-semibold">添加好友</h3>
-            <button type="button" class="icon-btn -mr-2 -mt-2" aria-label="关闭" @click="addTarget = null"><el-icon :size="18"><close></close></el-icon></button>
-          </div>
-          <div class="flex items-center gap-3 rounded-xl bg-slate-50 p-3">
-            <span class="flex h-11 w-11 flex-none items-center justify-center rounded-full text-sm font-bold" :class="users[addTarget].avatar" aria-hidden="true">{{ initialOf(addTarget) }}</span>
-            <span class="flex flex-col">
-              <span class="text-[15px] font-semibold">{{ users[addTarget].name }}</span>
-              <span class="text-xs text-subtle">@{{ users[addTarget].username }}</span>
-            </span>
-          </div>
-          <el-form label-position="top" :model="addForm" @submit.prevent>
-            <el-form-item label="验证消息">
-              <el-input ref="addMsgRef" v-model="addForm.message" type="textarea" :rows="3" maxlength="200" show-word-limit resize="none" placeholder="介绍一下自己"></el-input>
-            </el-form-item>
-            <el-form-item label="备注名">
-              <el-input v-model="addForm.remark" maxlength="32" placeholder="选填"></el-input>
-            </el-form-item>
-            <el-form-item label="分组" class="!mb-0">
-              <el-select v-model="addForm.group" filterable allow-create default-first-option class="w-full">
-                <el-option v-for="name in groupNames" :key="name" :label="name" :value="name"></el-option>
-              </el-select>
-            </el-form-item>
-          </el-form>
-          <div class="flex justify-end gap-2">
-            <el-button @click="addTarget = null">取消</el-button>
-            <el-button type="primary" native-type="submit" :loading="sending">发送申请</el-button>
-          </div>
-        </form>
-      </div>
+      <add-friend-dialog v-if="addTargetUser" :target="addTargetUser" :avatar-class="users[addTargetUser.id]!.avatar"
+                         @close="addTarget = null" @sent="onRequestSent" @failed="onRequestFailed">
+        <el-form-item label="备注名">
+          <el-input v-model="addForm.remark" maxlength="32" placeholder="选填"></el-input>
+        </el-form-item>
+        <el-form-item label="分组" class="!mb-0">
+          <el-select v-model="addForm.group" filterable allow-create default-first-option class="w-full">
+            <el-option v-for="name in groupNames" :key="name" :label="name" :value="name"></el-option>
+          </el-select>
+        </el-form-item>
+      </add-friend-dialog>
     </transition>
   </div>
 </template>

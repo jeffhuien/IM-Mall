@@ -62,6 +62,69 @@
 :where(.page-chat) .composer .el-textarea__inner:focus {
   box-shadow: none;
 }
+/* 发送 + 快捷键 分体按钮：两半共用一块圆角底色，中间只有一条半透明细线；
+   没有可发送内容时整块变浅（箭头仍可点），文字保持白色 */
+:where(.page-chat) .send-split {
+  display: inline-flex;
+  flex: none;
+  height: 40px;
+  overflow: hidden;
+  border-radius: 10px;
+  background: var(--el-color-primary);
+  color: #fff;
+  transition: background-color 0.15s ease;
+}
+:where(.page-chat) .send-split.is-empty {
+  background: var(--el-color-primary-light-3);
+}
+:where(.page-chat) .send-split button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+:where(.page-chat) .send-split button:hover:not(:disabled) {
+  background: rgb(0 0 0 / 0.08);
+}
+:where(.page-chat) .send-split button:active:not(:disabled) {
+  background: rgb(0 0 0 / 0.14);
+}
+:where(.page-chat) .send-split button:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: -4px;
+  border-radius: 8px;
+}
+:where(.page-chat) .send-split .send-main {
+  padding: 0 24px;
+  font-size: 15px;
+  font-weight: 600;
+}
+:where(.page-chat) .send-split .send-main:disabled {
+  cursor: not-allowed;
+  color: rgb(255 255 255 / 0.85);
+}
+:where(.page-chat) .send-split .el-dropdown {
+  height: 100%;
+  color: inherit;
+}
+:where(.page-chat) .send-split .send-more {
+  position: relative;
+  width: 36px;
+}
+:where(.page-chat) .send-split .send-more::before {
+  content: "";
+  position: absolute;
+  top: 11px;
+  bottom: 11px;
+  left: 0;
+  width: 1px;
+  background: rgb(255 255 255 / 0.4);
+}
 /* 消息悬停操作 */
 :where(.page-chat) .msg-actions {
   opacity: 0;

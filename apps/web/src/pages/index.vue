@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ApiError, type ConversationDetail, type ConversationSummary, ErrorCode, getConversation } from "@im-mall/api-client";
+import { ApiError, type ConversationDetail, type ConversationSummary, ErrorCode, type FriendRequest, getConversation } from "@im-mall/api-client";
 import type { InputInstance } from "element-plus";
 
 // 由 ui-design/pages/chat.html 移植：布局与样式类与原型一致，会话、消息与发送接真实接口（docs/design/P1-04 7.4 节）。
@@ -315,6 +315,19 @@ function send() {
   scrollToBottom();
 }
 
+// ---------- 重新添加好友（已不是好友的私聊，直接在本页弹出添加好友弹窗） ----------
+const reAdding = ref(false);
+function onReAddSent(request: FriendRequest) {
+  reAdding.value = false;
+  if (request.status === "accepted") {
+    // 对方也向我发过申请：直接成为好友，可以继续聊天
+    if (activeId.value) conversationsStore.setCanSend(activeId.value, true);
+    toast("对方也向你发送过申请，已重新成为好友", "success");
+  } else {
+    toast("好友申请已发送，等待对方验证", "success");
+  }
+}
+
 const sendHint = computed(() => (sendMode.value === "enter" ? "Enter 发送，Shift + Enter 换行" : "Ctrl + Enter 发送，Enter 换行"));
 function setSendMode(value: string) {
   sendMode.value = value;
@@ -569,7 +582,7 @@ watch(focused, value => {
         <footer class="flex-none border-t bg-white">
           <div v-if="!canSend" class="flex flex-col items-center gap-2 px-4 py-6 text-center sm:flex-row sm:justify-center">
             <span class="text-sm text-muted">你们已不是好友，无法发送新消息，历史消息仍可查看。</span>
-            <el-button type="primary" link tag="a" :href="'/friends?add=' + encodeURIComponent(active?.peer?.username ?? '')">重新添加好友</el-button>
+            <el-button v-if="active?.peer" type="primary" plain :icon="icons.Plus" @click="reAdding = true">重新添加好友</el-button>
           </div>
 
           <div v-else class="composer flex h-[208px] flex-col px-2 pb-3 pt-1.5 md:px-3">
@@ -603,12 +616,12 @@ watch(focused, value => {
                 {{ sendHint }}
                 <span v-if="length > 1800" class="ml-2" :class="length > MAX_LENGTH ? 'text-danger' : 'text-warning'">{{ length }} / {{ MAX_LENGTH }}</span>
               </span>
-              <div class="flex flex-none">
-                <el-button type="primary" :disabled="!canSubmit" @click="send" class="!h-10 !rounded-r-none !px-6 !text-[15px] !font-semibold">发送</el-button>
+              <div class="send-split" :class="{ 'is-empty': !canSubmit }">
+                <button type="button" class="send-main" :disabled="!canSubmit" @click="send">发送</button>
                 <el-dropdown :persistent="false" trigger="click" placement="top-end" @command="setSendMode">
-                  <el-button type="primary" aria-label="选择发送快捷键" class="!ml-px !h-10 !rounded-l-none !px-2.5">
+                  <button type="button" class="send-more" aria-label="选择发送快捷键">
                     <el-icon><arrow-down></arrow-down></el-icon>
-                  </el-button>
+                  </button>
                   <template #dropdown>
                     <el-dropdown-menu>
                       <el-dropdown-item v-for="o in sendModes" :key="o.value" :command="o.value">
@@ -691,5 +704,11 @@ watch(focused, value => {
         </transition>
       </template>
     </main>
+
+    <!-- ===== 重新添加好友弹窗：覆盖应用窗口 ===== -->
+    <transition name="fade">
+      <add-friend-dialog v-if="reAdding && active?.peer" :target="active.peer" :avatar-class="avatarClassOf(active.peer.id)"
+                         @close="reAdding = false" @sent="onReAddSent"></add-friend-dialog>
+    </transition>
   </div>
 </template>
