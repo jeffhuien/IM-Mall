@@ -28,8 +28,7 @@ def test_validate_normalizes_and_defaults():
     ("args", "message"),
     [
         (("ab", PASSWORD), "用户名不符合规则：用户名为 3～32 位小写字母、数字或下划线"),
-        (("mia", "short1"), "密码不符合规则：至少 8 个字符"),
-        (("mia", "onlyletters"), "密码不符合规则：密码需同时包含字母和数字"),
+        (("mia", "abcd"), "密码不符合规则：至少 5 个字符"),
         (("mia", PASSWORD, "not-an-email"), "邮箱不符合规则：邮箱格式不正确"),
         (("mia", PASSWORD, None, "x" * 33), "昵称不符合规则：昵称为 1～32 个字符"),
     ],

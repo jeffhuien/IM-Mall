@@ -90,10 +90,10 @@ async def test_rejects_unknown_account_and_weak_password(
     async with session_factory() as db:
         with pytest.raises(ResetError, match="账号不存在"):
             await reset_password(db, redis_client, SETTINGS, "nobody", NEW, NOW)
-        with pytest.raises(ResetError, match="密码需同时包含字母和数字"):
-            await reset_password(db, redis_client, SETTINGS, "carol", "onlyletters", NOW)
-        with pytest.raises(ResetError, match="至少 8 个字符"):
+        with pytest.raises(ResetError, match="至少 5 个字符"):
             await reset_password(db, redis_client, SETTINGS, "carol", "a1", NOW)
+        with pytest.raises(ResetError, match="最多 20 个字符"):
+            await reset_password(db, redis_client, SETTINGS, "carol", "x" * 21, NOW)
 
     with sync_db() as db:
         hashed = db.scalar(select(User.password_hash).where(User.username == "carol"))

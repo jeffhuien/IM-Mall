@@ -182,7 +182,8 @@ def test_login_requires_captcha_for_every_account(client, create_user):
     # 演示账号与其他账号一样需要验证码。
     create_user("alice", PASSWORD)
 
-    assert _login(client, "alice", None).json()["code"] == ErrorCode.VALIDATION_FAILED
+    # 开关开启时（测试环境默认）不传等同于答错。
+    assert _login(client, "alice", None).json()["code"] == ErrorCode.AUTH_CAPTCHA_INVALID
     # 答错返回 400103，且不计入登录失败次数：答错 6 次后，正确的验证码仍能登录。
     for _ in range(6):
         wrong = known_captcha(client) | {"code": "zzzz"}
@@ -215,6 +216,19 @@ def test_send_code_checks_captcha_before_anything_else(client, mailer, create_us
     assert send("new@example.com", wrong).json()["code"] == ErrorCode.AUTH_CAPTCHA_INVALID
     assert mailer.sent == []
     assert send("new@example.com", known_captcha(client)).status_code == 200
+
+
+def test_disabled_captcha_is_skipped(mailer, create_user):
+    create_user("alice", PASSWORD)
+    settings = get_settings().model_copy(update={"captcha_enabled": False})
+    with TestClient(create_app(settings)) as off:
+        off.app.state.auth.mailer = mailer
+        login = _login(off, "alice", None)
+        body = {"email": "new@example.com", "purpose": "register"}
+        sent = off.post("/api/v1/auth/send-email-code", json=body)
+
+    assert login.status_code == 200
+    assert sent.status_code == 200
 
 
 @pytest.mark.anyio

@@ -35,8 +35,9 @@ export function useCaptcha(code: { value: string }) {
     void load();
   }
 
-  /** 提交时使用；图片尚未加载成功时返回 undefined。 */
+  /** 提交时使用；图片尚未加载成功时返回 undefined。开发环境（服务端通常关闭了图形验证码）没填时也返回 undefined。 */
   function answer(): CaptchaAnswer | undefined {
+    if (import.meta.env.DEV && !code.value) return undefined;
     return captcha.value ? { id: captcha.value.id, code: code.value } : undefined;
   }
 

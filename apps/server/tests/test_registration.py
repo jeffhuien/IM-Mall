@@ -84,7 +84,8 @@ def test_send_code_rejects_bad_email_and_purpose(api, mailer):
         ErrorCode.VALIDATION_FAILED,
     )
     assert {"field": "email", "msg": "邮箱格式不正确"} in body["data"]["fields"]
-    assert {field["field"] for field in body["data"]["fields"]} == {"email", "purpose", "captcha"}
+    # captcha 是可选字段（图形验证码可以关闭），不在字段错误里。
+    assert {field["field"] for field in body["data"]["fields"]} == {"email", "purpose"}
     assert mailer.sent == []
 
 
@@ -197,16 +198,16 @@ def test_registered_user_logs_in_with_username_or_email(api, mailer):
 
 def test_register_validates_fields(api):
     body = _assert_error(
-        _register(api, "12ab", username="no", email="x", password="onlyletters"),
+        _register(api, "12ab", username="no", email="x", password="abcd"),
         ErrorCode.VALIDATION_FAILED,
     )
     assert body["data"]["fields"] == [
         {"field": "username", "msg": "用户名为 3～32 位小写字母、数字或下划线"},
         {"field": "email", "msg": "邮箱格式不正确"},
         {"field": "code", "msg": "验证码为 6 位数字"},
-        {"field": "password", "msg": "密码需同时包含字母和数字"},
+        {"field": "password", "msg": "长度不能少于 5 个字符"},
     ]
-    assert PASSWORD not in str(body) and "onlyletters" not in str(body)
+    assert PASSWORD not in str(body) and "abcd" not in str(body)
 
 
 def test_wrong_code_counts_attempts_until_code_is_void(api, mailer, sync_db):

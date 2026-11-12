@@ -80,6 +80,7 @@ async def login(
     1. `POST /api/v1/captchas` 获取图形验证码，得到 `data.id` 和图片 `data.image`
        （data URL，可直接粘贴到浏览器地址栏查看）。
     2. 调用本接口，`captcha.id` 填第 1 步的 ID，`captcha.code` 填图片上的字符。
+       服务端关闭了图形验证码（`CAPTCHA_ENABLED=false`）时可跳过第 1 步，不传 `captcha`。
     3. 成功后把 `data.accessToken` 放进请求头 `Authorization: Bearer <accessToken>`，
        调用需要登录的接口；它约 15 分钟（`expiresIn` 秒）后过期，过期后用 `refreshToken`
        调用 `POST /api/v1/auth/refresh` 换取新的令牌对。
@@ -90,7 +91,7 @@ async def login(
     |---|---|---|
     | 1 | 请求体字段齐全、长度合法 | 422000，`data.fields` 列出字段 |
     | 2 | 10 分钟内同一用户名 + IP 失败少于 5 次、同一 IP 少于 20 次 | 429100，带 `retryAfter` |
-    | 3 | 图形验证码正确（无论对错都会作废，**不计入**失败次数） | 400103 |
+    | 3 | 图形验证码正确（无论对错都会作废，**不计入**失败次数；开关关闭时跳过） | 400103 |
     | 4 | 账号存在 | 400104 |
     | 5 | 密码正确 | 400100 |
     | 6 | 账号未停用（密码正确后才检查） | 403100 |

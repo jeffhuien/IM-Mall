@@ -124,7 +124,7 @@ async function signIn(tokens: TokenPair): Promise<CurrentUser> {
 }
 
 /** username 可以是用户名或邮箱。成功后返回当前用户。 */
-export async function login(username: string, password: string, captcha: CaptchaAnswer): Promise<CurrentUser> {
+export async function login(username: string, password: string, captcha: CaptchaAnswer | undefined): Promise<CurrentUser> {
   return signIn(await post<TokenPair>("/v1/auth/login", { username, password, captcha }, { skipAuth: true }));
 }
 

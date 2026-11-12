@@ -26,7 +26,7 @@ export const useAuthStore = defineStore("auth", () => {
   }
 
   /** username 可以是用户名或邮箱。失败抛 ApiError 或 NetworkError。 */
-  async function login(username: string, password: string, captcha: CaptchaAnswer) {
+  async function login(username: string, password: string, captcha: CaptchaAnswer | undefined) {
     signedIn(await api.login(username, password, captcha));
   }
 

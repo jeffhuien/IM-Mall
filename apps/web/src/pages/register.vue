@@ -74,15 +74,20 @@ const rules: FormRules<typeof form> = {
     { required: true, whitespace: true, message: "请输入邮箱", trigger: "blur" },
     { type: "email", message: "请输入正确的邮箱地址", trigger: "blur" },
   ],
-  captcha: [
-    { required: true, whitespace: true, message: "请输入图形验证码", trigger: "blur" },
-    { len: 4, message: "图形验证码为 4 位字符", trigger: "blur" },
-  ],
+  // 开发环境不校验图形验证码（服务端 CAPTCHA_ENABLED=false）
+  captcha: import.meta.env.DEV
+    ? []
+    : [
+        { required: true, whitespace: true, message: "请输入图形验证码", trigger: "blur" },
+        { len: 4, message: "图形验证码为 4 位字符", trigger: "blur" },
+      ],
   code: [{ trigger: "blur", validator: validateWith(v => (!v ? "请输入邮箱验证码" : /^\d{6}$/.test(v) ? "" : "邮箱验证码为 6 位数字")) }],
   password: [
     {
       trigger: "blur",
-      validator: validateWith(v => (!v ? "请输入密码" : v.length < 8 || v.length > 64 ? "密码需为 8–64 位" : /[A-Za-z]/.test(v) && /\d/.test(v) ? "" : "密码需同时包含字母和数字")),
+      // 之前的规则：8–64 位，同时包含字母和数字
+      // validator: validateWith(v => (!v ? "请输入密码" : v.length < 8 || v.length > 64 ? "密码需为 8–64 位" : /[A-Za-z]/.test(v) && /\d/.test(v) ? "" : "密码需同时包含字母和数字")),
+      validator: validateWith(v => (!v ? "请输入密码" : v.length < 5 || v.length > 20 ? "密码需为 5–20 位" : "")),
     },
   ],
 };
@@ -90,9 +95,10 @@ const rules: FormRules<typeof form> = {
 const pwRules = computed(() => {
   const v = form.password;
   return [
-    { label: "8–64 位", ok: v.length >= 8 && v.length <= 64 },
-    { label: "包含字母", ok: /[A-Za-z]/.test(v) },
-    { label: "包含数字", ok: /\d/.test(v) },
+    // { label: "8–64 位", ok: v.length >= 8 && v.length <= 64 },
+    // { label: "包含字母", ok: /[A-Za-z]/.test(v) },
+    // { label: "包含数字", ok: /\d/.test(v) },
+    { label: "5–20 位", ok: v.length >= 5 && v.length <= 20 },
   ];
 });
 

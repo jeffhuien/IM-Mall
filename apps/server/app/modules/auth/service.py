@@ -102,7 +102,9 @@ async def _revoke(
 
 
 async def captcha_passed(ctx: AuthContext, captcha: CaptchaAnswer | None) -> bool:
-    """校验图形验证码；验证码随即作废，无论对错。"""
+    """校验图形验证码；验证码随即作废，无论对错。开关关闭（CAPTCHA_ENABLED）时直接通过。"""
+    if not ctx.settings.captcha_enabled:
+        return True
     return captcha is not None and await ctx.captcha_store.verify(captcha.id, captcha.code)
 
 
@@ -129,9 +131,9 @@ async def login(
     password: str,
     ip: str,
     now: datetime,
-    captcha: CaptchaAnswer,
+    captcha: CaptchaAnswer | None,
 ) -> IssuedTokens:
-    """username 为用户名或邮箱，含 @ 时按邮箱查找。所有账号都要校验图形验证码。"""
+    """username 为用户名或邮箱，含 @ 时按邮箱查找。开关开启时所有账号都要校验图形验证码。"""
     settings = ctx.settings
     username = username.strip().lower()
 

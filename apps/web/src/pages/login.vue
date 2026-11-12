@@ -23,10 +23,13 @@ const { captcha, state: captchaState, failure: captchaFailure, refresh: refreshC
 const rules: FormRules<typeof form> = {
   username: [{ required: true, whitespace: true, message: "请输入用户名或邮箱", trigger: "blur" }],
   password: [{ required: true, message: "请输入密码", trigger: "blur" }],
-  captcha: [
-    { required: true, whitespace: true, message: "请输入图形验证码", trigger: "blur" },
-    { len: 4, message: "图形验证码为 4 位字符", trigger: "blur" },
-  ],
+  // 开发环境不校验图形验证码（服务端 CAPTCHA_ENABLED=false）
+  captcha: import.meta.env.DEV
+    ? []
+    : [
+        { required: true, whitespace: true, message: "请输入图形验证码", trigger: "blur" },
+        { len: 4, message: "图形验证码为 4 位字符", trigger: "blur" },
+      ],
 };
 
 // 演示账号就是普通账号：点击后填入用户名和初始密码，输入图形验证码后照常登录。
@@ -88,7 +91,7 @@ async function onSubmit() {
   const ok = await formRef.value?.validate().catch(() => false);
   if (!ok) return;
   const captchaAnswer = answer();
-  if (!captchaAnswer) {
+  if (!captchaAnswer && !import.meta.env.DEV) {
     void showAlert("error", "图形验证码未加载，请点击图片重试");
     return;
   }

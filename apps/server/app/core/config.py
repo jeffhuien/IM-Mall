@@ -35,6 +35,8 @@ class Settings(BaseSettings):
     refresh_reuse_grace_seconds: int = Field(default=30, ge=0)
     # 演示账号共用的初始密码，按 PRD 3.1 有意公开：演示账号接口返回、登录页明文展示。
     demo_password: str = Field(default="im-mall-demo", min_length=8)
+    # 图形验证码开关（登录、发送注册邮箱验证码）；本地开发可在 .env 中设为 false。
+    captcha_enabled: bool = True
 
     # 群聊人数上限（含创建者），见 PRD 3.5。只限制创建时的人数，调小后已有的群不受影响。
     group_max_members: int = Field(default=100, ge=1, le=1000)

@@ -525,7 +525,7 @@ function clearPrefs() {
               <el-input ref="firstFieldRef" v-model="pw.old" type="password" show-password autocomplete="current-password"></el-input>
             </el-form-item>
             <el-form-item label="新密码" prop="next">
-              <el-input v-model="pw.next" type="password" show-password autocomplete="new-password" placeholder="8–64 位，包含字母和数字"></el-input>
+              <el-input v-model="pw.next" type="password" show-password autocomplete="new-password" placeholder="5–20 位"></el-input>
             </el-form-item>
             <el-form-item label="确认新密码" prop="confirm">
               <el-input v-model="pw.confirm" type="password" show-password autocomplete="new-password"></el-input>

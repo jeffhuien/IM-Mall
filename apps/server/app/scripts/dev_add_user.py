@@ -5,7 +5,7 @@
     uv run python -m app.scripts.dev_add_user mia -p pass-word-123 -e mia@example.com -n Mia
 
 用户名、邮箱、密码按注册时的规则校验：用户名 3～32 位小写字母、数字或下划线（自动去空白、
-转小写）；密码 8～64 位，同时包含字母和数字；邮箱选填，不填则该账号只能用用户名登录。
+转小写）；密码 5～20 位任意字符；邮箱选填，不填则该账号只能用用户名登录。
 昵称默认与用户名相同（与注册一致）。
 用户名或邮箱已被占用时报错退出，不修改已有账号（改密码用 app.scripts.reset_password）。
 
@@ -36,7 +36,7 @@ _password = TypeAdapter(NewPassword)
 _display_name = TypeAdapter(DisplayName)
 # Pydantic 自带的长度错误是英文；格式和强度规则的错误本身就是中文。
 _LENGTH_MESSAGES = {
-    "string_too_short": "至少 8 个字符",
+    "string_too_short": "至少 5 个字符",
     "string_too_long": "太长了",
 }
 

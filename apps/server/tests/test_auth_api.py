@@ -100,11 +100,11 @@ def test_missing_login_fields_list_each_field(client):
     response = client.post("/api/v1/auth/login", json={"username": ""})
 
     body = _assert_error(response, ErrorCode.VALIDATION_FAILED)
+    # captcha 是可选字段（图形验证码可以关闭），缺少时由验证码校验返回 400103，不算字段错误。
     assert body["data"] == {
         "fields": [
             {"field": "username", "msg": "长度不能少于 1 个字符"},
             {"field": "password", "msg": "不能为空"},
-            {"field": "captcha", "msg": "不能为空"},
         ]
     }
 

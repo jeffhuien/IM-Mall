@@ -4,8 +4,8 @@
     uv run python -m app.scripts.reset_password me@example.com -p new-pass-123
     uv run python -m app.scripts.reset_password alice -p new-pass-123 --keep-sessions
 
-账号可以是用户名或邮箱（含 @ 时按邮箱查找，与登录一致）。新密码按注册时的规则校验（8～64 位，
-同时包含字母和数字）。默认吊销该用户全部未吊销的登录会话（原因 forced_logout），并在 Redis 中吊销
+账号可以是用户名或邮箱（含 @ 时按邮箱查找，与登录一致）。新密码按注册时的规则校验（5～20 位
+任意字符）。默认吊销该用户全部未吊销的登录会话（原因 forced_logout），并在 Redis 中吊销
 这些会话已签发的 access token（P1-01 2.9 节）：已登录的页面下一次请求即返回 401002、刷新失败、回到
 登录页；--keep-sessions 保留会话。脚本需要能连上 API 使用的同一个 Redis（REDIS_URL）。
 
@@ -35,7 +35,7 @@ from app.modules.users.models import User
 
 _new_password = TypeAdapter(NewPassword)
 # Pydantic 自带的长度错误是英文；强度规则的错误本身就是中文。
-_LENGTH_MESSAGES = {"string_too_short": "至少 8 个字符", "string_too_long": "最多 64 个字符"}
+_LENGTH_MESSAGES = {"string_too_short": "至少 5 个字符", "string_too_long": "最多 20 个字符"}
 
 
 class ResetResult(NamedTuple):

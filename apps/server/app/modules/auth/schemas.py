@@ -51,9 +51,11 @@ EmailCode = Annotated[
     AfterValidator(_normalized(_EMAIL_CODE, "code_format", "验证码为 6 位数字")),
 ]
 # 上限防止超长输入占用密码哈希的计算资源。
-NewPassword = Annotated[
-    str, Field(min_length=8, max_length=64), AfterValidator(_check_password_strength)
-]
+# 之前的规则：8～64 位，同时包含字母和数字。
+# NewPassword = Annotated[
+#     str, Field(min_length=8, max_length=64), AfterValidator(_check_password_strength)
+# ]
+NewPassword = Annotated[str, Field(min_length=5, max_length=20)]
 
 
 class CaptchaAnswer(ApiModel):
@@ -95,14 +97,20 @@ class LoginRequest(ApiModel):
         description="密码。演示账号（alice、bob、carol、dave）的密码为 im-mall-demo",
         examples=["im-mall-demo"],
     )
-    captcha: CaptchaAnswer = Field(description="图形验证码，所有账号登录都必须提供")
+    captcha: CaptchaAnswer | None = Field(
+        default=None,
+        description="图形验证码；服务端关闭图形验证码（CAPTCHA_ENABLED=false）时可以不传",
+    )
 
 
 class SendEmailCodeRequest(ApiModel):
     email: Email
     # 以后的找回密码等用途在此追加取值。
     purpose: Literal["register"]
-    captcha: CaptchaAnswer
+    captcha: CaptchaAnswer | None = Field(
+        default=None,
+        description="图形验证码；服务端关闭图形验证码（CAPTCHA_ENABLED=false）时可以不传",
+    )
 
 
 class RegisterRequest(ApiModel):
