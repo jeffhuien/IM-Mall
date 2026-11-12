@@ -191,7 +191,10 @@ describe("联系人页：新的朋友", () => {
     expect(rows[1]).toContain("Carol");
     expect(rows[1]).toContain("请求添加你为好友");
 
-    clickButton(document, "重新申请");
+    // “重新申请”收在更多菜单里
+    document.querySelector<HTMLButtonElement>('[aria-label="更多操作：Bob"]')!.click();
+    await settle();
+    Array.from(document.querySelectorAll<HTMLElement>(".el-dropdown-menu__item")).find(item => item.textContent!.trim() === "重新申请")!.click();
     await settle();
     const dialog = document.querySelector('[role="dialog"]')!;
     expect(dialog.textContent).toContain("@bob");

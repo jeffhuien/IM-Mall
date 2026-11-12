@@ -283,6 +283,13 @@ async function loadRequests() {
 async function resync() {
   await Promise.all([refresh().catch(() => {}), loadRequests()]);
 }
+/** 申请的状态文字（灰色，被拒绝为红色）；收到的待处理申请显示“拒绝 / 同意”按钮，不调用这里。 */
+function statusOf(r: RequestRow): { label: string; danger?: boolean } {
+  if (r.status === "pending") return { label: "等待验证" };
+  if (r.status === "accepted") return { label: "已同意" };
+  if (r.status === "rejected") return { label: r.dir === "received" ? "已拒绝" : "对方已拒绝", danger: true };
+  return { label: "已过期" };
+}
 /** 收到的和发出的合在一起，按时间从新到旧（每行文字说明方向）。 */
 const reqList = computed(() => requests.value.toSorted((a, b) => b.createdAt.localeCompare(a.createdAt)));
 const pendingCount = computed(() => pendingReceived.value);
@@ -690,28 +697,35 @@ onMounted(() => {
           </div>
 
           <ul v-if="reqList.length" data-test="request-list" class="overflow-hidden rounded-2xl bg-white">
-            <li v-for="r in reqList" :key="r.id" class="flex items-start gap-3 border-b px-4 py-4 last:border-b-0">
-              <span class="flex h-11 w-11 flex-none items-center justify-center rounded-full text-sm font-bold" :class="users[r.user].avatar" aria-hidden="true">{{ initialOf(r.user) }}</span>
-              <div class="flex min-w-0 flex-1 flex-col gap-1">
-                <p class="flex flex-wrap items-baseline gap-x-2">
-                  <span class="text-[15px] font-semibold">{{ users[r.user].name }}</span>
-                  <span class="text-xs text-subtle">@{{ users[r.user].username }} · {{ r.time }}</span>
+            <!-- 一行一条：右侧是状态文字（灰色，被拒绝为红色）和可点的操作 -->
+            <li v-for="r in reqList" :key="r.id" class="flex items-center gap-3 px-4 py-3">
+              <span class="flex h-10 w-10 flex-none items-center justify-center rounded-full text-sm font-bold" :class="users[r.user].avatar" aria-hidden="true">{{ initialOf(r.user) }}</span>
+              <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+                <p class="flex min-w-0 items-center gap-2">
+                  <span class="truncate text-sm font-semibold">{{ users[r.user].name }}</span>
+                  <span class="flex-none text-xs text-subtle">@{{ users[r.user].username }} · {{ r.time }}</span>
                 </p>
-                <p class="text-[13px] text-muted">{{ r.dir === 'received' ? '请求添加你为好友' : '你请求添加对方为好友' }}<span v-if="r.via"> · 来自{{ r.via }}</span></p>
-                <p v-if="r.message" class="mt-1 rounded-lg bg-slate-50 px-3 py-2 text-[13px] leading-relaxed text-ink">“{{ r.message }}”</p>
+                <p class="line-clamp-2 text-xs leading-relaxed text-muted" :title="r.message || undefined">
+                  {{ r.dir === 'received' ? '请求添加你为好友' : '你请求添加对方为好友' }}<span v-if="r.via"> · 来自{{ r.via }}</span><template v-if="r.message">：“{{ r.message }}”</template>
+                </p>
               </div>
-              <div class="flex flex-none items-center gap-2 self-center">
-                <template v-if="r.status === 'pending' && r.dir === 'received'">
-                  <el-button @click="rejectReq(r)">拒绝</el-button>
-                  <el-button type="primary" @click="acceptReq(r)">同意</el-button>
-                </template>
-                <el-tag v-else-if="r.status === 'pending'" size="large" type="primary" effect="plain">等待验证</el-tag>
-                <el-tag v-else-if="r.status === 'accepted'" size="large" type="success" effect="plain">已同意</el-tag>
-                <template v-else-if="r.status === 'rejected'">
-                  <el-tag size="large" type="danger" effect="plain">{{ r.dir === 'received' ? '已拒绝' : '对方已拒绝' }}</el-tag>
-                  <el-button v-if="r.dir === 'sent'" type="primary" plain @click="openAdd(r.user)">重新申请</el-button>
-                </template>
-                <el-tag v-else size="large" type="info" effect="plain">已过期</el-tag>
+              <div v-if="r.status === 'pending' && r.dir === 'received'" class="flex flex-none items-center">
+                <el-button size="small" @click="rejectReq(r)">拒绝</el-button>
+                <el-button size="small" type="primary" @click="acceptReq(r)">同意</el-button>
+              </div>
+              <div v-else class="flex flex-none items-center gap-1">
+                <span class="whitespace-nowrap text-xs" :class="statusOf(r).danger ? 'text-danger' : 'text-subtle'">{{ statusOf(r).label }}</span>
+                <!-- 被拒绝的发出申请：“重新申请”收在更多菜单里（点击打开，触屏和键盘都能用） -->
+                <el-dropdown v-if="r.status === 'rejected' && r.dir === 'sent'" trigger="click" placement="bottom-end" @command="openAdd(r.user)">
+                  <button type="button" class="flex h-7 w-7 items-center justify-center rounded-md text-subtle transition-colors hover:bg-slate-100 hover:text-ink" :aria-label="'更多操作：' + users[r.user].name">
+                    <el-icon><more-filled></more-filled></el-icon>
+                  </button>
+                  <template #dropdown>
+                    <el-dropdown-menu>
+                      <el-dropdown-item command="reapply" :icon="icons.Plus">重新申请</el-dropdown-item>
+                    </el-dropdown-menu>
+                  </template>
+                </el-dropdown>
               </div>
             </li>
           </ul>
