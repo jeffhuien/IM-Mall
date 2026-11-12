@@ -2,17 +2,14 @@
 # 兼容 Electron 打包工具与 React Native/Metro；该设置对整个 workspace 生效。
 nodeLinker: hoisted
 
-# 依赖的新版本发布可信度低于其历史版本（如失去来源证明）时安装失败，防范供应链攻击（来自 Vitesse Lite 模板）。
-trustPolicy: no-downgrade
-# 已核实的误报：semver@6.3.1 是维护者手动发布的 6.x 安全修复回移版本（CVE-2022-25883），
-# 因发布时间晚于带来源证明的 7.5.x 而被判为信任降级。被 Babel（@vitejs/plugin-vue-jsx 依赖）使用。
-trustPolicyExclude:
-  - semver@6.3.1
+# 未开启 trustPolicy（新版本可信度低于历史版本时拒绝安装）：apps/mksaas 的依赖中有大量老版本线的
+# 维护发布会被误判为信任降级。
 # package.json 脚本用 pnpm 内置的跨平台 shell 执行，Windows 与 Linux 行为一致。
 shellEmulator: true
 
 packages:
   - apps/web
+  - apps/mksaas
   - packages/api-client
   - examples/vue-client
 
@@ -59,7 +56,12 @@ update:
 
 # 依赖的安装脚本须显式允许或拒绝。@parcel/watcher（sass 的可选依赖）已有预编译二进制，无需从源码构建。
 allowBuilds:
+  '@biomejs/biome': true
   "@parcel/watcher": false
+  '@swc/core': true
+  core-js: true
+  esbuild: true
+  sharp: true
 minimumReleaseAgeExclude:
   - "@vitest/mocker@5.1.0"
   - "@vitest/spy@5.1.0"
