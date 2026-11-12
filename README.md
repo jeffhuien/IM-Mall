@@ -167,6 +167,7 @@ infra/local/mysql-init/    容器首次初始化时执行的 SQL（创建测试�
 |---|---|---|
 | uv run pytest | apps/server | 后端测试；需要 im_mall_test 库（默认连接 im_mall:local-only@127.0.0.1:3306）和 Redis（默认 redis://127.0.0.1:6379/15，测试会清空该库）。本机连接不同时，在 apps/server 下新建 .env.test 写入 DATABASE_URL、REDIS_URL（不提交，只在测试时读取，不影响 .env）；命令行环境变量优先于 .env.test。数据库或 Redis 不可用时测试失败而不是跳过 |
 | uv run python -m app.scripts.seed_demo_users | apps/server | 创建或重置演示账号，补齐预置好友关系（幂等） |
+| uv run python -m app.scripts.dev_add_user <用户名> | apps/server | 开发调试用：直接创建用户，不走邮箱验证码。密码交互输入或 `-p`，邮箱选填 `-e`，昵称选填 `-n`（默认与用户名相同），按注册规则校验；用户名或邮箱已占用时报错；生产环境拒绝执行 |
 | uv run python -m app.scripts.reset_password <用户名或邮箱> | apps/server | 开发调试用：重置用户密码（交互输入或 `-p`），默认吊销其登录会话，`--keep-sessions` 保留；生产环境拒绝执行 |
 | uv run ruff check . / uv run ruff format . | apps/server | Python lint 与格式化 |
 | uv run alembic revision --autogenerate -m "..." | apps/server | 生成迁移（新模型需先登记到 app/db/models.py） |
