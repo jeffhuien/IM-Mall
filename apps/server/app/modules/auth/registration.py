@@ -27,6 +27,7 @@ from app.modules.auth.models import EmailCodePurpose, EmailVerificationCode
 from app.modules.auth.passwords import hash_password
 from app.modules.auth.schemas import CaptchaAnswer
 from app.modules.auth.service import IssuedTokens, captcha_passed, start_session
+from app.modules.integrations.mksaas.service import mark_dirty
 from app.modules.users.models import User
 
 logger = logging.getLogger("im_mall.auth")
@@ -222,6 +223,9 @@ async def register(
         # 并发注册了同一用户名或邮箱，唯一约束兜底；回滚后重新判断是哪一个。
         await db.rollback()
         raise AppError(await _taken(db, username, email) or ErrorCode.CONFLICT) from None
+    if ctx.settings.mall_sync_enabled:
+        # 与用户行在同一事务登记待同步：POST 提交就一定会推送到商城，商城故障只影响同步延迟。
+        await mark_dirty(db, [user.id], now)
     auth_session, pair = await start_session(db, user.id, ctx.settings, now)
     await db.commit()
     logger.info(

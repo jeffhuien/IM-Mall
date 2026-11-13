@@ -4,10 +4,11 @@ app 是 Socket.IO 与 FastAPI 合在一起的 ASGI 应用：/api/socket.io 交�
 REST 测试直接用 create_app() 返回的 FastAPI 应用；实时通信测试用 create_asgi_app() 启动真实服务。
 """
 
+import asyncio
 import logging
 import re
 import time
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from uuid import uuid4
 
 import socketio
@@ -22,6 +23,7 @@ from app.core.redis import create_redis
 from app.core.request_context import request_id_var, user_id_var
 from app.db.session import create_engine, create_session_factory
 from app.modules.auth.context import create_auth_context
+from app.modules.integrations.mksaas.worker import run_mall_sync
 from app.modules.realtime.presence import Presence
 from app.modules.realtime.server import SOCKETIO_PATH, RealtimeServer, SocketIOPublisher
 
@@ -50,9 +52,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         # 业务模块经它投递实时事件（经 Redis 到达所有进程）；测试可以替换为记录调用的假实现。
         app.state.realtime = SocketIOPublisher(realtime.sio)
         realtime.start()
+        # 用户表同步的后台补偿任务；未开启时完全不启动（测试与不带商城的部署）。
+        mall_sync_task = (
+            asyncio.create_task(run_mall_sync(app)) if settings.mall_sync_enabled else None
+        )
+        app.state.mall_sync_task = mall_sync_task
         try:
             yield
         finally:
+            if mall_sync_task is not None:
+                mall_sync_task.cancel()
+                with suppress(asyncio.CancelledError):
+                    await mall_sync_task
             await realtime.stop()
             await app.state.redis.aclose()
             await engine.dispose()

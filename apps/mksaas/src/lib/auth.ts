@@ -9,6 +9,7 @@ import { LOCALE_COOKIE_NAME, routing } from '@/i18n/routing';
 import { sendEmail } from '@/mail';
 import { type User, betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
+import { APIError } from 'better-auth/api';
 import { admin } from 'better-auth/plugins';
 import { parse as parseCookies } from 'cookie';
 import type { Locale } from 'next-intl';
@@ -44,6 +45,10 @@ export const auth = betterAuth({
   },
   emailAndPassword: {
     enabled: true,
+    // 主站是用户表的唯一来源（docs/design/P1-05）：关闭邮箱注册，用户只能由主站的同步接口写入。
+    // 只靠 databaseHooks 不够：requireEmailVerification 开启时，注册接口会把 403 当成“邮箱已存在”
+    // 返回一个假的成功响应，因此这里直接关闭注册端点。
+    disableSignUp: process.env.IM_MALL_ALLOW_SELF_SIGNUP !== 'true',
     // https://www.better-auth.com/docs/concepts/email#2-require-email-verification
     requireEmailVerification: true,
     // https://www.better-auth.com/docs/authentication/email-password#forget-password
@@ -117,6 +122,16 @@ export const auth = betterAuth({
     // https://www.better-auth.com/docs/concepts/database#database-hooks
     user: {
       create: {
+        // 社交登录、后台建号等不经过注册端点的路径也在这里拦截；邮箱注册由 disableSignUp 关闭。
+        before: async () => {
+          if (process.env.IM_MALL_ALLOW_SELF_SIGNUP === 'true') {
+            return;
+          }
+          throw new APIError('FORBIDDEN', {
+            message:
+              'Mall self sign-up is disabled; accounts are managed by the IM platform.',
+          });
+        },
         after: async (user) => {
           await onCreateUser(user);
         },

@@ -49,6 +49,7 @@ TABLES_IN_DELETE_ORDER = (
     "messages",
     "conversation_members",
     "conversations",
+    "mall_user_links",
     "users",
 )
 

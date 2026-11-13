@@ -3,6 +3,7 @@
 幂等：用户不存在就插入；已存在就重置 display_name、password_hash 和 status。
 DEMO_FRIEND_PAIRS 中缺少的好友关系补齐（每对两行），已存在的跳过；不删除演示中新加的好友。
 修改 DEMO_PASSWORD 后重新运行一次即可。种子数据不写进 Alembic 迁移，因为密码哈希需要在运行时计算。
+开启商城同步（MALL_SYNC_ENABLED=true）时，演示账号一并登记待同步。
 """
 
 import asyncio
@@ -12,11 +13,12 @@ from typing import NamedTuple
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config import get_settings
+from app.core.config import Settings, get_settings
 from app.db.session import create_engine, create_session_factory
 from app.modules.auth.demo import DEMO_ACCOUNTS, DEMO_FRIEND_PAIRS
 from app.modules.auth.passwords import password_hash
 from app.modules.friends.models import FriendRequest, FriendRequestStatus, Friendship, pending_pair
+from app.modules.integrations.mksaas.service import mark_dirty
 from app.modules.users.models import User, UserStatus
 
 
@@ -57,8 +59,11 @@ async def _seed_friendships(db: AsyncSession, users: dict[str, User], now: datet
     return added
 
 
-async def seed_demo_users(db: AsyncSession, password: str) -> SeedResult:
+async def seed_demo_users(
+    db: AsyncSession, password: str, settings: Settings | None = None
+) -> SeedResult:
     """这是命令行程序，直接计算哈希，不经过 hash_limiter。"""
+    settings = settings or get_settings()
     created = updated = 0
     users: dict[str, User] = {}
     for account in DEMO_ACCOUNTS:
@@ -81,7 +86,11 @@ async def seed_demo_users(db: AsyncSession, password: str) -> SeedResult:
         users[account.username] = user
     # 写入 users 行即持有它们的行锁，之后再修改好友关系。
     await db.flush()
-    friend_pairs_added = await _seed_friendships(db, users, datetime.now(UTC))
+    now = datetime.now(UTC)
+    if settings.mall_sync_enabled:
+        # 重置密码、恢复状态后同步一次，商城里的展示名和停用状态跟着主站走。
+        await mark_dirty(db, [user.id for user in users.values()], now)
+    friend_pairs_added = await _seed_friendships(db, users, now)
     await db.commit()
     return SeedResult(created, updated, friend_pairs_added)
 
@@ -91,7 +100,7 @@ async def _main() -> None:
     engine = create_engine(settings)
     try:
         async with create_session_factory(engine)() as db:
-            result = await seed_demo_users(db, settings.demo_password)
+            result = await seed_demo_users(db, settings.demo_password, settings)
     finally:
         await engine.dispose()
     print(

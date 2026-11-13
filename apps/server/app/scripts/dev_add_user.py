@@ -16,6 +16,7 @@ import argparse
 import asyncio
 import getpass
 import sys
+from datetime import UTC, datetime
 from typing import NamedTuple
 
 from pydantic import TypeAdapter, ValidationError
@@ -27,6 +28,7 @@ from app.core.config import Settings, get_settings
 from app.db.session import create_engine, create_session_factory
 from app.modules.auth.passwords import password_hash
 from app.modules.auth.schemas import Email, NewPassword, Username
+from app.modules.integrations.mksaas.service import mark_dirty
 from app.modules.users.models import User, UserStatus
 from app.modules.users.schemas import DisplayName
 
@@ -84,8 +86,11 @@ async def _taken(db: AsyncSession, user: NewUser) -> str | None:
     return None
 
 
-async def add_user(db: AsyncSession, user: NewUser) -> User:
-    """插入一个已启用的用户。命令行程序，直接计算哈希，不经过 hash_limiter。"""
+async def add_user(db: AsyncSession, user: NewUser, settings: Settings | None = None) -> User:
+    """插入一个已启用的用户。命令行程序，直接计算哈希，不经过 hash_limiter。
+
+    开启商城同步时与用户行同一事务登记待同步。
+    """
     taken = await _taken(db, user)
     if taken:
         raise AddUserError(taken)
@@ -98,6 +103,9 @@ async def add_user(db: AsyncSession, user: NewUser) -> User:
     )
     db.add(row)
     try:
+        await db.flush()
+        if settings and settings.mall_sync_enabled:
+            await mark_dirty(db, [row.id], datetime.now(UTC))
         await db.commit()
     except IntegrityError:
         # 检查之后有人并发注册了同一用户名或邮箱，唯一约束兜底。
@@ -117,7 +125,7 @@ async def _run(settings: Settings, user: NewUser) -> User:
     engine = create_engine(settings)
     try:
         async with create_session_factory(engine)() as db:
-            return await add_user(db, user)
+            return await add_user(db, user, settings)
     finally:
         await engine.dispose()
 

@@ -1,13 +1,16 @@
 """查找用户与修改昵称（docs/design/P1-03 2.2、2.7 节）。"""
 
 import logging
+from datetime import UTC, datetime
 from uuid import UUID
 
 from sqlalchemy import case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import Settings
 from app.core.responses import PageData
 from app.modules.friends.service import relations_with
+from app.modules.integrations.mksaas.service import mark_dirty
 from app.modules.users.models import User, UserStatus
 from app.modules.users.schemas import UserSearchResult
 
@@ -59,9 +62,16 @@ async def search_users(
     return PageData(rows=rows, page=page, page_size=page_size, total=total)
 
 
-async def update_display_name(db: AsyncSession, user: User, display_name: str) -> User:
-    """可以重名；好友列表、查找结果等都实时读取 users 表，P1 不主动推送昵称变化。"""
+async def update_display_name(
+    db: AsyncSession, user: User, display_name: str, settings: Settings
+) -> User:
+    """可以重名；好友列表、查找结果等都实时读取 users 表，P1 不主动推送昵称变化。
+
+    开启商城同步时在同一事务登记待同步，商城里的展示名随后由后台任务更新。
+    """
     user.display_name = display_name
+    if settings.mall_sync_enabled:
+        await mark_dirty(db, [user.id], datetime.now(UTC))
     await db.commit()
     # 不记录昵称内容。
     logger.info("user_display_name_updated user_id=%s", user.id)

@@ -41,6 +41,24 @@ class Settings(BaseSettings):
     # 群聊人数上限（含创建者），见 PRD 3.5。只限制创建时的人数，调小后已有的群不受影响。
     group_max_members: int = Field(default=100, ge=1, le=1000)
 
+    # MKSaas 用户同步（docs/design/P1-05）：主站是用户表的唯一事实来源。开启后，注册、改昵称等
+    # 事件在同一事务中写入 mall_user_links，再由后台任务推送到商城的同步接口。
+    mall_sync_enabled: bool = False
+    # 商城地址，如 http://127.0.0.1:3000；同步接口挂在 <MALL_BASE_URL>/api/integrations/im-mall。
+    mall_base_url: str | None = None
+    # 与商城共享的 HMAC 密钥，至少 32 个字符；两边的 IM_MALL_SYNC_SECRET / MALL_SYNC_SECRET 相同。
+    mall_sync_secret: SecretStr | None = None
+    mall_sync_timeout_seconds: float = Field(default=5.0, gt=0, le=30)
+    mall_sync_batch_size: int = Field(default=50, ge=1, le=100)
+    # 后台任务检查待同步记录的时间间隔；失败后按指数退避重试，不占用请求。
+    mall_sync_interval_seconds: float = Field(default=5.0, ge=1)
+    # 失败重试上限，超过后交给全量对账命令处理，避免无休止重试。
+    mall_sync_max_attempts: int = Field(default=8, ge=1)
+    mall_sync_retry_base_seconds: int = Field(default=10, ge=1)
+    mall_sync_retry_max_seconds: int = Field(default=1800, ge=1)
+    # 演示账号没有真实邮箱，商城要求邮箱非空，用这个保留域名合成地址（.invalid 永远不会投递成功）。
+    mall_demo_email_domain: str = "demo.invalid"
+
     # 邮件（注册验证码，见 docs/design/P1-02）。console 只把邮件写入日志，供本地开发；
     # smtp 通过邮箱服务商的 SMTP 服务器发送，如个人 QQ 邮箱（密码填邮箱设置中生成的授权码）。
     mail_backend: Literal["console", "smtp"] = "console"
@@ -91,6 +109,27 @@ class Settings(BaseSettings):
         elif self.is_production:
             # console 会把验证码写进日志，读得到日志的人就能用任意邮箱注册。
             raise ValueError("MAIL_BACKEND=console is not allowed in production")
+        return self
+
+    @model_validator(mode="after")
+    def check_mall_sync(self) -> Settings:
+        if not self.mall_sync_enabled:
+            return self
+        missing = [
+            name
+            for name, value in (
+                ("MALL_BASE_URL", self.mall_base_url),
+                ("MALL_SYNC_SECRET", self.mall_sync_secret),
+            )
+            if not value
+        ]
+        if missing:
+            raise ValueError(f"MALL_SYNC_ENABLED=true requires {', '.join(missing)}")
+        assert self.mall_base_url is not None and self.mall_sync_secret is not None
+        if not self.mall_base_url.startswith(("http://", "https://")):
+            raise ValueError("MALL_BASE_URL must start with http:// or https://")
+        if len(self.mall_sync_secret.get_secret_value()) < 32:
+            raise ValueError("MALL_SYNC_SECRET must be at least 32 characters")
         return self
 
     @property

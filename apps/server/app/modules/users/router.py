@@ -3,7 +3,7 @@ from typing import Annotated
 from fastapi import APIRouter, Query
 from pydantic import StringConstraints
 
-from app.api.deps import AUTH_ERRORS, CurrentUserDep, SessionDep
+from app.api.deps import AUTH_ERRORS, CurrentUserDep, SessionDep, SettingsDep
 from app.core.error_codes import ErrorCode
 from app.core.responses import ApiResponse, PageData, error_responses
 from app.modules.users import service
@@ -33,8 +33,8 @@ async def me(user: CurrentUserDep) -> ApiResponse[CurrentUser]:
 
 @router.patch("/me", responses=error_responses(*AUTH_ERRORS, ErrorCode.VALIDATION_FAILED))
 async def update_me(
-    body: UpdateProfileRequest, user: CurrentUserDep, db: SessionDep
+    body: UpdateProfileRequest, user: CurrentUserDep, db: SessionDep, settings: SettingsDep
 ) -> ApiResponse[CurrentUser]:
     """修改昵称，返回更新后的当前用户。"""
-    updated = await service.update_display_name(db, user, body.display_name)
+    updated = await service.update_display_name(db, user, body.display_name, settings)
     return ApiResponse.ok(CurrentUser.model_validate(updated))

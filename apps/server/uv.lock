@@ -634,6 +634,7 @@ dependencies = [
     { name = "captcha" },
     { name = "cryptography" },
     { name = "fastapi" },
+    { name = "httpx" },
     { name = "pwdlib", extra = ["argon2"] },
     { name = "pydantic-settings" },
     { name = "pyjwt" },
@@ -646,7 +647,6 @@ dependencies = [
 
 [package.dev-dependencies]
 dev = [
-    { name = "httpx" },
     { name = "pytest" },
     { name = "python-dotenv" },
     { name = "python-socketio", extra = ["asyncio-client"] },
@@ -661,6 +661,7 @@ requires-dist = [
     { name = "captcha", specifier = ">=0.7,<1" },
     { name = "cryptography", specifier = ">=44" },
     { name = "fastapi", specifier = ">=0.115,<1" },
+    { name = "httpx", specifier = ">=0.28,<1" },
     { name = "pwdlib", extras = ["argon2"], specifier = ">=0.2,<1" },
     { name = "pydantic-settings", specifier = ">=2.8,<3" },
     { name = "pyjwt", specifier = ">=2.10,<3" },
@@ -673,7 +674,6 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "httpx", specifier = ">=0.28,<1" },
     { name = "pytest", specifier = ">=8.3,<10" },
     { name = "python-dotenv", specifier = ">=1.0,<2" },
     { name = "python-socketio", extras = ["asyncio-client"], specifier = ">=5.11,<6" },
