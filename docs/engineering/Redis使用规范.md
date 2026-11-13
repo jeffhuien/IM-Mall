@@ -91,4 +91,4 @@
 ## 8. 本地与部署
 
 - 本地：`infra/local/compose.yaml` 增加 `redis:8` 服务，命令行参数 `--maxmemory 100mb --maxmemory-policy noeviction`，端口 `127.0.0.1:6379:6379`，不开持久化之外的特殊配置（默认 RDB 快照即可，数据丢失可以接受）。也可以在 WSL 的 Docker 中单独运行同样配置的容器。
-- 生产：随部署方案（P1-06）以 Docker Compose 运行，内存预算 < 100 MB（阶段路线第 6 节）。
+- 生产：随部署方案（P1-07）以 Docker Compose 运行，内存预算 < 100 MB（阶段路线第 6 节）。

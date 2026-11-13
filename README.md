@@ -9,7 +9,7 @@
 - 学习资料：[docs/learning/README.md](docs/learning/README.md)
 - 按 docs 知识点组织的 IM + MKSaas 案例：[examples/README.md](examples/README.md)
 
-正式应用在 apps/server（FastAPI，uv 管理）和 apps/web（Vue 3，pnpm workspace 成员）。已完成项目基座（配置校验、日志与请求 ID、统一响应结构与错误码、数据库会话、Alembic、健康检查、前端路由）、演示登录与认证（[技术方案](docs/design/P1-01-演示登录与认证.md)）、邮箱注册（[技术方案](docs/design/P1-02-邮箱注册.md)）和好友（[技术方案](docs/design/P1-03-好友.md)）；会话、消息、实时通信和商城入口等业务尚未实现。examples/ 仍是独立学习案例，不作为正式应用模板。
+正式应用在 apps/server（FastAPI，uv 管理）和 apps/web（Vue 3，pnpm workspace 成员），商城 MKSaas 的源码在 apps/mksaas（Next.js 15 + PostgreSQL）。已完成项目基座（配置校验、日志与请求 ID、统一响应结构与错误码、数据库会话、Alembic、健康检查、前端路由）、演示登录与认证（[技术方案](docs/design/P1-01-演示登录与认证.md)）、邮箱注册（[技术方案](docs/design/P1-02-邮箱注册.md)）、好友（[技术方案](docs/design/P1-03-好友.md)）、会话消息与实时通信（[技术方案](docs/design/P1-04-会话消息与实时通信.md)）和 MKSaas 用户表同步（[技术方案](docs/design/P1-05-MKSaas用户同步.md)）；商城入口与 iframe SSO 待实现。examples/ 仍是独立学习案例，不作为正式应用模板。
 
 ## 目录
 
@@ -30,6 +30,10 @@ apps/web/                  Vue 3 + TypeScript + Vite，基于 Vitesse Lite 模�
   src/styles/              全局样式；element/ 下为 Element Plus 主题变量覆盖（SCSS）
   test/                    vitest 测试
   uno.config.ts            UnoCSS 配置（Wind4、属性化写法、图标）
+apps/mksaas/               商城（独立系统）：Next.js 15 + Better Auth + Drizzle + PostgreSQL
+  src/integrations/im-mall/ 主站用户同步的契约、验签与 upsert（P1-05）
+  src/lib/auth.ts          Better Auth 配置：关闭自助注册，用户只能来自主站同步
+  src/db/                  Drizzle schema 与迁移
 packages/api-client/       Web 与移动端共用的接口层，纯 TypeScript：生成的类型（src/schema.d.ts）与错误码、Socket.IO 事件类型、
                            axios 请求函数、登录与令牌刷新（auth.ts）、按模块划分的接口函数（api/）。分层见 docs/engineering/前端架构方案.md
 infra/local/compose.yaml   本地 MySQL 与 Redis（第一阶段的基础设施依赖）
@@ -135,6 +139,16 @@ infra/local/mysql-init/    容器首次初始化时执行的 SQL（创建测试�
 
 当前版本聊天界面只支持文字消息；原型里的通话、语音、图片文件、商品卡、撤回转发、置顶免打扰和机器人尚无后端，界面里没有提供。
 
+### 演示：用户表同步（主站 → 商城）
+
+商城在 apps/mksaas，使用独立的 PostgreSQL 与 Better Auth；用户表以主站为唯一来源，双向不合并。实现与契约见 [P1-05](docs/design/P1-05-MKSaas用户同步.md)。
+
+1. 准备 PostgreSQL，在 apps/mksaas 下复制 `env.example` 为 `.env`，至少配置 `DATABASE_URL`、`BETTER_AUTH_SECRET`，执行 `pnpm db:migrate`，再在仓库根目录 `pnpm dev:mall`（http://127.0.0.1:3000）。
+2. 两端配置同一个密钥：主站 `MALL_SYNC_ENABLED=true`、`MALL_BASE_URL`、`MALL_SYNC_SECRET`；商城 `IM_MALL_SYNC_SECRET`。修改后重启两个开发服务。
+3. 全量对账一次：`cd apps/server && uv run python -m app.scripts.sync_mall_users --check`。主站用户在商城生成（ID 与主站相同），只存在于商城的账号只报告、不修改。
+4. 之后注册、改昵称、启停账号都会自动同步：事件写入 `mall_user_links`，后台任务每 5 秒推送，失败按指数退避重试。停用账号：`uv run python -m app.scripts.set_user_status alice disabled`。
+5. 商城自助注册已关闭（返回 400 `EMAIL_PASSWORD_SIGN_UP_DISABLED`）；SSO 免登录尚未实现，因此同步进来的账号暂时不能登录商城。
+
 除演示账号外，也可以在注册页用邮箱注册（用户名 + 邮箱验证码 + 密码），注册后可用用户名或邮箱登录。本地开发时验证码不真正发出，而是打印在 API 的日志中（MAIL_BACKEND=console）；线上需配置 SMTP，见下方环境变量。
 
 登录态按标签页隔离（refresh token 存在 sessionStorage）：同一浏览器的两个标签页可以分别登录不同账号，刷新页面保持登录，关闭标签页后需重新登录。要以另一个账号登录，请**新开标签页**，不要用浏览器的“复制标签页”：复制会连同 refresh token 一起复制，两个标签页轮流刷新会被判定为令牌复用，双双退出登录。
@@ -158,6 +172,12 @@ infra/local/mysql-init/    容器首次初始化时执行的 SQL（创建测试�
 | SMTP_HOST / SMTP_PORT / SMTP_SECURITY | smtp 时 | 邮箱服务商的 SMTP 服务器。SMTP_SECURITY 为 ssl（默认，通常 465 端口）或 starttls（通常 587 端口）；SMTP_PORT 默认 465 |
 | SMTP_USERNAME / SMTP_PASSWORD | smtp 时 | 发信邮箱账号与密码。个人邮箱（QQ、163、Gmail 等）需在邮箱设置中开启 SMTP 服务，密码填其生成的授权码（应用专用密码），不是登录密码 |
 | MAIL_FROM / MAIL_FROM_NAME | 否 | 发件地址（默认同 SMTP_USERNAME，个人邮箱通常要求两者一致）与发件人名称（默认 IM Mall） |
+| MALL_SYNC_ENABLED | 否 | 开启主站 → 商城的用户表同步，默认关闭。关闭时注册、改昵称不写映射行，也不连接商城 |
+| MALL_BASE_URL | 开启时 | 商城地址，如 http://127.0.0.1:3000 |
+| MALL_SYNC_SECRET | 开启时 | 与商城 `IM_MALL_SYNC_SECRET` 相同的 HMAC 密钥，至少 32 字符；只从环境变量读取，不写日志 |
+| MALL_SYNC_TIMEOUT_SECONDS / MALL_SYNC_BATCH_SIZE / MALL_SYNC_INTERVAL_SECONDS | 否 | 单次请求超时（5 秒）、每批条数（50）、后台检查间隔（5 秒） |
+| MALL_SYNC_MAX_ATTEMPTS / MALL_SYNC_RETRY_BASE_SECONDS / MALL_SYNC_RETRY_MAX_SECONDS | 否 | 自动重试上限（8）、退避起点（10 秒）、退避上限（1800 秒） |
+| MALL_DEMO_EMAIL_DOMAIN | 否 | 演示账号没有邮箱，同步时合成 `{username}@{该域名}`，默认 demo.invalid（保留域名，不会投递） |
 
 缺少必填项或格式错误时进程启动即失败，并指出具体字段。
 
@@ -169,6 +189,8 @@ infra/local/mysql-init/    容器首次初始化时执行的 SQL（创建测试�
 | uv run python -m app.scripts.seed_demo_users | apps/server | 创建或重置演示账号，补齐预置好友关系（幂等） |
 | uv run python -m app.scripts.dev_add_user <用户名> | apps/server | 开发调试用：直接创建用户，不走邮箱验证码。密码交互输入或 `-p`，邮箱选填 `-e`，昵称选填 `-n`（默认与用户名相同），按注册规则校验；用户名或邮箱已占用时报错；生产环境拒绝执行 |
 | uv run python -m app.scripts.reset_password <用户名或邮箱> | apps/server | 开发调试用：重置用户密码（交互输入或 `-p`），默认吊销其登录会话，`--keep-sessions` 保留；生产环境拒绝执行 |
+| uv run python -m app.scripts.sync_mall_users [--check] | apps/server | 把主站用户全量推送到商城：`--pending` 只推待同步、`--dry-run` 只看载荷、`--check` 顺带对账并列出商城的孤立账号；需要开启 MALL_SYNC_ENABLED |
+| uv run python -m app.scripts.set_user_status <用户名> active\|disabled | apps/server | 启用或停用账号，并登记同步（商城侧变为 banned） |
 | uv run ruff check . / uv run ruff format . | apps/server | Python lint 与格式化 |
 | uv run alembic revision --autogenerate -m "..." | apps/server | 生成迁移（新模型需先登记到 app/db/models.py） |
 | pnpm lint / pnpm lint:fix | 根目录 | oxlint 检查前端与 api-client（api-client 要给移动端复用，禁止使用 window、document、location、Web Storage） |

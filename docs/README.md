@@ -19,7 +19,7 @@
 - **实时通信：** REST + Socket.IO（python-socketio + socket.io-client）；SSE 用于单向通知（P3）。
 - **中间件：** Redis（P1 起：图形验证码、登录与发送限流、令牌吊销、Socket.IO 跨进程广播、在线状态；P2：手动在线状态、未读数缓存）；RabbitMQ + aio-pika worker（P3，Outbox、离线通知、重试与死信）；MinIO（P3，图片与文件）；Prometheus + Grafana（P4）。
 - **客户端：** Web 为 Vue 3 + TypeScript，基于 Vitesse Lite 模板，UI 使用 Element Plus（通用控件）+ UnoCSS（布局与 IM 核心界面）；状态用 Pinia 管理；后续增加 Electron + Vue 3 桌面端（复用 Web 的页面与 store）和 React Native（Expo）移动端，三端共用纯 TypeScript 的 packages/api-client（类型、错误码、令牌管理、接口函数），见[前端架构方案](engineering/前端架构方案.md)。
-- **商城：** 外部 MKSaas 通过 iframe 嵌入；用户同步和 SSO 按 MKSaas 实际提供的接口实现，宿主不直接连接其数据库。
+- **商城：** 独立 MKSaas（Next.js + PostgreSQL）通过 iframe 嵌入；用户表以主站为唯一来源，经 HMAC 签名 HTTP 单向同步（[P1-05](design/P1-05-MKSaas用户同步.md)），SSO 免登录待实现；宿主不直接连接其数据库。
 
 ## 文档约定
 
