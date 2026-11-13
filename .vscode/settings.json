@@ -3,6 +3,10 @@
   "[vue]": { "editor.defaultFormatter": "oxc.oxc-vscode" },
   "[typescript]": { "editor.defaultFormatter": "oxc.oxc-vscode" },
   "[javascript]": { "editor.defaultFormatter": "oxc.oxc-vscode" },
+  // 只有 apps/mksaas 有 tsx/jsx，而 oxfmt 忽略了 apps/mksaas，所以这里保存时不会改动 mksaas 文件。
+  // mksaas 用 Biome 格式化：通过 im-mall-platform.code-workspace 打开时，由 apps/mksaas/.vscode/settings.json 接管。
+  "[typescriptreact]": { "editor.defaultFormatter": "oxc.oxc-vscode" },
+  "[javascriptreact]": { "editor.defaultFormatter": "oxc.oxc-vscode" },
   "[json]": { "editor.defaultFormatter": "oxc.oxc-vscode" },
   "[jsonc]": { "editor.defaultFormatter": "oxc.oxc-vscode" },
   "[css]": { "editor.defaultFormatter": "oxc.oxc-vscode" },
