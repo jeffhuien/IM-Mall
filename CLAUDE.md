@@ -1,0 +1,44 @@
+# 项目交接（新会话先读这里）
+
+IM + MKSaas 演示项目：FastAPI 主站（MySQL）+ Vue Web + 独立商城 MKSaas（Next.js + PostgreSQL）。
+新会话不需要全量扫描仓库；按下面的顺序读文档和少量代码即可。
+
+## 读什么
+
+1. [README.md](README.md)：目录、本地运行、环境变量、演示步骤、常用命令。
+2. [docs/README.md](docs/README.md)：文档索引与架构摘要。
+3. [docs/PRD/P1-在线演示版.md](docs/PRD/P1-在线演示版.md)：第一阶段范围与验收的权威来源。
+4. [docs/design/README.md](docs/design/README.md)：各技术方案与 ADR 索引；按任务读对应方案。
+5. 本次用户表同步：[docs/design/P1-05-MKSaas用户同步.md](docs/design/P1-05-MKSaas用户同步.md) 与 [ADR-008](docs/design/adr/ADR-008-用户表以主站为唯一来源.md)。
+
+不要扫描 `node_modules/`、`apps/server/.venv/`、`.next/`、`apps/mksaas/node_modules/`。
+
+## 当前状态（2026-11-13）
+
+- 已完成：项目基座、演示登录与认证（P1-01）、邮箱注册（P1-02）、好友（P1-03）、会话/消息/Socket.IO 实时通信（P1-04）、MKSaas 用户表同步（P1-05）。
+- 未完成：商城入口与 iframe SSO（P1-06，尚未编写）、部署方案（P1-07）。同步进来的商城账号没有密码，SSO 完成前不能登录商城。
+- 商城自助注册已关闭（`IM_MALL_ALLOW_SELF_SIGNUP=false`）；不要为了让商城能注册而打开它，除非明确要单独运行商城。
+
+## 关键约束
+
+- 主站是用户表的唯一事实来源；商城只接收主站推送，不反向修改主站。
+- 不直接连接商城的 PostgreSQL；两边只通过签名 HTTP 接口（`/api/integrations/im-mall/...`）交互。
+- 同步字段只有：id、展示名、邮箱、邮箱验证标记、停用状态；不同步密码、收货地址、商品、订单、积分等商城业务数据。
+- 商城的 `user.id` 默认等于主站用户 ID（UUIDv7）；同邮箱已有商城账号时沿用商城 ID，映射记录在 `mall_user_links`。
+- 商城有自己的 `.env`、Drizzle 迁移和数据库，改它时遵循 `apps/mksaas/CLAUDE.md`（Biome、Drizzle）。
+- 新增接口/错误码先看 [docs/engineering/接口规范.md](docs/engineering/接口规范.md)；改数据模型要写 Alembic 迁移并登记到 `app/db/models.py`。
+
+## 本地依赖与命令
+
+- 端口：MySQL 3306（库 `im_mall`，测试库 `im_mall_test`）、PostgreSQL 5432（商城库也叫 `im_mall`）、Redis 6379（测试用 15 号库）、API 8000、商城 3000、Web 5173。
+- 主站：`pnpm dev:server`；测试 `cd apps/server && uv run pytest`；迁移 `uv run alembic upgrade head`。
+- 商城：`pnpm dev:mall`；本地数据库迁移 `cd apps/mksaas && pnpm db:migrate`。
+- 同步：`cd apps/server && uv run python -m app.scripts.sync_mall_users --check`（全量推送 + 对账）；`uv run python -m app.scripts.set_user_status <用户名> disabled`（停用并同步）。
+- 两端同步密钥：主站 `MALL_SYNC_SECRET` 与商城 `IM_MALL_SYNC_SECRET` 必须相同，至少 32 字符，只放 `.env`，不要提交。
+
+## 已知注意点
+
+- 停用用户会覆盖商城后台的封禁（主站为准）；商城 `session.cookieCache` 为 1 小时，已登录页可能延迟感知封禁。
+- 商城的“忘记密码”会给没有 credential 记录的账号新建本地密码；这是当前已知取舍，SSO 完成后再决定是否禁用。
+- 商城侧多余账号（主站没有映射）只在对账里报告，不自动删除或禁用。
+- `apps/mksaas/CLAUDE.md` 与 `ui-design/CLAUDE.md` 是模板/设计工具自带说明，与主站 PRD 冲突时以 PRD 为准。
