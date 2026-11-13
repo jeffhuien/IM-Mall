@@ -28,15 +28,27 @@ async function main() {
     emailAndPassword: { enabled: true },
   });
 
-  const exists = await db.select({ id: user.id }).from(user).where(eq(user.email, email));
+  const exists = await db
+    .select({ id: user.id })
+    .from(user)
+    .where(eq(user.email, email));
   if (exists.length === 0) {
     await auth.api.signUpEmail({ body: { name, email, password } });
   }
-  await db.update(user).set({ emailVerified: true }).where(eq(user.email, email));
+  await db
+    .update(user)
+    .set({ emailVerified: true })
+    .where(eq(user.email, email));
 
-  const res = await auth.api.signInEmail({ body: { email, password }, asResponse: true });
-  const cookie = res.headers.get('set-cookie')?.match(/better-auth\.session_token=([^;]+)/)?.[1];
-  if (!res.ok || !cookie) throw new Error(`登录失败：${res.status} ${await res.text()}`);
+  const res = await auth.api.signInEmail({
+    body: { email, password },
+    asResponse: true,
+  });
+  const cookie = res.headers
+    .get('set-cookie')
+    ?.match(/better-auth\.session_token=([^;]+)/)?.[1];
+  if (!res.ok || !cookie)
+    throw new Error(`登录失败：${res.status} ${await res.text()}`);
 
   console.log(`email:    ${email}`);
   console.log(`password: ${password}`);

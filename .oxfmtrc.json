@@ -3,5 +3,5 @@
   "printWidth": 200,
   "arrowParens": "avoid",
   "sortPackageJson": false,
-  "ignorePatterns": ["**/dist/**", "**/schema.d.ts", "**/auto-imports.d.ts", "**/components.d.ts", "**/typed-router.d.ts"]
+  "ignorePatterns": ["apps/mksaas/**", "**/dist/**","**/schema.d.ts", "**/auto-imports.d.ts", "**/components.d.ts", "**/typed-router.d.ts"]
 }

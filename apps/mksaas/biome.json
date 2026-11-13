@@ -8,6 +8,7 @@
   "files": {
     "ignoreUnknown": true,
     "ignore": [
+      "next-env.d.ts",
       ".next/**",
       ".open-next/**",
       ".wrangler/**",

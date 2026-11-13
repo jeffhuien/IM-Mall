@@ -1,0 +1,12 @@
+{
+  // 多根工作区：apps/mksaas 作为单独的文件夹，使用它自己的 .vscode/settings.json（Biome），
+  // 其余部分使用根目录 .vscode/settings.json（oxfmt、Ruff）。用 VS Code 打开本文件即可。
+  "folders": [
+    { "name": "im-mall-platform", "path": "." },
+    { "name": "mksaas", "path": "apps/mksaas" }
+  ],
+  "settings": {
+    // 根文件夹里不再重复显示 apps/mksaas
+    "files.exclude": { "apps/mksaas": true }
+  }
+}
