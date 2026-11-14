@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import zhCn from "element-plus/es/locale/lang/zh-cn";
+import type { Component } from "vue";
 
 // 登录、注册等公开页面直接渲染；登录后的页面套在应用外壳（导航栏 + 窗口容器）里。
 // 等首次导航完成再渲染，避免登录页闪一下应用外壳。
@@ -7,6 +8,24 @@ const route = useRoute();
 const router = useRouter();
 const ready = ref(false);
 void router.isReady().then(() => (ready.value = true));
+
+// 页面缓存由路由 meta 决定，分两种：
+// - meta.keepAlive：普通页面，交给模板里的 <KeepAlive> 缓存组件实例；
+// - meta.keepAlive + meta.iframe：页面里有 iframe，不能走 KeepAlive —— 它停用组件时会把 DOM 挪进
+//   游离容器，iframe 一旦离开文档，浏览器就会重建浏览上下文并重新加载（商城会重新走一遍 SSO）。
+//   这类页面不交给 RouterView，第一次进入时在这里挂载，之后切换路由只隐藏（v-show）、不卸载。
+const persistentPages = shallowReactive<Record<string, Component>>({});
+watch(
+  () => route.path,
+  () => {
+    for (const record of route.matched) {
+      const loader = record.components?.default;
+      if (!record.meta.keepAlive || !record.meta.iframe || !loader || persistentPages[route.path]) continue;
+      persistentPages[route.path] = typeof loader === "function" ? defineAsyncComponent(loader as () => Promise<Component>) : loader;
+    }
+  },
+  { immediate: true },
+);
 
 // 页面按路由拆分为独立代码块：首屏完成后在浏览器空闲时预加载其余页面，第一次切换时不用等加载。
 onMounted(() => {
@@ -53,7 +72,16 @@ watchEffect(() => {
     <template v-if="ready">
       <RouterView v-if="route.meta.public" />
       <AppShell v-else>
-        <RouterView />
+        <RouterView v-slot="{ Component: Page, route: current }">
+          <!-- 普通页面照常渲染；带 meta.keepAlive 的交给 KeepAlive 缓存组件实例。
+               带 iframe 的页面不进 KeepAlive，由下面的容器常驻挂载。 -->
+          <KeepAlive>
+            <component v-if="current.meta.keepAlive && !current.meta.iframe" :is="Page" :key="current.path" />
+          </KeepAlive>
+          <component v-if="!current.meta.keepAlive" :is="Page" />
+        </RouterView>
+        <!-- 带 iframe 的常驻页面：留在文档里，只切换显隐（移出文档会重新加载） -->
+        <component v-for="(page, path) in persistentPages" :key="path" :is="page" v-show="route.path === path" />
       </AppShell>
     </template>
   </el-config-provider>

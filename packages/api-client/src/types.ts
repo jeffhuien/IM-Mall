@@ -34,3 +34,6 @@ export type MessagePreview = Schemas["MessagePreview"];
 export type Message = Schemas["MessageOut"];
 export type MessagePage = Schemas["CursorData_MessageOut_"];
 export type ReadState = Schemas["ReadState"];
+
+// ---- MKSaas 集成 ----
+export type MallSsoTicket = Schemas["MallSsoTicket"];

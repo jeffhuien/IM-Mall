@@ -8,6 +8,13 @@ export const apiBaseUrl = "/api";
 /** Socket.IO 与 REST 同源，路径为 /api/socket.io。 */
 export const realtimeEndpoint = { url: location.origin, path: "/api/socket.io" };
 
+/**
+ * 商城（MKSaas）地址，由构建时环境变量 VITE_MALL_URL 配置；页面不写死地址。
+ * 显式设为空字符串表示不嵌入（页面显示“商城尚未配置”），未设置时用本地商城的默认端口。
+ */
+const configuredMallUrl = import.meta.env.VITE_MALL_URL ?? "http://127.0.0.1:3000";
+export const mallUrl: string | null = configuredMallUrl.trim().replace(/\/+$/, "") || null;
+
 const TOKEN_KEY = "im-mall.refresh_token";
 
 /**

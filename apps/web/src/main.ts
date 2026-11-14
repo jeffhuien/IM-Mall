@@ -16,15 +16,6 @@ import "./styles/main.css";
 import "./styles/pages.css";
 import "uno.css";
 
-declare module "vue-router" {
-  interface RouteMeta {
-    /** 无需登录即可访问，用 definePage({ meta: { public: true } }) 标记。 */
-    public?: boolean;
-    /** 只给未登录用户看（登录、注册）：已登录时跳转到 redirect 或首页。 */
-    guestOnly?: boolean;
-  }
-}
-
 // 共享状态（登录态、好友、会话、消息、应用外壳）在 src/stores 中；先激活 pinia，下面的路由守卫要用到 store。
 const pinia = createPinia();
 setActivePinia(pinia);

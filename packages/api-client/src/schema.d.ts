@@ -78,6 +78,7 @@ export interface paths {
          *     1. `POST /api/v1/captchas` 获取图形验证码，得到 `data.id` 和图片 `data.image`
          *        （data URL，可直接粘贴到浏览器地址栏查看）。
          *     2. 调用本接口，`captcha.id` 填第 1 步的 ID，`captcha.code` 填图片上的字符。
+         *        服务端关闭了图形验证码（`CAPTCHA_ENABLED=false`）时可跳过第 1 步，不传 `captcha`。
          *     3. 成功后把 `data.accessToken` 放进请求头 `Authorization: Bearer <accessToken>`，
          *        调用需要登录的接口；它约 15 分钟（`expiresIn` 秒）后过期，过期后用 `refreshToken`
          *        调用 `POST /api/v1/auth/refresh` 换取新的令牌对。
@@ -88,7 +89,7 @@ export interface paths {
          *     |---|---|---|
          *     | 1 | 请求体字段齐全、长度合法 | 422000，`data.fields` 列出字段 |
          *     | 2 | 10 分钟内同一用户名 + IP 失败少于 5 次、同一 IP 少于 20 次 | 429100，带 `retryAfter` |
-         *     | 3 | 图形验证码正确（无论对错都会作废，**不计入**失败次数） | 400103 |
+         *     | 3 | 图形验证码正确（无论对错都会作废，**不计入**失败次数；开关关闭时跳过） | 400103 |
          *     | 4 | 账号存在 | 400104 |
          *     | 5 | 密码正确 | 400100 |
          *     | 6 | 账号未停用（密码正确后才检查） | 403100 |
@@ -449,6 +450,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/integrations/mksaas/sso-tickets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Sso Ticket
+         * @description 签发一张一次性 SSO 票据，供商城 iframe 的握手页兑换会话。
+         */
+        post: operations["create_sso_ticket_api_v1_integrations_mksaas_sso_tickets_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -605,6 +626,22 @@ export interface components {
              */
             code: number;
             data?: components["schemas"]["ListData_Friend_"] | null;
+            /**
+             * Msg
+             * @default ok
+             */
+            msg: string;
+            /** Requestid */
+            requestId: string;
+        };
+        /** ApiResponse[MallSsoTicket] */
+        ApiResponse_MallSsoTicket_: {
+            /**
+             * Code
+             * @default 0
+             */
+            code: number;
+            data?: components["schemas"]["MallSsoTicket"] | null;
             /**
              * Msg
              * @default ok
@@ -971,8 +1008,29 @@ export interface components {
              * @example im-mall-demo
              */
             password: string;
-            /** @description 图形验证码，所有账号登录都必须提供 */
-            captcha: components["schemas"]["CaptchaAnswer"];
+            /** @description 图形验证码；服务端关闭图形验证码（CAPTCHA_ENABLED=false）时可以不传 */
+            captcha?: components["schemas"]["CaptchaAnswer"] | null;
+        };
+        /**
+         * MallSsoTicket
+         * @description 一次性票据；expiresIn 为秒，只够完成一次握手，商城兑换成功后按 jti 作废。
+         */
+        MallSsoTicket: {
+            /** Ticket */
+            ticket: string;
+            /** Expiresin */
+            expiresIn: number;
+        };
+        /**
+         * MallSsoTicketRequest
+         * @description 请求一张 iframe 单点登录票据。
+         *
+         *     nonce 由商城的握手页生成并随 postMessage 传来，商城兑换时要求一致，
+         *     把票据绑定到发起握手的那个 iframe。
+         */
+        MallSsoTicketRequest: {
+            /** Nonce */
+            nonce: string;
         };
         /** MarkRead */
         MarkRead: {
@@ -1091,7 +1149,8 @@ export interface components {
              * @constant
              */
             purpose: "register";
-            captcha: components["schemas"]["CaptchaAnswer"];
+            /** @description 图形验证码；服务端关闭图形验证码（CAPTCHA_ENABLED=false）时可以不传 */
+            captcha?: components["schemas"]["CaptchaAnswer"] | null;
         };
         /** SendFriendRequest */
         SendFriendRequest: {
@@ -2205,6 +2264,57 @@ export interface operations {
             };
             /** @description 422000 请求参数不正确 */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    create_sso_ticket_api_v1_integrations_mksaas_sso_tickets_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MallSsoTicketRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_MallSsoTicket_"];
+                };
+            };
+            /** @description 401000 请先登录；401001 登录已过期；401002 登录凭证无效 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 422000 请求参数不正确 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 503000 服务暂不可用，请稍后重试 */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -123,3 +123,13 @@ export const creditTransaction = pgTable("credit_transaction", {
 	creditTransactionUserIdIdx: index("credit_transaction_user_id_idx").on(table.userId),
 	creditTransactionTypeIdx: index("credit_transaction_type_idx").on(table.type),
 }));
+
+// 主站 iframe 单点登录的一次性票据使用记录（docs/design/P1-06-商城入口与SSO.md）。
+// 只记录已经兑换过的 jti；主键唯一约束保证同一张票据只能换一次会话。过期未兑换的票据不会进来。
+export const imMallSsoTicket = pgTable("im_mall_sso_ticket", {
+	jti: text("jti").primaryKey(),
+	userId: text("user_id").notNull(),
+	usedAt: timestamp("used_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+	imMallSsoTicketUsedAtIdx: index("im_mall_sso_ticket_used_at_idx").on(table.usedAt),
+}));

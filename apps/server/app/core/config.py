@@ -59,6 +59,14 @@ class Settings(BaseSettings):
     # 演示账号没有真实邮箱，商城要求邮箱非空，用这个保留域名合成地址（.invalid 永远不会投递成功）。
     mall_demo_email_domain: str = "demo.invalid"
 
+    # MKSaas 单点登录（docs/design/P1-06-商城入口与SSO.md）：登录后由主站签发一次性短时票据，
+    # 商城的握手页在 iframe 内用票据换 Better Auth 会话。宿主令牌与密码不离开主站。
+    mall_sso_enabled: bool = False
+    # 与商城 IM_MALL_SSO_SECRET 相同的 HMAC 密钥，至少 32 字符；与同步密钥分开，便于独立轮换。
+    mall_sso_secret: SecretStr | None = None
+    # 票据有效期（秒），只够完成一次 iframe 握手；商城验签后还会按 jti 做单次使用。
+    mall_sso_ticket_ttl_seconds: int = Field(default=60, ge=30, le=300)
+
     # 邮件（注册验证码，见 docs/design/P1-02）。console 只把邮件写入日志，供本地开发；
     # smtp 通过邮箱服务商的 SMTP 服务器发送，如个人 QQ 邮箱（密码填邮箱设置中生成的授权码）。
     mail_backend: Literal["console", "smtp"] = "console"
@@ -130,6 +138,16 @@ class Settings(BaseSettings):
             raise ValueError("MALL_BASE_URL must start with http:// or https://")
         if len(self.mall_sync_secret.get_secret_value()) < 32:
             raise ValueError("MALL_SYNC_SECRET must be at least 32 characters")
+        return self
+
+    @model_validator(mode="after")
+    def check_mall_sso(self) -> Settings:
+        if not self.mall_sso_enabled:
+            return self
+        if not self.mall_sso_secret:
+            raise ValueError("MALL_SSO_ENABLED=true requires MALL_SSO_SECRET")
+        if len(self.mall_sso_secret.get_secret_value()) < 32:
+            raise ValueError("MALL_SSO_SECRET must be at least 32 characters")
         return self
 
     @property

@@ -5,6 +5,8 @@
 
 from typing import Literal
 
+from pydantic import Field
+
 from app.core.schemas import ApiModel, UtcDatetime
 
 
@@ -56,3 +58,20 @@ class MallRemoteUser(ApiModel):
 
 class MallUserListResponse(ApiModel):
     users: list[MallRemoteUser]
+
+
+class MallSsoTicketRequest(ApiModel):
+    """请求一张 iframe 单点登录票据。
+
+    nonce 由商城的握手页生成并随 postMessage 传来，商城兑换时要求一致，
+    把票据绑定到发起握手的那个 iframe。
+    """
+
+    nonce: str = Field(min_length=16, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
+
+
+class MallSsoTicket(ApiModel):
+    """一次性票据；expiresIn 为秒，只够完成一次握手，商城兑换成功后按 jti 作废。"""
+
+    ticket: str
+    expires_in: int

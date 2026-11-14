@@ -13,3 +13,4 @@ export { createCaptcha, getAccessToken, listDemoAccounts, login, logout, refresh
 export * from "./api/users";
 export * from "./api/friends";
 export * from "./api/conversations";
+export * from "./api/integrations";

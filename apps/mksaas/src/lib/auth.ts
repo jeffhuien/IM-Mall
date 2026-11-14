@@ -6,6 +6,7 @@ import {
 import { getDb } from '@/db/index';
 import { defaultMessages } from '@/i18n/messages';
 import { LOCALE_COOKIE_NAME, routing } from '@/i18n/routing';
+import { imMallSsoPlugin } from '@/integrations/im-mall/sso-plugin';
 import { sendEmail } from '@/mail';
 import { type User, betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
@@ -26,6 +27,11 @@ import { getBaseUrl, getUrlWithLocaleInCallbackUrl } from './urls/urls';
 export const auth = betterAuth({
   baseURL: getBaseUrl(),
   appName: defaultMessages.Metadata.name,
+  // 主站 iframe SSO：宿主页面在 127.0.0.1 / localhost 等额外来源下也能完成同源 POST 的 Origin 校验。
+  trustedOrigins: (process.env.IM_MALL_TRUSTED_ORIGINS ?? '')
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean),
   database: drizzleAdapter(await getDb(), {
     provider: 'pg', // or "mysql", "sqlite"
   }),
@@ -148,6 +154,8 @@ export const auth = betterAuth({
       bannedUserMessage:
         'You have been banned from this application. Please contact support if you believe this is an error.',
     }),
+    // 主站 iframe 单点登录：一次性票据换会话（docs/design/P1-06-商城入口与SSO.md）。
+    imMallSsoPlugin(),
   ],
   onAPIError: {
     // https://www.better-auth.com/docs/reference/options#onapierror

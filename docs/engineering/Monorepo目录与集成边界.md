@@ -92,9 +92,9 @@ MKSaas 是 Next.js 商城（PostgreSQL + Better Auth），通过 iframe 嵌入�
 | 用户表同步 | 已实现 | 主站 → 商城，HMAC 签名 HTTP，幂等 upsert；映射、重试与对账见 [P1-05](../design/P1-05-MKSaas用户同步.md)，决策见 [ADR-008](../design/adr/ADR-008-用户表以主站为唯一来源.md) |
 | 数据库隔离 | 已约定 | 宿主不连接商城 PostgreSQL；两库各自迁移、各自备份 |
 | 商城自助注册 | 已关闭 | 用户只能来自主站同步；单独运行商城时用 `IM_MALL_ALLOW_SELF_SIGNUP=true` 恢复 |
-| iframe 入口与地址 | 待定 | 商城 URL、是否允许嵌入、CSP/frame-ancestors 由配置决定，不在页面硬编码 |
-| SSO 交接 | 待实现 | 票据形式、有效期、签名与防重放规则需在 P1-06 中定义；禁止把主站 access token 或长期令牌放进 iframe URL |
-| postMessage / Cookie | 待验证 | 是否需要 postMessage 通知宿主、目标浏览器中 iframe 的 Cookie 与存储行为 |
+| iframe 入口与地址 | 已实现 | 商城 URL 由构建配置给出，未配置/加载失败/被禁止嵌入都有回退，见 [P1-06](../design/P1-06-商城入口与SSO.md) |
+| SSO 交接 | 已实现 | 一次性签名票据经 postMessage 交付，商城兑换 Better Auth 会话；票据不进 iframe URL、存储或日志，见 [P1-06](../design/P1-06-商城入口与SSO.md) |
+| postMessage / Cookie | 已实现 | 握手页只接受精确 origin；Better Auth 会话 Cookie 要求主站与商城同一注册域 |
 | 订单 API / 事件 | 不需要 | MVP 不依赖订单同步；需要时按新的契约单独加接口 |
 
 原则不变：不猜测未定义的协议；新增集成点先在技术方案中写清契约，再在两端实现。宿主不直接连接 MKSaas PostgreSQL，不向 iframe URL 放长期宿主访问令牌。
@@ -105,7 +105,7 @@ MKSaas 是 Next.js 商城（PostgreSQL + Better Auth），通过 iframe 嵌入�
 2. ✓ 在 `apps/server` 初始化 FastAPI 项目，并配置 uv。
 3. ✓ 完成 IM 数据模型、历史 REST 和消息幂等写入。
 4. ✓ 实现 Socket.IO 私聊/群聊（前端分层见[前端架构方案](前端架构方案.md)），再增加队列、SSE 和调度。
-5. ✓ 用户表同步（P1-05）；下一步实现商城入口与 iframe SSO（P1-06）。
+5. ✓ 用户表同步（P1-05）；✓ 商城入口与 iframe SSO（P1-06）；下一步部署方案（P1-07）。
 6. P6 建立 apps/desktop（按需抽出 packages/ui-vue）并引入 Turborepo；P7 建立 apps/mobile。
 
 ## 本章案例

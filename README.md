@@ -9,7 +9,7 @@
 - 学习资料：[docs/learning/README.md](docs/learning/README.md)
 - 按 docs 知识点组织的 IM + MKSaas 案例：[examples/README.md](examples/README.md)
 
-正式应用在 apps/server（FastAPI，uv 管理）和 apps/web（Vue 3，pnpm workspace 成员），商城 MKSaas 的源码在 apps/mksaas（Next.js 15 + PostgreSQL）。已完成项目基座（配置校验、日志与请求 ID、统一响应结构与错误码、数据库会话、Alembic、健康检查、前端路由）、演示登录与认证（[技术方案](docs/design/P1-01-演示登录与认证.md)）、邮箱注册（[技术方案](docs/design/P1-02-邮箱注册.md)）、好友（[技术方案](docs/design/P1-03-好友.md)）、会话消息与实时通信（[技术方案](docs/design/P1-04-会话消息与实时通信.md)）和 MKSaas 用户表同步（[技术方案](docs/design/P1-05-MKSaas用户同步.md)）；商城入口与 iframe SSO 待实现。examples/ 仍是独立学习案例，不作为正式应用模板。
+正式应用在 apps/server（FastAPI，uv 管理）和 apps/web（Vue 3，pnpm workspace 成员），商城 MKSaas 的源码在 apps/mksaas（Next.js 15 + PostgreSQL）。已完成项目基座（配置校验、日志与请求 ID、统一响应结构与错误码、数据库会话、Alembic、健康检查、前端路由）、演示登录与认证（[技术方案](docs/design/P1-01-演示登录与认证.md)）、邮箱注册（[技术方案](docs/design/P1-02-邮箱注册.md)）、好友（[技术方案](docs/design/P1-03-好友.md)）、会话消息与实时通信（[技术方案](docs/design/P1-04-会话消息与实时通信.md)）、MKSaas 用户表同步（[技术方案](docs/design/P1-05-MKSaas用户同步.md)）和商城入口与 iframe SSO（[技术方案](docs/design/P1-06-商城入口与SSO.md)）；examples/ 仍是独立学习案例，不作为正式应用模板。
 
 ## 目录
 
@@ -145,9 +145,10 @@ infra/local/mysql-init/    容器首次初始化时执行的 SQL（创建测试�
 
 1. 准备 PostgreSQL，在 apps/mksaas 下复制 `env.example` 为 `.env`，至少配置 `DATABASE_URL`、`BETTER_AUTH_SECRET`，执行 `pnpm db:migrate`，再在仓库根目录 `pnpm dev:mall`（http://127.0.0.1:3000）。
 2. 两端配置同一个密钥：主站 `MALL_SYNC_ENABLED=true`、`MALL_BASE_URL`、`MALL_SYNC_SECRET`；商城 `IM_MALL_SYNC_SECRET`。修改后重启两个开发服务。
+   单点登录再配置一对独立密钥：主站 `MALL_SSO_ENABLED=true`、`MALL_SSO_SECRET`，商城 `IM_MALL_SSO_SECRET`（两者相同，≥32 字符）；商城的 `IM_MALL_SSO_REDIRECT` 默认 `/dashboard`，`IM_MALL_TRUSTED_ORIGINS` 填商城的实际 origin（如 `http://127.0.0.1:3000`）以通过 Better Auth 的 Origin 校验。
 3. 全量对账一次：`cd apps/server && uv run python -m app.scripts.sync_mall_users --check`。主站用户在商城生成（ID 与主站相同），只存在于商城的账号只报告、不修改。
 4. 之后注册、改昵称、启停账号都会自动同步：事件写入 `mall_user_links`，后台任务每 5 秒推送，失败按指数退避重试。停用账号：`uv run python -m app.scripts.set_user_status alice disabled`。
-5. 商城自助注册已关闭（返回 400 `EMAIL_PASSWORD_SIGN_UP_DISABLED`）；SSO 免登录尚未实现，因此同步进来的账号暂时不能登录商城。
+5. 商城自助注册已关闭（返回 400 `EMAIL_PASSWORD_SIGN_UP_DISABLED`）。登录主站后进入“商城”即自动登录商城（iframe SSO，见 P1-06）：两端配置同一个 `MALL_SSO_SECRET` / `IM_MALL_SSO_SECRET`，并在商城配置 `IM_MALL_SSO_REDIRECT`；票据一次性、60 秒有效，不进 iframe URL 或浏览器存储。主站退出不会联动商城退出。
 
 除演示账号外，也可以在注册页用邮箱注册（用户名 + 邮箱验证码 + 密码），注册后可用用户名或邮箱登录。本地开发时验证码不真正发出，而是打印在 API 的日志中（MAIL_BACKEND=console）；线上需配置 SMTP，见下方环境变量。
 
@@ -178,6 +179,9 @@ infra/local/mysql-init/    容器首次初始化时执行的 SQL（创建测试�
 | MALL_SYNC_TIMEOUT_SECONDS / MALL_SYNC_BATCH_SIZE / MALL_SYNC_INTERVAL_SECONDS | 否 | 单次请求超时（5 秒）、每批条数（50）、后台检查间隔（5 秒） |
 | MALL_SYNC_MAX_ATTEMPTS / MALL_SYNC_RETRY_BASE_SECONDS / MALL_SYNC_RETRY_MAX_SECONDS | 否 | 自动重试上限（8）、退避起点（10 秒）、退避上限（1800 秒） |
 | MALL_DEMO_EMAIL_DOMAIN | 否 | 演示账号没有邮箱，同步时合成 `{username}@{该域名}`，默认 demo.invalid（保留域名，不会投递） |
+| MALL_SSO_ENABLED | 否 | 开启商城 iframe 单点登录，默认关闭；开启后 `/mall` 自动登录商城 |
+| MALL_SSO_SECRET | 开启时 | 与商城 `IM_MALL_SSO_SECRET` 相同的 HMAC 密钥，至少 32 字符；与同步密钥分开，便于独立轮换 |
+| MALL_SSO_TICKET_TTL_SECONDS | 否 | SSO 票据有效期，默认 60 秒（30～300）；商城兑换成功后按 jti 作废 |
 
 缺少必填项或格式错误时进程启动即失败，并指出具体字段。
 
