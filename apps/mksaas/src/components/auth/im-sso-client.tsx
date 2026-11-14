@@ -92,7 +92,7 @@ export function ImSsoClient() {
         } | null;
         if (response.ok && body?.ok) {
           window.parent.postMessage({ type: MESSAGE_TYPES.signedIn }, target);
-          window.location.replace(body.redirect || '/dashboard');
+          window.location.replace(body.redirect || '/');
           return;
         }
         const failure = body?.error || 'exchange_failed';

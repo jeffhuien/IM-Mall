@@ -107,7 +107,7 @@ export function imMallSsoPlugin(): BetterAuthPlugin {
           return ctx.json({
             ok: true,
             userId: user.id,
-            redirect: process.env.IM_MALL_SSO_REDIRECT || '/dashboard',
+            redirect: process.env.IM_MALL_SSO_REDIRECT || '/',
           });
         }
       ),
