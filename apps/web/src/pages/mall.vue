@@ -17,7 +17,6 @@ definePage({
 type FrameState = "loading" | "ready" | "unconfigured" | "failed";
 type SsoState = "pending" | "signed-in" | "unavailable";
 
-const authStore = useAuthStore();
 const isConfigured = computed(() => mallUrl !== null);
 const mallOrigin = computed(() => (mallUrl ? new URL(mallUrl).origin : ""));
 const frameSrc = computed(() => (mallUrl ? mallUrl + "/auth/im-sso" : null));
@@ -81,6 +80,8 @@ type SsoMessage = {
 
 /** 只接受来自商城 origin 且由当前 iframe 发出的消息。 */
 function onSsoMessage(event: MessageEvent) {
+  console.log("MAIN", event);
+
   if (!mallOrigin.value || event.origin !== mallOrigin.value) return;
   if (event.source !== iframeEl.value?.contentWindow) return;
   const data = event.data as SsoMessage | null;
@@ -114,16 +115,6 @@ async function issueTicket(nonce: string) {
     ssoState.value = "unavailable";
   }
 }
-
-const ssoLabel = computed(() => (ssoState.value === "signed-in" ? "已登录 · " + (authStore.user?.displayName ?? "") : ssoState.value === "pending" ? "正在登录商城…" : "游客浏览"));
-
-function copyLink() {
-  if (!mallUrl) return;
-  navigator.clipboard?.writeText(mallUrl).then(
-    () => toast("链接已复制", "success"),
-    () => toast("复制失败", "error"),
-  );
-}
 </script>
 
 <template>
@@ -135,50 +126,11 @@ function copyLink() {
           <h1 class="text-[17px] font-semibold">商城</h1>
           <el-tag type="info" effect="plain" class="hidden sm:inline-flex">由 MKSaas 提供</el-tag>
         </div>
-        <div class="flex items-center gap-2">
-          <el-tooltip :content="ssoState === 'signed-in' ? '已通过主站单点登录进入商城' : '单点登录尚未完成，商城内需要单独登录；IM 账号和密码不会传给商城'" placement="bottom-end">
-            <span
-              class="flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-medium"
-              :class="ssoState === 'signed-in' ? 'bg-emerald-50 text-emerald-800' : 'bg-amber-50 text-amber-800'"
-              tabindex="0"
-            >
-              <span class="h-2 w-2 rounded-full" :class="ssoState === 'signed-in' ? 'bg-emerald-500' : 'bg-amber-500'" aria-hidden="true"></span>
-              {{ ssoLabel }}
-            </span>
-          </el-tooltip>
-          <el-button :icon="icons.TopRight" tag="a" :href="mallUrl ?? undefined" target="_blank" rel="noopener noreferrer" :disabled="!isConfigured"> 新窗口打开 </el-button>
-        </div>
       </header>
 
       <div class="flex min-h-0 flex-1 flex-col gap-3 p-3 md:p-4">
-        <el-alert
-          v-if="frameState === 'ready' && ssoState === 'unavailable'"
-          type="warning"
-          show-icon
-          title="当前以游客身份浏览商城"
-          description="单点登录未完成，加入购物车和下单时需要在商城内单独登录。"
-          class="!flex-none"
-        />
-
         <!-- 嵌入区 -->
         <section class="relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border bg-white" aria-label="MKSaas 商城（嵌入）">
-          <!-- 地址栏：跨域 iframe 无法读取内部地址与历史，只显示入口地址 -->
-          <div class="flex flex-none items-center gap-1 border-b bg-slate-50 px-2 py-1.5">
-            <button type="button" class="icon-btn !h-8 !min-w-8" aria-label="刷新商城" :disabled="!isConfigured" @click="reload">
-              <el-icon><refresh-right></refresh-right></el-icon>
-            </button>
-            <div class="ml-1 flex h-8 min-w-0 flex-1 items-center gap-1.5 rounded-lg border bg-white px-3 text-[13px] text-muted">
-              <el-icon class="flex-none text-subtle" aria-hidden="true"><lock></lock></el-icon>
-              <span class="truncate font-mono text-xs">{{ mallUrl ?? "未配置商城地址（VITE_MALL_URL）" }}</span>
-            </div>
-            <span class="hidden flex-none px-1 font-mono text-[11px] text-subtle sm:inline">
-              {{ frameState === "loading" ? "载入中…" : loadMs === null ? "" : "已加载 " + (loadMs / 1000).toFixed(1) + "s" }}
-            </span>
-            <button type="button" class="icon-btn !h-8 !min-w-8" aria-label="复制商城链接" :disabled="!isConfigured" @click="copyLink">
-              <el-icon><copy-document></copy-document></el-icon>
-            </button>
-          </div>
-
           <!-- 未配置 -->
           <div v-if="frameState === 'unconfigured'" class="flex flex-1 items-center justify-center p-6">
             <div class="flex max-w-[420px] flex-col items-center gap-4 text-center" role="status">
