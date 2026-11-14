@@ -16,5 +16,6 @@
   "[python]": {
     "editor.defaultFormatter": "charliermarsh.ruff",
     "editor.codeActionsOnSave": { "source.organizeImports.ruff": "explicit" }
-  }
+  },
+  "i18n-ally.localesPaths": ["apps/mksaas/messages", "apps/mksaas/src/i18n", "apps/server/app/modules/messages"]
 }

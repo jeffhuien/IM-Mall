@@ -16,6 +16,7 @@
     "list-contacts": "tsx scripts/list-contacts.ts",
     "list-users": "tsx scripts/list-users.ts",
     "create-user": "tsx scripts/dev-create-user.ts",
+    "dev-admin-link": "tsx scripts/dev-admin-link.ts",
     "fix-payments": "tsx scripts/fix-payments.ts",
     "fix-payments-scene": "tsx scripts/fix-payments-scene.ts",
     "email": "email dev --dir src/mail/templates --port 3333",

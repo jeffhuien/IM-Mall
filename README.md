@@ -195,6 +195,7 @@ infra/local/mysql-init/    容器首次初始化时执行的 SQL（创建测试�
 | uv run python -m app.scripts.reset_password <用户名或邮箱> | apps/server | 开发调试用：重置用户密码（交互输入或 `-p`），默认吊销其登录会话，`--keep-sessions` 保留；生产环境拒绝执行 |
 | uv run python -m app.scripts.sync_mall_users [--check] | apps/server | 把主站用户全量推送到商城：`--pending` 只推待同步、`--dry-run` 只看载荷、`--check` 顺带对账并列出商城的孤立账号；需要开启 MALL_SYNC_ENABLED |
 | uv run python -m app.scripts.set_user_status <用户名> active\|disabled | apps/server | 启用或停用账号，并登记同步（商城侧变为 banned） |
+| pnpm --filter @im-mall/mksaas dev-admin-link <用户名> | 根目录 | 开发调试用：为商城用户生成直接进入后台（`/admin/users`）的链接，5 分钟内有效、票据一次性；用户按 `{用户名}@demo.invalid` 或邮箱查找，找不到再按显示名；生成时把该用户设为 admin。需要商城 `.env` 的 `IM_MALL_SSO_SECRET` |
 | uv run ruff check . / uv run ruff format . | apps/server | Python lint 与格式化 |
 | uv run alembic revision --autogenerate -m "..." | apps/server | 生成迁移（新模型需先登记到 app/db/models.py） |
 | pnpm lint / pnpm lint:fix | 根目录 | oxlint 检查前端与 api-client（api-client 要给移动端复用，禁止使用 window、document、location、Web Storage） |
