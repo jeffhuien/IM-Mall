@@ -159,7 +159,7 @@ function MainMobileMenu({ userLoggedIn, onLinkClicked }: MainMobileMenuProps) {
         {userLoggedIn ? null : (
           <div className="w-full flex flex-col gap-4 px-4">
             <LocaleLink
-              href={Routes.Login}
+              href={Routes.Sso}
               onClick={onLinkClicked}
               className={cn(
                 buttonVariants({
@@ -170,19 +170,6 @@ function MainMobileMenu({ userLoggedIn, onLinkClicked }: MainMobileMenuProps) {
               )}
             >
               {t('Common.login')}
-            </LocaleLink>
-            <LocaleLink
-              href={Routes.Register}
-              className={cn(
-                buttonVariants({
-                  variant: 'default',
-                  size: 'lg',
-                }),
-                'w-full'
-              )}
-              onClick={onLinkClicked}
-            >
-              {t('Common.signUp')}
             </LocaleLink>
           </div>
         )}

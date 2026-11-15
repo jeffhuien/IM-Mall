@@ -28,20 +28,21 @@ const iframeEl = ref<HTMLIFrameElement>();
 
 // 跨域 iframe 无法读取内部状态，load 事件也不代表内容可用：超过这个时间没有 load 就当作失败（含对方禁止嵌入）。
 const LOAD_TIMEOUT_MS = 15_000;
-// 商城握手页自己 5 秒没有收到票据会以游客身份进入首页；宿主稍后一点把状态切回游客。
+// 商城握手页自己 5 秒没有收到票据会原地显示失败与重试（不再在 iframe 内跳转）；宿主稍后把状态切回游客。
 const SSO_TIMEOUT_MS = 8_000;
 let startedAt = 0;
 let loadTimer: number | undefined;
 let ssoTimer: number | undefined;
-// 每次 ready 只签一张票；握手页重载（刷新）时重置。
-let ticketRequested = false;
+// 同一个 nonce 只签一张票（防止重复消息）；握手页重新挂载或用户点“登录”重进 SSO 页时
+// 会带来新的 nonce，需要重新签票，否则 iframe 内的登录入口无法再次握手。
+let lastNonce: string | null = null;
 
 function reload() {
   if (!mallUrl) return;
   frameState.value = "loading";
   ssoState.value = "pending";
   loadMs.value = null;
-  ticketRequested = false;
+  lastNonce = null;
   frameKey.value += 1;
   startedAt = performance.now();
   clearTimeout(loadTimer);
@@ -87,8 +88,8 @@ function onSsoMessage(event: MessageEvent) {
   const data = event.data as SsoMessage | null;
   if (!data) return;
 
-  if (data.type === "im-mall:ready" && data.nonce && !ticketRequested) {
-    ticketRequested = true;
+  if (data.type === "im-mall:ready" && data.nonce && data.nonce !== lastNonce) {
+    lastNonce = data.nonce;
     void issueTicket(data.nonce);
     return;
   }

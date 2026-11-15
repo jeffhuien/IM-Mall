@@ -148,7 +148,7 @@ infra/local/mysql-init/    容器首次初始化时执行的 SQL（创建测试�
    单点登录再配置一对独立密钥：主站 `MALL_SSO_ENABLED=true`、`MALL_SSO_SECRET`，商城 `IM_MALL_SSO_SECRET`（两者相同，≥32 字符）；商城的 `IM_MALL_SSO_REDIRECT` 默认 `/dashboard`，`IM_MALL_TRUSTED_ORIGINS` 填商城的实际 origin（如 `http://127.0.0.1:3000`）以通过 Better Auth 的 Origin 校验。
 3. 全量对账一次：`cd apps/server && uv run python -m app.scripts.sync_mall_users --check`。主站用户在商城生成（ID 与主站相同），只存在于商城的账号只报告、不修改。
 4. 之后注册、改昵称、启停账号都会自动同步：事件写入 `mall_user_links`，后台任务每 5 秒推送，失败按指数退避重试。停用账号：`uv run python -m app.scripts.set_user_status alice disabled`。
-5. 商城自助注册已关闭（返回 400 `EMAIL_PASSWORD_SIGN_UP_DISABLED`）。登录主站后进入“商城”即自动登录商城（iframe SSO，见 P1-06）：两端配置同一个 `MALL_SSO_SECRET` / `IM_MALL_SSO_SECRET`，并在商城配置 `IM_MALL_SSO_REDIRECT`；票据一次性、60 秒有效，不进 iframe URL 或浏览器存储。主站退出不会联动商城退出。
+5. 商城自助注册已关闭（返回 400 `EMAIL_PASSWORD_SIGN_UP_DISABLED`）。登录主站后进入“商城”即自动登录商城（iframe SSO，见 P1-06）：两端配置同一个 `MALL_SSO_SECRET` / `IM_MALL_SSO_SECRET`，并在商城配置 `IM_MALL_SSO_REDIRECT`；票据一次性、60 秒有效，不进 iframe URL 或浏览器存储。主站退出不会联动商城退出。商城已删除登录/注册/找回密码页面：未登录访问商城受保护页面（或旧的 `/auth/login` 等链接）会跳转商城自己的 SSO 页 `/auth/im-sso`；SSO 页在顶层打开（没有宿主 iframe）或握手失败时，原地显示“自动登录失败，请尝试刷新页面”和刷新按钮，不自动跳转。
 
 除演示账号外，也可以在注册页用邮箱注册（用户名 + 邮箱验证码 + 密码），注册后可用用户名或邮箱登录。本地开发时验证码不真正发出，而是打印在 API 的日志中（MAIL_BACKEND=console）；线上需配置 SMTP，见下方环境变量。
 

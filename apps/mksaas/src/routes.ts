@@ -1,7 +1,8 @@
-import { websiteConfig } from './config/website';
-
 /**
  * The routes for the application
+ *
+ * 商城不允许自行登录/注册：没有 login、register、forgot-password、reset-password 页面，
+ * 未登录访问受保护页面会跳转商城自己的 SSO 页（见 middleware）；SSO 页顶层打开时按失败处理。
  */
 export enum Routes {
   Root = '/',
@@ -10,11 +11,8 @@ export enum Routes {
   Pricing = '/pricing',
 
   // auth routes
-  Login = '/auth/login',
-  Register = '/auth/register',
+  Sso = '/auth/im-sso',
   AuthError = '/auth/error',
-  ForgotPassword = '/auth/forgot-password',
-  ResetPassword = '/auth/reset-password',
 
   // dashboard routes
   Dashboard = '/dashboard',
@@ -29,11 +27,6 @@ export enum Routes {
 }
 
 /**
- * The routes that can not be accessed by logged in users
- */
-export const routesNotAllowedByLoggedInUsers = [Routes.Login, Routes.Register];
-
-/**
  * The routes that are protected and require authentication
  */
 export const protectedRoutes = [
@@ -45,9 +38,3 @@ export const protectedRoutes = [
   Routes.SettingsSecurity,
   Routes.Payment,
 ];
-
-/**
- * The default redirect path after logging in
- */
-export const DEFAULT_LOGIN_REDIRECT =
-  websiteConfig.routes.defaultLoginRedirect ?? Routes.Dashboard;

@@ -9,13 +9,17 @@ import {
 } from './i18n/routing';
 import type { Session } from './lib/auth-types';
 import { getBaseUrl } from './lib/urls/urls';
-import {
-  DEFAULT_LOGIN_REDIRECT,
-  protectedRoutes,
-  routesNotAllowedByLoggedInUsers,
-} from './routes';
+import { Routes, protectedRoutes } from './routes';
 
 const intlMiddleware = createMiddleware(routing);
+
+// 商城的登录/注册/找回密码页已删除：旧链接一律交给商城自己的 SSO 页。
+const REMOVED_AUTH_ROUTES = [
+  '/auth/login',
+  '/auth/register',
+  '/auth/forgot-password',
+  '/auth/reset-password',
+];
 
 /**
  * 1. Next.js middleware
@@ -73,17 +77,9 @@ export default async function middleware(req: NextRequest) {
     LOCALES
   );
 
-  // If the route can not be accessed by logged in users, redirect if the user is logged in
-  if (isLoggedIn) {
-    const isNotAllowedRoute = routesNotAllowedByLoggedInUsers.some((route) =>
-      new RegExp(`^${route}$`).test(pathnameWithoutLocale)
-    );
-    if (isNotAllowedRoute) {
-      console.log(
-        '<< middleware end, not allowed route, already logged in, redirecting to dashboard'
-      );
-      return NextResponse.redirect(new URL(DEFAULT_LOGIN_REDIRECT, nextUrl));
-    }
+  // 已删除的登录/注册/找回密码页：旧链接一律交给商城自己的 SSO 页。
+  if (REMOVED_AUTH_ROUTES.includes(pathnameWithoutLocale)) {
+    return NextResponse.redirect(new URL(Routes.Sso, nextUrl));
   }
 
   const isProtectedRoute = protectedRoutes.some((route) =>
@@ -91,20 +87,12 @@ export default async function middleware(req: NextRequest) {
   );
   // console.log('middleware, isProtectedRoute', isProtectedRoute);
 
-  // If the route is a protected route, redirect to login if user is not logged in
+  // 商城不提供自行登录：未登录访问受保护页面时交给商城自己的 SSO 页。
   if (!isLoggedIn && isProtectedRoute) {
-    let callbackUrl = nextUrl.pathname;
-    if (nextUrl.search) {
-      callbackUrl += nextUrl.search;
-    }
-    const encodedCallbackUrl = encodeURIComponent(callbackUrl);
     console.log(
-      '<< middleware end, not logged in, redirecting to login, callbackUrl',
-      callbackUrl
+      '<< middleware end, not logged in, redirecting to mall sso page'
     );
-    return NextResponse.redirect(
-      new URL(`/auth/login?callbackUrl=${encodedCallbackUrl}`, nextUrl)
-    );
+    return NextResponse.redirect(new URL(Routes.Sso, nextUrl));
   }
 
   // Apply intlMiddleware for all routes

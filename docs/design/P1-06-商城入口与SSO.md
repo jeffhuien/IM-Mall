@@ -99,8 +99,8 @@ payload 为按键名排序、无多余空白的 UTF-8 JSON（Python `json.dumps(
 - `VITE_MALL_URL` 提供商城地址（`platform/index.ts`）；iframe 指向 `<地址>/auth/im-sso`。
 - `mall.vue` 状态：`pending → signed-in / unavailable`；只接受 `event.origin === 商城 origin` 且 `event.source === iframe.contentWindow` 的消息；每次 ready 只签一张票。
 - 页面展示“正在登录商城…”→ 成功后绿色“已登录 · 昵称”，失败后黄色“游客浏览”并提示（停用、未同步、Cookie 被拦等）。
-- 商城握手页 5 秒没等到票据，或宿主签发失败时，以游客身份进入商城首页；宿主 8 秒兜底切换为游客态。
-- 新窗口打开仍是普通打开，不带票据（顶层 SSO 属于后续工作）。
+- 商城握手页 5 秒没等到票据，或宿主签发失败时，原地显示失败状态与重试按钮，不在 iframe 内跳转（避免破坏宿主的嵌入状态）；宿主 8 秒兜底把状态切为游客态。
+- 新窗口打开商城时没有宿主 iframe，SSO 页按失败处理，显示刷新提示，不自动跳转。
 
 ## 6. 配置
 
@@ -137,7 +137,7 @@ payload 为按键名排序、无多余空白的 UTF-8 JSON（Python `json.dumps(
 | 主站用户尚未同步 | 404 `user_not_synced` | 提示稍后重试 |
 | 商城账号已停用 | 403 `account_disabled` | 提示账号停用 |
 | 商城未配置密钥 | 503 `sso_not_configured` | 游客浏览 |
-| 主站未开启 SSO | 503000 | 握手页立即转游客 |
+| 主站未开启 SSO | 503000 | 握手页显示失败并可重试 |
 
 ## 9. 测试与联调记录（2026-11-13）
 

@@ -51,9 +51,10 @@ export const websiteConfig: WebsiteConfig = {
     enableSpeedInsights: false,
   },
   auth: {
-    enableGoogleLogin: true,
-    enableGithubLogin: true,
-    enableCredentialLogin: true,
+    // 商城不提供自行登录/注册：账号只来自主站同步，登录只走 iframe SSO。
+    enableGoogleLogin: false,
+    enableGithubLogin: false,
+    enableCredentialLogin: false,
   },
   i18n: {
     defaultLocale: 'zh',

@@ -1,6 +1,6 @@
 'use client';
 
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import {
   Card,
   CardContent,
@@ -10,7 +10,7 @@ import {
 } from '@/components/ui/card';
 import { useCurrentUser } from '@/hooks/use-current-user';
 import { useMounted } from '@/hooks/use-mounted';
-import { useLocalePathname } from '@/i18n/navigation';
+import { LocaleLink } from '@/i18n/navigation';
 import { formatPrice } from '@/lib/formatter';
 import { cn } from '@/lib/utils';
 import {
@@ -21,9 +21,9 @@ import {
   type Price,
   type PricePlan,
 } from '@/payment/types';
+import { Routes } from '@/routes';
 import { CheckCircleIcon, XCircleIcon } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { LoginWrapper } from '../auth/login-wrapper';
 import { Badge } from '../ui/badge';
 import { CheckoutButton } from './create-checkout-button';
 
@@ -80,7 +80,6 @@ export function PricingCard({
   const t = useTranslations('PricingPage.PricingCard');
   const price = getPriceForPlan(plan, interval, paymentType);
   const currentUser = useCurrentUser();
-  const currentPath = useLocalePathname();
   const mounted = useMounted();
   // console.log('pricing card, currentPath', currentPath);
 
@@ -164,11 +163,15 @@ export function PricingCard({
               {t('getStartedForFree')}
             </Button>
           ) : (
-            <LoginWrapper mode="modal" asChild callbackUrl={currentPath}>
-              <Button variant="outline" className="mt-4 w-full cursor-pointer">
-                {t('getStartedForFree')}
-              </Button>
-            </LoginWrapper>
+            <LocaleLink
+              href={Routes.Sso}
+              className={cn(
+                buttonVariants({ variant: 'outline' }),
+                'mt-4 w-full cursor-pointer'
+              )}
+            >
+              {t('getStartedForFree')}
+            </LocaleLink>
           )
         ) : isCurrentPlan ? (
           <Button
@@ -190,11 +193,15 @@ export function PricingCard({
               {plan.isLifetime ? t('getLifetimeAccess') : t('getStarted')}
             </CheckoutButton>
           ) : (
-            <LoginWrapper mode="modal" asChild callbackUrl={currentPath}>
-              <Button variant="default" className="mt-4 w-full cursor-pointer">
-                {t('getStarted')}
-              </Button>
-            </LoginWrapper>
+            <LocaleLink
+              href={Routes.Sso}
+              className={cn(
+                buttonVariants({ variant: 'default' }),
+                'mt-4 w-full cursor-pointer'
+              )}
+            >
+              {t('getStarted')}
+            </LocaleLink>
           )
         ) : (
           <Button disabled className="mt-4 w-full">

@@ -7,7 +7,7 @@ import { getBaseUrl } from '../lib/urls/urls';
 
 type Href = Parameters<typeof getLocalePathname>[0]['href'];
 
-const staticRoutes = ['/pricing', '/auth/login', '/auth/register'];
+const staticRoutes = ['/pricing'];
 
 /**
  * https://nextjs.org/docs/app/api-reference/functions/generate-sitemaps
