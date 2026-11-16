@@ -7,6 +7,10 @@ afterEach(() => {
   sessionStorage.clear();
 });
 
+function denied(): never {
+  throw new DOMException("denied", "SecurityError");
+}
+
 describe("safeRedirectPath", () => {
   it.each(["/", "/chat", "/chat?id=1#top"])("接受站内路径 %s", path => {
     expect(safeRedirectPath(path)).toBe(path);
@@ -30,9 +34,6 @@ describe("tokenStorage（sessionStorage）", () => {
   });
 
   it("存储不可用时当作没有令牌，读写都不抛错", async () => {
-    const denied = () => {
-      throw new DOMException("denied", "SecurityError");
-    };
     vi.spyOn(Storage.prototype, "getItem").mockImplementation(denied);
     vi.spyOn(Storage.prototype, "setItem").mockImplementation(denied);
     vi.spyOn(Storage.prototype, "removeItem").mockImplementation(denied);

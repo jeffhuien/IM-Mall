@@ -1,7 +1,7 @@
 // 全应用唯一的 axios 实例与请求函数。get/post/patch/del 返回统一响应结构中的 data；
 // 失败抛 ApiError（服务端返回了错误码）或 NetworkError（没有拿到响应）。
 // 附加令牌、401 时刷新重试由 auth.ts 在这个实例上注册的拦截器完成。
-import axios, { type AxiosRequestConfig, isAxiosError } from "axios";
+import { type AxiosRequestConfig, create, isAxiosError } from "axios";
 import { ErrorCode } from "./error-codes";
 import { ApiError, NetworkError } from "./errors";
 
@@ -23,7 +23,7 @@ export type ApiEnvelope<T = unknown> = {
 };
 
 /** baseURL 由 setupApi 设置（Web 为 "/api"）；超时后按网络错误处理。 */
-export const http = axios.create({ timeout: 15_000 });
+export const http = create({ timeout: 15_000 });
 
 function isEnvelope(body: unknown): body is ApiEnvelope {
   return typeof body === "object" && body !== null && typeof (body as ApiEnvelope).code === "number" && typeof (body as ApiEnvelope).msg === "string";

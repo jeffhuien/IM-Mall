@@ -105,7 +105,7 @@ const visibleItems = computed(() => {
   return sourceItems.value
     .filter(it => (filter.kind === "type" ? filter.value === "all" || it.type === filter.value : it.tags.includes(filter.value)))
     .filter(it => !k || searchText(it).includes(k))
-    .sort((a, b) => (sortBy.value === "saved" ? b.savedRank - a.savedRank : b.usedRank - a.usedRank));
+    .toSorted((a, b) => (sortBy.value === "saved" ? b.savedRank - a.savedRank : b.usedRank - a.usedRank));
 });
 const usedSpace = computed(() => (12.6 + items.value.length * 0.4).toFixed(1) + " MB");
 

@@ -161,7 +161,7 @@ const friendGroups = computed(() => {
     .map(name => {
       const items = filteredFriends.value
         .filter(f => f.group === name)
-        .sort((a, b) => Number(isOnline(b.id)) - Number(isOnline(a.id)) || users[a.id]!.name.localeCompare(users[b.id]!.name));
+        .toSorted((a, b) => Number(isOnline(b.id)) - Number(isOnline(a.id)) || users[a.id]!.name.localeCompare(users[b.id]!.name));
       return { name, items, blocked: name === BLOCKED, onlineCount: items.filter(f => isOnline(f.id)).length, open: openGroups.value.includes(name) || !!listKeyword.value };
     })
     .filter(g => !(g.blocked && !g.items.length) && !(listKeyword.value && !g.items.length));

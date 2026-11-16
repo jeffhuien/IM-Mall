@@ -15,6 +15,17 @@ const TOKEN_ERROR_CODES: number[] = [api.ErrorCode.UNAUTHENTICATED, api.ErrorCod
 type ServerEvents = { [E in ServerEventName]: (data: ServerEventPayloads[E]) => void };
 type ClientEvents = { "message.send": (payload: SendMessageEvent, ack: (reply: Ack<Message>) => void) => void };
 
+/** 每次连上（包括首次连接和重连）：拉取断开期间错过的数据。 */
+function onConnected() {
+  useConversationsStore()
+    .refresh()
+    .catch(() => {});
+  useFriendsStore()
+    .refresh()
+    .catch(() => {});
+  void useMessagesStore().catchUpAll();
+}
+
 /**
  * 实时连接（docs/design/P1-04 第 7 节）：连接、断线重连、令牌刷新，收到事件后直接交给对应的 store。
  * 进入登录后的页面时由 AppShell 调用 connect()；退出登录会重新加载页面，连接随之断开。
@@ -37,17 +48,6 @@ export const useSocketStore = defineStore("socket", () => {
       disconnected.value = false;
     }
   });
-
-  /** 每次连上（包括首次连接和重连）：拉取断开期间错过的数据。 */
-  function onConnected() {
-    useConversationsStore()
-      .refresh()
-      .catch(() => {});
-    useFriendsStore()
-      .refresh()
-      .catch(() => {});
-    void useMessagesStore().catchUpAll();
-  }
 
   /** 令牌过期或被拒绝时，服务端会断开连接且不会自动重连：刷新令牌后手动重连。 */
   async function refreshAndReconnect() {

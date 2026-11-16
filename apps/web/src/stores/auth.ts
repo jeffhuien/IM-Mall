@@ -2,6 +2,11 @@ import * as api from "@im-mall/api-client";
 import type { CaptchaAnswer, CurrentUser, ProfileInput, RegisterInput } from "@im-mall/api-client";
 import { reloadApp } from "~/platform";
 
+async function logout() {
+  await api.logout();
+  reloadApp();
+}
+
 /**
  * 登录态（docs/design/P1-01 6.5 节）：当前用户是谁。令牌的保存与刷新在 @im-mall/api-client 中。
  *
@@ -33,11 +38,6 @@ export const useAuthStore = defineStore("auth", () => {
   /** 注册成功后直接处于登录状态。失败抛 ApiError 或 NetworkError。 */
   async function register(input: RegisterInput) {
     signedIn(await api.register(input));
-  }
-
-  async function logout() {
-    await api.logout();
-    reloadApp();
   }
 
   async function updateProfile(input: ProfileInput) {
