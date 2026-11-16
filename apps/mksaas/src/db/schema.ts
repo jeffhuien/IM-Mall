@@ -6,12 +6,12 @@ export const user = pgTable("user", {
 	email: text('email').notNull().unique(),
 	emailVerified: boolean('email_verified').notNull(),
 	image: text('image'),
-	createdAt: timestamp('created_at').notNull(),
-	updatedAt: timestamp('updated_at').notNull(),
+	createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+	updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
 	role: text('role'),
 	banned: boolean('banned'),
 	banReason: text('ban_reason'),
-	banExpires: timestamp('ban_expires'),
+	banExpires: timestamp('ban_expires', { withTimezone: true }),
 	customerId: text('customer_id'),
 }, (table) => ({
 	userIdIdx: index("user_id_idx").on(table.id),
@@ -21,10 +21,10 @@ export const user = pgTable("user", {
 
 export const session = pgTable("session", {
 	id: text("id").primaryKey(),
-	expiresAt: timestamp('expires_at').notNull(),
+	expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
 	token: text('token').notNull().unique(),
-	createdAt: timestamp('created_at').notNull(),
-	updatedAt: timestamp('updated_at').notNull(),
+	createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+	updatedAt: timestamp('updated_at', { withTimezone: true }).notNull(),
 	ipAddress: text('ip_address'),
 	userAgent: text('user_agent'),
 	userId: text('user_id').notNull().references(() => user.id, { onDelete: 'cascade' }),
@@ -42,12 +42,12 @@ export const account = pgTable("account", {
 	accessToken: text('access_token'),
 	refreshToken: text('refresh_token'),
 	idToken: text('id_token'),
-	accessTokenExpiresAt: timestamp('access_token_expires_at'),
-	refreshTokenExpiresAt: timestamp('refresh_token_expires_at'),
+	accessTokenExpiresAt: timestamp('access_token_expires_at', { withTimezone: true }),
+	refreshTokenExpiresAt: timestamp('refresh_token_expires_at', { withTimezone: true }),
 	scope: text('scope'),
 	password: text('password'),
-	createdAt: timestamp('created_at').notNull(),
-	updatedAt: timestamp('updated_at').notNull()
+	createdAt: timestamp('created_at', { withTimezone: true }).notNull(),
+	updatedAt: timestamp('updated_at', { withTimezone: true }).notNull()
 }, (table) => ({
 	accountUserIdIdx: index("account_user_id_idx").on(table.userId),
 	accountAccountIdIdx: index("account_account_id_idx").on(table.accountId),
@@ -58,9 +58,9 @@ export const verification = pgTable("verification", {
 	id: text("id").primaryKey(),
 	identifier: text('identifier').notNull(),
 	value: text('value').notNull(),
-	expiresAt: timestamp('expires_at').notNull(),
-	createdAt: timestamp('created_at'),
-	updatedAt: timestamp('updated_at')
+	expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+	createdAt: timestamp('created_at', { withTimezone: true }),
+	updatedAt: timestamp('updated_at', { withTimezone: true })
 });
 
 export const payment = pgTable("payment", {
@@ -76,13 +76,13 @@ export const payment = pgTable("payment", {
 	invoiceId: text('invoice_id').unique(), // unique constraint for avoiding duplicate processing
 	status: text('status').notNull(),
 	paid: boolean('paid').notNull().default(false), // indicates whether payment is completed (set in invoice.paid event)
-	periodStart: timestamp('period_start'),
-	periodEnd: timestamp('period_end'),
+	periodStart: timestamp('period_start', { withTimezone: true }),
+	periodEnd: timestamp('period_end', { withTimezone: true }),
 	cancelAtPeriodEnd: boolean('cancel_at_period_end'),
-	trialStart: timestamp('trial_start'),
-	trialEnd: timestamp('trial_end'),
-	createdAt: timestamp('created_at').notNull().defaultNow(),
-	updatedAt: timestamp('updated_at').notNull().defaultNow(),
+	trialStart: timestamp('trial_start', { withTimezone: true }),
+	trialEnd: timestamp('trial_end', { withTimezone: true }),
+	createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+	updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 }, (table) => ({
 	paymentTypeIdx: index("payment_type_idx").on(table.type),
 	paymentSceneIdx: index("payment_scene_idx").on(table.scene),
@@ -100,9 +100,9 @@ export const userCredit = pgTable("user_credit", {
 	id: text("id").primaryKey(),
 	userId: text("user_id").notNull().references(() => user.id, { onDelete: 'cascade' }),
 	currentCredits: integer("current_credits").notNull().default(0),
-	lastRefreshAt: timestamp("last_refresh_at"), // deprecated
-	createdAt: timestamp("created_at").notNull().defaultNow(),
-	updatedAt: timestamp("updated_at").notNull().defaultNow(),
+	lastRefreshAt: timestamp("last_refresh_at", { withTimezone: true }), // deprecated
+	createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+	updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }, (table) => ({
 	userCreditUserIdIdx: index("user_credit_user_id_idx").on(table.userId),
 }));
@@ -115,10 +115,10 @@ export const creditTransaction = pgTable("credit_transaction", {
 	amount: integer("amount").notNull(),
 	remainingAmount: integer("remaining_amount"),
 	paymentId: text("payment_id"), // field name is paymentId, but actually it's invoiceId
-	expirationDate: timestamp("expiration_date"),
-	expirationDateProcessedAt: timestamp("expiration_date_processed_at"),
-	createdAt: timestamp("created_at").notNull().defaultNow(),
-	updatedAt: timestamp("updated_at").notNull().defaultNow(),
+	expirationDate: timestamp("expiration_date", { withTimezone: true }),
+	expirationDateProcessedAt: timestamp("expiration_date_processed_at", { withTimezone: true }),
+	createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+	updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }, (table) => ({
 	creditTransactionUserIdIdx: index("credit_transaction_user_id_idx").on(table.userId),
 	creditTransactionTypeIdx: index("credit_transaction_type_idx").on(table.type),
@@ -133,3 +133,6 @@ export const imMallSsoTicket = pgTable("im_mall_sso_ticket", {
 }, (table) => ({
 	imMallSsoTicketUsedAtIdx: index("im_mall_sso_ticket_used_at_idx").on(table.usedAt),
 }));
+
+// 商品与 SKU（src/db/tables/goods.ts）
+export * from './tables/goods';
