@@ -9,6 +9,8 @@ export enum Routes {
 
   // 商品（订阅方案与积分包）
   Pricing = '/pricing',
+  // 商城商品列表（SSO 后的默认落地页）
+  Goods = '/goods',
 
   // auth routes
   Sso = '/auth/im-sso',

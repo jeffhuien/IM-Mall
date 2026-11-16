@@ -16,8 +16,13 @@ export function useNavbarLinks(): NestedMenuItem[] {
 
   return [
     {
-      title: t('pricing.title'),
+      title: t('member.title'),
       href: Routes.Pricing,
+      external: false,
+    },
+    {
+      title: t('shop.title'),
+      href: Routes.Goods,
       external: false,
     },
   ];

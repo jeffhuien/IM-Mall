@@ -1,11 +1,9 @@
 'use client';
 
 import Container from '@/components/layout/container';
-import { Logo } from '@/components/layout/logo';
-import { ModeSwitcher } from '@/components/layout/mode-switcher';
+import { CreditsBalanceButton } from '@/components/layout/credits-balance-button';
+// import { Logo } from '@/components/layout/logo';
 import { NavbarMobile } from '@/components/layout/navbar-mobile';
-import { UserButton } from '@/components/layout/user-button';
-import { buttonVariants } from '@/components/ui/button';
 import {
   NavigationMenu,
   NavigationMenuContent,
@@ -18,14 +16,8 @@ import {
 import { useNavbarLinks } from '@/config/navbar-config';
 import { useScroll } from '@/hooks/use-scroll';
 import { LocaleLink, useLocalePathname } from '@/i18n/navigation';
-import { authClient } from '@/lib/auth-client';
 import { cn } from '@/lib/utils';
-import { Routes } from '@/routes';
 import { ArrowUpRightIcon } from 'lucide-react';
-import { useTranslations } from 'next-intl';
-import { useEffect, useState } from 'react';
-import { Skeleton } from '../ui/skeleton';
-import LocaleSwitcher from './locale-switcher';
 
 interface NavBarProps {
   scroll?: boolean;
@@ -41,18 +33,9 @@ const customNavigationMenuTriggerStyle = cn(
 );
 
 export function Navbar({ scroll }: NavBarProps) {
-  const t = useTranslations();
   const scrolled = useScroll(50);
   const menuLinks = useNavbarLinks();
   const localePathname = useLocalePathname();
-  const [mounted, setMounted] = useState(false);
-  const { data: session, isPending } = authClient.useSession();
-  const currentUser = session?.user;
-  // console.log(`Navbar, user:`, user);
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
 
   return (
     <section
@@ -69,17 +52,17 @@ export function Navbar({ scroll }: NavBarProps) {
         {/* desktop navbar */}
         <nav className="hidden lg:flex">
           {/* logo and name */}
-          <div className="flex items-center">
+          {/* <div className="flex items-center">
             <LocaleLink href="/" className="flex items-center space-x-2">
               <Logo />
               <span className="text-xl font-semibold">
                 {t('Metadata.name')}
               </span>
             </LocaleLink>
-          </div>
+          </div> */}
 
           {/* menu links */}
-          <div className="flex-1 flex items-center justify-center space-x-2">
+          <div className="flex-1 flex items-center justify-start space-x-2">
             <NavigationMenu className="relative">
               <NavigationMenuList className="flex items-center">
                 {menuLinks?.map((item, index) =>
@@ -214,29 +197,11 @@ export function Navbar({ scroll }: NavBarProps) {
             </NavigationMenu>
           </div>
 
-          {/* navbar right show sign in or user */}
+          {/* navbar right: credits, theme and locale */}
           <div className="flex items-center gap-x-4">
-            {!mounted || isPending ? (
-              <Skeleton className="size-8 border rounded-full" />
-            ) : currentUser ? (
-              <>
-                {/* <CreditsBalanceButton /> */}
-                <UserButton user={currentUser} />
-              </>
-            ) : (
-              <LocaleLink
-                href={Routes.Sso}
-                className={cn(
-                  buttonVariants({ variant: 'outline', size: 'sm' }),
-                  'cursor-pointer'
-                )}
-              >
-                {t('Common.login')}
-              </LocaleLink>
-            )}
-
-            <ModeSwitcher />
-            <LocaleSwitcher />
+            <CreditsBalanceButton />
+            {/* <ModeSwitcher />
+            <LocaleSwitcher /> */}
           </div>
         </nav>
 

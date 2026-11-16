@@ -45,6 +45,17 @@
       "descending": "Desc"
     }
   },
+  "GoodsPage": {
+    "title": "All Goods",
+    "description": "Browse all available goods",
+    "subtitle": "Discover something you like",
+    "empty": "No goods available",
+    "pagination": {
+      "previous": "Previous",
+      "next": "Next",
+      "status": "Page {page} of {total}"
+    }
+  },
   "PricingPage": {
     "title": "Pricing",
     "description": "Choose the plan that works best for you",
@@ -315,6 +326,12 @@
       },
       "pricing": {
         "title": "Pricing"
+      },
+      "member": {
+        "title": "Member"
+      },
+      "shop": {
+        "title": "Shop"
       },
       "blog": {
         "title": "Blog"

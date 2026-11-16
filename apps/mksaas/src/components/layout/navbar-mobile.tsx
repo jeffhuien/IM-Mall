@@ -1,6 +1,7 @@
 'use client';
 
 import LocaleSelector from '@/components/layout/locale-selector';
+import { CreditsBalanceButton } from '@/components/layout/credits-balance-button';
 import { Logo } from '@/components/layout/logo';
 import { ModeSwitcherHorizontal } from '@/components/layout/mode-switcher-horizontal';
 import { Button, buttonVariants } from '@/components/ui/button';
@@ -26,8 +27,6 @@ import { useTranslations } from 'next-intl';
 import * as React from 'react';
 import { useEffect, useState } from 'react';
 import { RemoveScroll } from 'react-remove-scroll';
-import { Skeleton } from '../ui/skeleton';
-import { UserButtonMobile } from './user-button-mobile';
 
 export function NavbarMobile({
   className,
@@ -88,17 +87,9 @@ export function NavbarMobile({
           <span className="text-xl font-semibold">{t('Metadata.name')}</span>
         </LocaleLink>
 
-        {/* navbar right shows menu icon and user button */}
+        {/* navbar right shows credits and menu icon */}
         <div className="flex items-center justify-end gap-4">
-          {/* show user button if user is logged in */}
-          {isPending ? (
-            <Skeleton className="size-8 border rounded-full" />
-          ) : currentUser ? (
-            <>
-              {/* <CreditsBalanceButton /> */}
-              <UserButtonMobile user={currentUser} />
-            </>
-          ) : null}
+          <CreditsBalanceButton />
 
           <Button
             variant="ghost"

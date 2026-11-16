@@ -45,6 +45,17 @@
       "descending": "降序"
     }
   },
+  "GoodsPage": {
+    "title": "全部商品",
+    "description": "浏览全部在售商品",
+    "subtitle": "挑选你喜欢的商品",
+    "empty": "暂无在售商品",
+    "pagination": {
+      "previous": "上一页",
+      "next": "下一页",
+      "status": "第 {page} / {total} 页"
+    }
+  },
   "PricingPage": {
     "title": "价格",
     "description": "选择最适合您的付费计划",
@@ -315,6 +326,12 @@
       },
       "pricing": {
         "title": "价格"
+      },
+      "member": {
+        "title": "会员"
+      },
+      "shop": {
+        "title": "商城"
       },
       "blog": {
         "title": "博客"

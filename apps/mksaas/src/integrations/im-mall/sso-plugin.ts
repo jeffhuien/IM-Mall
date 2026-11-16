@@ -1,5 +1,6 @@
 import { getDb } from '@/db';
 import { imMallSsoTicket } from '@/db/schema';
+import { Routes } from '@/routes';
 import type { BetterAuthPlugin, User } from 'better-auth';
 import { createAuthEndpoint } from 'better-auth/api';
 import { setSessionCookie } from 'better-auth/cookies';
@@ -107,7 +108,7 @@ export function imMallSsoPlugin(): BetterAuthPlugin {
           return ctx.json({
             ok: true,
             userId: user.id,
-            redirect: process.env.IM_MALL_SSO_REDIRECT || '/',
+            redirect: process.env.IM_MALL_SSO_REDIRECT || Routes.Goods,
           });
         }
       ),
