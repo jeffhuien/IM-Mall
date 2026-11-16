@@ -14,8 +14,12 @@ export function CreditsBalanceButton() {
     return null;
   }
 
-  const { data: balance = 0, isLoading, isFetching, refetch } =
-    useCreditBalance();
+  const {
+    data: balance = 0,
+    isLoading,
+    isFetching,
+    refetch,
+  } = useCreditBalance();
 
   return (
     <Button

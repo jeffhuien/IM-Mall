@@ -22,7 +22,7 @@ export default function ClarityAnalytics() {
     <Script
       id="microsoft-clarity-init"
       strategy="afterInteractive"
-      // biome-ignore lint/security/noDangerouslySetInnerHtml: <explanation>
+      // biome-ignore lint/security/noDangerouslySetInnerHtml: 注入的是 Microsoft Clarity 官方初始化脚本，内容固定
       dangerouslySetInnerHTML={{
         __html: `
                 (function(c,l,a,r,i,t,y){

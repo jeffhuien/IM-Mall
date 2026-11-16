@@ -1,7 +1,7 @@
 'use client';
 
-import LocaleSelector from '@/components/layout/locale-selector';
 import { CreditsBalanceButton } from '@/components/layout/credits-balance-button';
+import LocaleSelector from '@/components/layout/locale-selector';
 import { Logo } from '@/components/layout/logo';
 import { ModeSwitcherHorizontal } from '@/components/layout/mode-switcher-horizontal';
 import { Button, buttonVariants } from '@/components/ui/button';

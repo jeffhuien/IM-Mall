@@ -1,5 +1,9 @@
 {
   // 前端文件统一用 oxfmt（读取根目录 .oxfmtrc.json），与 pnpm fmt 结果一致。
+  // Biome 只在 apps/mksaas 生效：根目录 biome.json 是不启用 linter/formatter/assist 的占位配置，
+  // 真正的规则在 apps/mksaas/biome.json。不在这里写 "biome.enabled": false ——
+  // 直接打开仓库根目录（单根）时它会把 mk 里的 Biome 一起关掉。
+  "biome.requireConfiguration": true,
   "[vue]": { "editor.defaultFormatter": "oxc.oxc-vscode" },
   "[typescript]": { "editor.defaultFormatter": "oxc.oxc-vscode" },
   "[javascript]": { "editor.defaultFormatter": "oxc.oxc-vscode" },

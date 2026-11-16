@@ -1,6 +1,8 @@
 {
   // apps/mksaas 用它自己的 Biome（读取本目录 biome.json：单引号、行宽 80）格式化和整理 import，
   // 与仓库其他部分的 oxfmt 分开。需要通过根目录的 im-mall-platform.code-workspace 打开才生效。
+  "biome.enabled": true,
+  "biome.requireConfiguration": true,
   "[typescript]": { "editor.defaultFormatter": "biomejs.biome" },
   "[typescriptreact]": { "editor.defaultFormatter": "biomejs.biome" },
   "[javascript]": { "editor.defaultFormatter": "biomejs.biome" },
