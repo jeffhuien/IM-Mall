@@ -27,7 +27,7 @@ export function constructMetadata({
   title = title || defaultMessages.Metadata.title;
   description = description || defaultMessages.Metadata.description;
   image = image || websiteConfig.metadata.images?.ogImage;
-  const ogImageUrl = getImageUrl(image || '');
+  const ogImageUrl = image ? getImageUrl(image).toString() : undefined;
 
   // Generate canonical URL from pathname and locale
   const canonicalUrl =
@@ -55,17 +55,17 @@ export function constructMetadata({
       title,
       description,
       siteName: defaultMessages.Metadata.name,
-      images: [ogImageUrl.toString()],
+      ...(ogImageUrl ? { images: [ogImageUrl] } : {}),
     },
     twitter: {
       card: 'summary_large_image',
       title,
       description,
-      images: [ogImageUrl.toString()],
+      ...(ogImageUrl ? { images: [ogImageUrl] } : {}),
       site: getBaseUrl(),
     },
     icons: {
-      icon: '/favicon.ico',
+      icon: '/favicon-32x32.png',
       shortcut: '/favicon-32x32.png',
       apple: '/apple-touch-icon.png',
     },

@@ -71,22 +71,22 @@
     }
   },
   "PricingPage": {
-    "title": "价格",
-    "description": "选择最适合您的付费计划",
-    "subtitle": "选择最适合您的付费计划",
+    "title": "会员方案",
+    "description": "好友上限、群聊权限、聊天机器人和商品折扣，按需选择",
+    "subtitle": "选择适合你的聊天与购物权益",
     "monthly": "月付",
     "yearly": "年付",
     "PricingCard": {
-      "freePrice": "$0",
+      "freePrice": "¥0",
       "perMonth": "/月",
       "perYear": "/年",
-      "popular": "热门",
+      "popular": "推荐",
       "currentPlan": "当前方案",
       "yourCurrentPlan": "您的当前方案",
-      "getStartedForFree": "开始免费使用",
-      "getLifetimeAccess": "开启终身会员",
-      "getStarted": "开始免费试用",
-      "notAvailable": "不可用",
+      "getStartedForFree": "使用免费方案",
+      "getLifetimeAccess": "购买终身会员",
+      "getStarted": "立即开通",
+      "notAvailable": "暂不可用",
       "daysTrial": "{days} 天试用期"
     },
     "CheckoutButton": {
@@ -96,46 +96,46 @@
   },
   "PricePlans": {
     "free": {
-      "name": "免费版",
-      "description": "适用于个人使用的基本功能",
+      "name": "免费会员",
+      "description": "基础聊天与购物权益",
       "features": {
-        "feature-1": "最多3个项目",
-        "feature-2": "1GB存储空间",
-        "feature-3": "基础分析功能",
-        "feature-4": "社区支持"
+        "feature-1": "好友上限 50 人",
+        "feature-2": "可创建 1 个群聊",
+        "feature-3": "群成员上限 50 人",
+        "feature-4": "商品享 98 折"
       },
       "limits": {
-        "limit-1": "不支持自定义域名",
-        "limit-2": "不支持自定义品牌",
-        "limit-3": "不支持终身更新"
+        "limit-1": "无群管理权限（禁言、踢人、公告）",
+        "limit-2": "聊天机器人每月仅 10 次",
+        "limit-3": "不支持创建多个群聊"
       }
     },
     "pro": {
-      "name": "专业版",
-      "description": "专业人士的高级功能",
+      "name": "高级会员",
+      "description": "畅聊无忧，购物更省",
       "features": {
-        "feature-1": "无限项目",
-        "feature-2": "10GB存储空间",
-        "feature-3": "高级分析功能",
-        "feature-4": "优先支持",
-        "feature-5": "自定义域名"
+        "feature-1": "好友上限 500 人",
+        "feature-2": "可创建 10 个群聊",
+        "feature-3": "群成员上限 500 人",
+        "feature-4": "完整群管理：禁言、踢人、群公告",
+        "feature-5": "聊天机器人 1000 次/月，商品享 95 折"
       },
       "limits": {
-        "limit-1": "不支持自定义品牌",
-        "limit-2": "不支持终身更新"
+        "limit-1": "不支持群数据统计",
+        "limit-2": "不含终身买断权益"
       }
     },
     "lifetime": {
-      "name": "终身版",
-      "description": "一次性付款获得所有高级功能",
+      "name": "终身会员",
+      "description": "一次付费，永久解锁全部权益",
       "features": {
-        "feature-1": "所有专业版功能",
-        "feature-2": "100GB存储空间",
-        "feature-3": "专属支持",
-        "feature-4": "企业级安全",
-        "feature-5": "高级集成",
-        "feature-6": "自定义品牌",
-        "feature-7": "终身更新"
+        "feature-1": "好友无上限",
+        "feature-2": "群聊数量无限制",
+        "feature-3": "群成员上限 2000 人",
+        "feature-4": "完整群管理 + 群数据统计",
+        "feature-5": "聊天机器人无限次，优先响应",
+        "feature-6": "商品享 9 折",
+        "feature-7": "一次付费，永久有效"
       }
     }
   },

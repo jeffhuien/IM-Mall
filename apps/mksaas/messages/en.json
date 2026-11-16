@@ -71,22 +71,22 @@
     }
   },
   "PricingPage": {
-    "title": "Pricing",
-    "description": "Choose the plan that works best for you",
-    "subtitle": "Choose the plan that works best for you",
+    "title": "Membership",
+    "description": "Friend limits, group permissions, chatbot access and goods discounts — pick what you need",
+    "subtitle": "Choose the chat and shopping benefits that fit you",
     "monthly": "Monthly",
     "yearly": "Yearly",
     "PricingCard": {
-      "freePrice": "$0",
-      "perMonth": "/month",
-      "perYear": "/year",
+      "freePrice": "¥0",
+      "perMonth": "/mo",
+      "perYear": "/yr",
       "popular": "Popular",
-      "currentPlan": "Current Plan",
-      "yourCurrentPlan": "Your Current Plan",
-      "getStartedForFree": "Get Started For Free",
-      "getLifetimeAccess": "Get Lifetime Access",
-      "getStarted": "Get Started",
-      "notAvailable": "Not Available",
+      "currentPlan": "Current plan",
+      "yourCurrentPlan": "Your current plan",
+      "getStartedForFree": "Use free plan",
+      "getLifetimeAccess": "Get lifetime access",
+      "getStarted": "Subscribe now",
+      "notAvailable": "Not available",
       "daysTrial": "{days}-day free trial"
     },
     "CheckoutButton": {
@@ -97,45 +97,45 @@
   "PricePlans": {
     "free": {
       "name": "Free",
-      "description": "Basic features for personal use",
+      "description": "Basic chat and shopping benefits",
       "features": {
-        "feature-1": "Up to 3 projects",
-        "feature-2": "1 GB storage",
-        "feature-3": "Basic analytics",
-        "feature-4": "Community support"
+        "feature-1": "Up to 50 friends",
+        "feature-2": "Create 1 group chat",
+        "feature-3": "Up to 50 members per group",
+        "feature-4": "2% off goods"
       },
       "limits": {
-        "limit-1": "Custom domains",
-        "limit-2": "Custom branding",
-        "limit-3": "Lifetime updates"
+        "limit-1": "No group management (mute, kick, announcements)",
+        "limit-2": "10 chatbot messages per month",
+        "limit-3": "Only one group chat"
       }
     },
     "pro": {
       "name": "Pro",
-      "description": "Advanced features for professionals",
+      "description": "Chat freely and save more",
       "features": {
-        "feature-1": "Unlimited projects",
-        "feature-2": "10 GB storage",
-        "feature-3": "Advanced analytics",
-        "feature-4": "Priority support",
-        "feature-5": "Custom domains"
+        "feature-1": "Up to 500 friends",
+        "feature-2": "Create up to 10 group chats",
+        "feature-3": "Up to 500 members per group",
+        "feature-4": "Full group management: mute, kick, announcements",
+        "feature-5": "1,000 chatbot messages per month, 5% off goods"
       },
       "limits": {
-        "limit-1": "Custom branding",
-        "limit-2": "Lifetime updates"
+        "limit-1": "No group analytics",
+        "limit-2": "No lifetime ownership"
       }
     },
     "lifetime": {
       "name": "Lifetime",
-      "description": "Premium features with one-time payment",
+      "description": "Pay once, unlock everything forever",
       "features": {
-        "feature-1": "All Pro features",
-        "feature-2": "100 GB storage",
-        "feature-3": "Dedicated support",
-        "feature-4": "Enterprise-grade security",
-        "feature-5": "Advanced integrations",
-        "feature-6": "Custom branding",
-        "feature-7": "Lifetime updates"
+        "feature-1": "Unlimited friends",
+        "feature-2": "Unlimited group chats",
+        "feature-3": "Up to 2,000 members per group",
+        "feature-4": "Full group management + group analytics",
+        "feature-5": "Unlimited chatbot messages, priority response",
+        "feature-6": "10% off goods",
+        "feature-7": "One-time payment, valid forever"
       }
     }
   },

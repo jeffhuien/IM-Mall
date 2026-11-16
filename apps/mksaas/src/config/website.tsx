@@ -20,7 +20,6 @@ export const websiteConfig: WebsiteConfig = {
   },
   metadata: {
     images: {
-      ogImage: '/og.png',
       logoLight: '/logo.png',
       logoDark: '/logo-dark.png',
     },
@@ -103,14 +102,14 @@ export const websiteConfig: WebsiteConfig = {
             type: PaymentTypes.SUBSCRIPTION,
             priceId: process.env.NEXT_PUBLIC_STRIPE_PRICE_PRO_MONTHLY!,
             amount: 990,
-            currency: 'USD',
+            currency: 'CNY',
             interval: PlanIntervals.MONTH,
           },
           {
             type: PaymentTypes.SUBSCRIPTION,
             priceId: process.env.NEXT_PUBLIC_STRIPE_PRICE_PRO_YEARLY!,
             amount: 9900,
-            currency: 'USD',
+            currency: 'CNY',
             interval: PlanIntervals.YEAR,
           },
         ],
@@ -130,7 +129,7 @@ export const websiteConfig: WebsiteConfig = {
             type: PaymentTypes.ONE_TIME,
             priceId: process.env.NEXT_PUBLIC_STRIPE_PRICE_LIFETIME!,
             amount: 19900,
-            currency: 'USD',
+            currency: 'CNY',
             allowPromotionCode: true,
           },
         ],
@@ -161,7 +160,7 @@ export const websiteConfig: WebsiteConfig = {
         price: {
           priceId: process.env.NEXT_PUBLIC_STRIPE_PRICE_CREDITS_BASIC!,
           amount: 990,
-          currency: 'USD',
+          currency: 'CNY',
           allowPromotionCode: true,
         },
       },
@@ -173,7 +172,7 @@ export const websiteConfig: WebsiteConfig = {
         price: {
           priceId: process.env.NEXT_PUBLIC_STRIPE_PRICE_CREDITS_STANDARD!,
           amount: 1490,
-          currency: 'USD',
+          currency: 'CNY',
           allowPromotionCode: true,
         },
       },
@@ -185,7 +184,7 @@ export const websiteConfig: WebsiteConfig = {
         price: {
           priceId: process.env.NEXT_PUBLIC_STRIPE_PRICE_CREDITS_PREMIUM!,
           amount: 3990,
-          currency: 'USD',
+          currency: 'CNY',
           allowPromotionCode: true,
         },
       },
@@ -197,7 +196,7 @@ export const websiteConfig: WebsiteConfig = {
         price: {
           priceId: process.env.NEXT_PUBLIC_STRIPE_PRICE_CREDITS_ENTERPRISE!,
           amount: 6990,
-          currency: 'USD',
+          currency: 'CNY',
           allowPromotionCode: true,
         },
       },

@@ -5,11 +5,13 @@
  * @returns Formatted price string
  */
 export function formatPrice(price: number, currency: string): string {
-  const formatter = new Intl.NumberFormat('en-US', {
-    style: 'currency',
-    currency,
-    minimumFractionDigits: 0,
-  });
+  const formatter = new Intl.NumberFormat(
+    currency === 'CNY' ? 'zh-CN' : 'en-US',
+    {
+      style: 'currency',
+      currency,
+    }
+  );
 
   return formatter.format(price / 100); // Convert from cents to dollars
 }
