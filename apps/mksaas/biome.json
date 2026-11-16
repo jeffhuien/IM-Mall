@@ -92,6 +92,9 @@
         "noSvgWithoutTitle": "off",
         "useKeyWithClickEvents": "off",
         "noStaticElementInteractions": "off"
+      },
+      "performance": {
+        "noImgElement": "off"
       }
     },
     "includes": [

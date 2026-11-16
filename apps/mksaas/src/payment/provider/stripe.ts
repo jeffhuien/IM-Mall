@@ -826,7 +826,7 @@ export class StripeProvider implements PaymentProvider {
     const amount = invoice.amount_paid ? invoice.amount_paid / 100 : 0;
     await addCredits({
       userId: paymentRecord.userId,
-      amount: Number.parseInt(credits),
+      amount: Number.parseInt(credits, 10),
       type: CREDIT_TRANSACTION_TYPE.PURCHASE_PACKAGE,
       description: `+${credits} credits for package ${packageId} ($${amount.toLocaleString()})`,
       paymentId: invoice.id,

@@ -15,6 +15,7 @@ const DEFAULT_THEME = websiteConfig.ui.theme?.defaultTheme ?? 'default';
 function setThemeCookie(theme: string) {
   if (typeof window === 'undefined') return;
 
+  // biome-ignore lint/suspicious/noDocumentCookie: 主题需要同步写入 cookie 供服务端读取，Cookie Store API 是异步的
   document.cookie = `${COOKIE_NAME}=${theme}; path=/; max-age=31536000; SameSite=Lax; ${
     window.location.protocol === 'https:' ? 'Secure;' : ''
   }`;
