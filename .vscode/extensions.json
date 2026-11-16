@@ -1,3 +1,3 @@
 {
-  "recommendations": ["oxc.oxc-vscode", "Vue.volar", "charliermarsh.ruff", "biomejs.biome"]
+  "recommendations": ["oxc.oxc-vscode", "Vue.volar", "charliermarsh.ruff", "biomejs.biome", "lokalise.i18n-ally"]
 }

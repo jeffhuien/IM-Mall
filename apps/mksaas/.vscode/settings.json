@@ -10,5 +10,18 @@
   "[css]": { "editor.defaultFormatter": "biomejs.biome" },
   "editor.codeActionsOnSave": {
     "source.organizeImports.biome": "explicit"
-  }
+  },
+  // i18n Ally 读取本语言的 messages（多根工作区里 mksaas 是独立文件夹，
+  // 不会继承根目录 .vscode/settings.json 里的 localesPaths，所以这里单独配置）
+  "i18n-ally.localesPaths": ["messages"],
+  "i18n-ally.pathMatcher": "{locale}.json",
+  "i18n-ally.keystyle": "nested",
+  "i18n-ally.namespace": true,
+  "i18n-ally.defaultNamespace": "",
+  "i18n-ally.enabledFrameworks": ["next-intl"],
+  "i18n-ally.sourceLanguage": "zh",
+  "i18n-ally.displayLanguage": "zh",
+  // Tailwind CSS IntelliSense 的规范类名建议（如 w-[16px] → w-4）只是提示，
+  // 不作为项目规范；关掉避免干扰。
+  "tailwindCSS.lint.suggestCanonicalClasses": "ignore"
 }

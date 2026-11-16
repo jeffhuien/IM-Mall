@@ -17,5 +17,14 @@
     "editor.defaultFormatter": "charliermarsh.ruff",
     "editor.codeActionsOnSave": { "source.organizeImports.ruff": "explicit" }
   },
-  "i18n-ally.localesPaths": ["apps/mksaas/messages", "apps/mksaas/src/i18n", "apps/server/app/modules/messages"]
+  "i18n-ally.localesPaths": ["apps/mksaas/messages"],
+  "i18n-ally.pathMatcher": "{locale}.json",
+  "i18n-ally.keystyle": "nested",
+  "i18n-ally.namespace": true,
+  "i18n-ally.defaultNamespace": "",
+  "i18n-ally.enabledFrameworks": ["next-intl"],
+  "i18n-ally.sourceLanguage": "zh",
+  "i18n-ally.displayLanguage": "zh",
+  // Tailwind 只在 apps/mksaas 里用；关掉规范类名建议提示
+  "tailwindCSS.lint.suggestCanonicalClasses": "ignore"
 }
