@@ -2,10 +2,7 @@
 
 import { getDb } from '@/db';
 import { goods, goodsSku } from '@/db/schema';
-import {
-  goodsBaseSchema,
-  goodsUpdateSkuInputSchema,
-} from '@/lib/goods-schema';
+import { goodsBaseSchema, goodsUpdateSkuInputSchema } from '@/lib/goods-schema';
 import { adminActionClient } from '@/lib/safe-action';
 import { and, eq, inArray } from 'drizzle-orm';
 import { z } from 'zod';
@@ -69,7 +66,10 @@ export const updateGoodsAction = adminActionClient
               .update(goodsSku)
               .set(values)
               .where(
-                and(eq(goodsSku.id, sku.id), eq(goodsSku.goodsId, parsedInput.id))
+                and(
+                  eq(goodsSku.id, sku.id),
+                  eq(goodsSku.goodsId, parsedInput.id)
+                )
               );
           } else {
             await tx
@@ -95,7 +95,8 @@ export const updateGoodsAction = adminActionClient
       console.error('update goods error:', error);
       return {
         success: false,
-        error: error instanceof Error ? error.message : 'Failed to update goods',
+        error:
+          error instanceof Error ? error.message : 'Failed to update goods',
       };
     }
   });

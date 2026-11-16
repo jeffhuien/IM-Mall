@@ -1,7 +1,8 @@
-import Container from '@/components/layout/container';
 import { GoodsGrid } from '@/components/goods/goods-grid';
 import { GoodsPagination } from '@/components/goods/goods-pagination';
+import Container from '@/components/layout/container';
 import { PUBLIC_GOODS_PAGE_SIZE, getActiveGoods } from '@/lib/goods-query';
+import { getTranslations } from 'next-intl/server';
 
 interface GoodsListPageProps {
   searchParams: Promise<{ page?: string }>;
@@ -13,6 +14,7 @@ interface GoodsListPageProps {
 export default async function GoodsListPage({
   searchParams,
 }: GoodsListPageProps) {
+  const t = await getTranslations('GoodsPage');
   const { page: pageParam } = await searchParams;
   const requestedPage = Number(pageParam);
   const page =
@@ -25,6 +27,14 @@ export default async function GoodsListPage({
 
   return (
     <Container className="mt-8 flex max-w-6xl flex-col gap-10 px-4">
+      <div className="space-y-3">
+        <h1 className="text-center text-3xl font-bold tracking-tight">
+          {t('title')}
+        </h1>
+        <p className="text-muted-foreground text-center text-lg">
+          {t('subtitle')}
+        </p>
+      </div>
       <GoodsGrid goods={items} />
       <GoodsPagination
         page={Math.min(page, totalPages)}

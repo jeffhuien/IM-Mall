@@ -100,7 +100,11 @@ function SortHeader({ column, title }: { column: any; title: string }) {
 function StatusBadge({ status }: { status: string }) {
   const t = useTranslations('Dashboard.admin.goods');
   const variant =
-    status === 'active' ? 'default' : status === 'archived' ? 'outline' : 'secondary';
+    status === 'active'
+      ? 'default'
+      : status === 'archived'
+        ? 'outline'
+        : 'secondary';
   const label =
     status === 'active'
       ? t('status.active')
@@ -202,7 +206,8 @@ export function GoodsTable({
       id: 'actions',
       cell: ({ row }) => {
         const item = row.original;
-        const nextStatus: GoodsStatus = item.status === 'active' ? 'draft' : 'active';
+        const nextStatus: GoodsStatus =
+          item.status === 'active' ? 'draft' : 'active';
         return (
           <div className="flex justify-end">
             <DropdownMenu>
@@ -226,7 +231,8 @@ export function GoodsTable({
                     statusMutation.mutate(
                       { id: item.id, status: nextStatus },
                       {
-                        onSuccess: () => toast.success(t('actions.statusSuccess')),
+                        onSuccess: () =>
+                          toast.success(t('actions.statusSuccess')),
                         onError: (error) => toast.error(error.message),
                       }
                     )
@@ -333,7 +339,10 @@ export function GoodsTable({
             <TableBody>
               {loading ? (
                 <TableRow>
-                  <TableCell colSpan={columns.length} className="h-24 text-center">
+                  <TableCell
+                    colSpan={columns.length}
+                    className="h-24 text-center"
+                  >
                     {tTable('loading')}
                   </TableCell>
                 </TableRow>
@@ -342,14 +351,20 @@ export function GoodsTable({
                   <TableRow key={row.id} className="h-14">
                     {row.getVisibleCells().map((cell) => (
                       <TableCell key={cell.id} className="py-3">
-                        {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                        {flexRender(
+                          cell.column.columnDef.cell,
+                          cell.getContext()
+                        )}
                       </TableCell>
                     ))}
                   </TableRow>
                 ))
               ) : (
                 <TableRow>
-                  <TableCell colSpan={columns.length} className="h-24 text-center">
+                  <TableCell
+                    colSpan={columns.length}
+                    className="h-24 text-center"
+                  >
                     {tTable('noResults')}
                   </TableCell>
                 </TableRow>
@@ -361,7 +376,9 @@ export function GoodsTable({
         <div className="flex items-center justify-between px-4">
           <div className="flex w-full items-center gap-8 lg:w-fit">
             <div className="hidden items-center gap-2 lg:flex">
-              <span className="text-sm font-medium">{tTable('rowsPerPage')}</span>
+              <span className="text-sm font-medium">
+                {tTable('rowsPerPage')}
+              </span>
               <Select
                 value={`${pageSize}`}
                 onValueChange={(value) => {

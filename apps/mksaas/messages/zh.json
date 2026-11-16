@@ -54,6 +54,20 @@
       "previous": "上一页",
       "next": "下一页",
       "status": "第 {page} / {total} 页"
+    },
+    "detail": {
+      "back": "返回商品列表",
+      "colors": "颜色",
+      "sizes": "尺码",
+      "stock": "库存",
+      "inStock": "有货",
+      "outOfStock": "缺货",
+      "skuCode": "SKU 编码",
+      "buy": "立即购买",
+      "buyComingSoon": "购买功能即将上线",
+      "description": "商品详情",
+      "noDescription": "暂无商品描述",
+      "selectSpec": "请选择规格"
     }
   },
   "PricingPage": {

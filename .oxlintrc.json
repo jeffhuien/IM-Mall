@@ -27,5 +27,5 @@
       }
     }
   ],
-  "ignorePatterns": ["**/dist/**", "**/schema.d.ts"]
+  "ignorePatterns": ["**/dist/**", "**/schema.d.ts", "apps/mksaas/**"]
 }

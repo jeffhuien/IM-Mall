@@ -1,6 +1,6 @@
 import { getDb } from '@/db';
-import { goods } from '@/db/schema';
-import { desc, eq, sql } from 'drizzle-orm';
+import { goods, goodsSku } from '@/db/schema';
+import { and, asc, desc, eq, sql } from 'drizzle-orm';
 
 export const PUBLIC_GOODS_PAGE_SIZE = 12;
 
@@ -33,4 +33,26 @@ export async function getActiveGoods(
   ]);
 
   return { items, total };
+}
+
+/**
+ * 获取单个在售商品及启用的 SKU（公开页面使用）
+ */
+export async function getActiveGoodsDetail(id: string) {
+  const db = await getDb();
+
+  const [item] = await db
+    .select()
+    .from(goods)
+    .where(and(eq(goods.id, id), eq(goods.status, 'active')));
+
+  if (!item) return null;
+
+  const skus = await db
+    .select()
+    .from(goodsSku)
+    .where(and(eq(goodsSku.goodsId, id), eq(goodsSku.enabled, true)))
+    .orderBy(asc(goodsSku.createdAt));
+
+  return { ...item, skus };
 }

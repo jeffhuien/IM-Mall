@@ -22,7 +22,8 @@ export const deleteGoodsAction = adminActionClient
       console.error('delete goods error:', error);
       return {
         success: false,
-        error: error instanceof Error ? error.message : 'Failed to delete goods',
+        error:
+          error instanceof Error ? error.message : 'Failed to delete goods',
       };
     }
   });

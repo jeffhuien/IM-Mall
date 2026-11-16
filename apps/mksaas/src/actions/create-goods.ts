@@ -50,7 +50,8 @@ export const createGoodsAction = adminActionClient
       console.error('create goods error:', error);
       return {
         success: false,
-        error: error instanceof Error ? error.message : 'Failed to create goods',
+        error:
+          error instanceof Error ? error.message : 'Failed to create goods',
       };
     }
   });

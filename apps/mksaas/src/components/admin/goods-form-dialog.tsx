@@ -20,7 +20,11 @@ import {
 } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
-import { useCreateGoods, useGoodsDetail, useUpdateGoods } from '@/hooks/use-goods';
+import {
+  useCreateGoods,
+  useGoodsDetail,
+  useUpdateGoods,
+} from '@/hooks/use-goods';
 import { yuanToCents } from '@/lib/money';
 import type { GoodsStatus } from '@/types/goods';
 import { PlusIcon, TrashIcon } from 'lucide-react';
@@ -67,10 +71,7 @@ function buildCombinations(colors: string[], sizes: string[]) {
   );
 }
 
-function sameAttributes(
-  a: Record<string, string>,
-  b: Record<string, string>
-) {
+function sameAttributes(a: Record<string, string>, b: Record<string, string>) {
   const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
   for (const key of keys) {
     if ((a[key] ?? '') !== (b[key] ?? '')) return false;
@@ -306,14 +307,18 @@ export function GoodsFormDialog({
                 <SelectContent>
                   <SelectItem value="draft">{t('status.draft')}</SelectItem>
                   <SelectItem value="active">{t('status.active')}</SelectItem>
-                  <SelectItem value="archived">{t('status.archived')}</SelectItem>
+                  <SelectItem value="archived">
+                    {t('status.archived')}
+                  </SelectItem>
                 </SelectContent>
               </Select>
             </div>
           </div>
 
           <div className="flex flex-col gap-2">
-            <Label htmlFor="goods-description">{t('form.descriptionLabel')}</Label>
+            <Label htmlFor="goods-description">
+              {t('form.descriptionLabel')}
+            </Label>
             <Textarea
               id="goods-description"
               value={description}
@@ -368,7 +373,11 @@ export function GoodsFormDialog({
               </div>
             </div>
             <div className="flex gap-2">
-              <Button type="button" variant="secondary" onClick={handleGenerate}>
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={handleGenerate}
+              >
                 {t('form.generate')}
               </Button>
               {rows.length > 0 && (
@@ -382,7 +391,12 @@ export function GoodsFormDialog({
           <div className="flex flex-col gap-3">
             <div className="flex items-center justify-between">
               <p className="font-medium">{t('form.skuTitle')}</p>
-              <Button type="button" variant="outline" size="sm" onClick={handleAddRow}>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={handleAddRow}
+              >
                 <PlusIcon />
                 {t('form.addSku')}
               </Button>

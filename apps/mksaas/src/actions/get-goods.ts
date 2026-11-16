@@ -66,7 +66,10 @@ export const getGoodsAction = adminActionClient
           .orderBy(sortDirection(sortField))
           .limit(pageSize)
           .offset(offset),
-        db.select({ count: sql<number>`count(*)::int` }).from(goods).where(where),
+        db
+          .select({ count: sql<number>`count(*)::int` })
+          .from(goods)
+          .where(where),
       ]);
 
       return {

@@ -54,6 +54,20 @@
       "previous": "Previous",
       "next": "Next",
       "status": "Page {page} of {total}"
+    },
+    "detail": {
+      "back": "Back to goods",
+      "colors": "Color",
+      "sizes": "Size",
+      "stock": "Stock",
+      "inStock": "In stock",
+      "outOfStock": "Out of stock",
+      "skuCode": "SKU Code",
+      "buy": "Buy now",
+      "buyComingSoon": "Checkout is coming soon",
+      "description": "Details",
+      "noDescription": "No description",
+      "selectSpec": "Please select a specification"
     }
   },
   "PricingPage": {

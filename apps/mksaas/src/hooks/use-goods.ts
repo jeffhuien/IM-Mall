@@ -4,7 +4,7 @@ import { getGoodsAction } from '@/actions/get-goods';
 import { getGoodsDetailAction } from '@/actions/get-goods-detail';
 import { updateGoodsAction } from '@/actions/update-goods';
 import { updateGoodsStatusAction } from '@/actions/update-goods-status';
-import type { GoodsStatus, GoodsSkuInput } from '@/types/goods';
+import type { GoodsSkuInput, GoodsStatus } from '@/types/goods';
 import {
   keepPreviousData,
   useMutation,
