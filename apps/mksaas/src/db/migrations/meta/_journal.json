@@ -78,6 +78,20 @@
       "when": 1794817188562,
       "tag": "0010_wandering_tarot",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1794819161460,
+      "tag": "0011_broken_blonde_phantom",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1794821477227,
+      "tag": "0012_clean_doctor_doom",
+      "breakpoints": true
     }
   ]
 }

@@ -17,6 +17,7 @@ export enum Routes {
   // dashboard routes
   Dashboard = '/dashboard',
   AdminUsers = '/admin/users',
+  AdminGoods = '/admin/goods',
   SettingsProfile = '/settings/profile',
   SettingsBilling = '/settings/billing',
   SettingsCredits = '/settings/credits',
@@ -32,6 +33,7 @@ export enum Routes {
 export const protectedRoutes = [
   Routes.Dashboard,
   Routes.AdminUsers,
+  Routes.AdminGoods,
   Routes.SettingsProfile,
   Routes.SettingsBilling,
   Routes.SettingsCredits,

@@ -537,6 +537,80 @@
           "error": "Failed to unban user"
         },
         "close": "Close"
+      },
+      "goods": {
+        "title": "Goods",
+        "create": "New Goods",
+        "search": "Search goods...",
+        "columns": {
+          "name": "Name",
+          "price": "Price",
+          "status": "Status",
+          "skuCount": "SKUs",
+          "stock": "Stock",
+          "createdAt": "Created At"
+        },
+        "status": {
+          "draft": "Draft",
+          "active": "Active",
+          "archived": "Archived"
+        },
+        "actions": {
+          "openMenu": "Open menu",
+          "edit": "Edit",
+          "publish": "Publish",
+          "unpublish": "Unpublish",
+          "delete": "Delete",
+          "statusSuccess": "Status updated",
+          "deleteSuccess": "Goods deleted"
+        },
+        "delete": {
+          "title": "Delete goods",
+          "description": "Delete \"{name}\"? All of its SKUs will be deleted too.",
+          "cancel": "Cancel",
+          "confirm": "Delete"
+        },
+        "form": {
+          "createTitle": "New Goods",
+          "editTitle": "Edit Goods",
+          "description": "Goods information and SKU combinations",
+          "name": "Name",
+          "namePlaceholder": "e.g. Cotton T-shirt",
+          "price": "Base price (CNY)",
+          "priceHint": "Used when a SKU has no price",
+          "status": "Status",
+          "descriptionLabel": "Description",
+          "descriptionPlaceholder": "Goods description",
+          "image": "Cover image URL",
+          "imagePlaceholder": "https://example.com/image.jpg",
+          "specTitle": "Specifications",
+          "specHint": "Separate multiple values with commas, e.g. Red,Blue",
+          "colors": "Colors",
+          "colorsPlaceholder": "Red,Blue",
+          "sizes": "Sizes",
+          "sizesPlaceholder": "S,M,L",
+          "generate": "Generate SKUs",
+          "generatedCount": "{count} SKUs generated",
+          "skuTitle": "SKU List",
+          "addSku": "Add SKU",
+          "emptySkus": "No SKUs yet. Fill in the specs and generate, or add manually.",
+          "loading": "Loading...",
+          "skuCode": "SKU Code",
+          "spec": "Spec",
+          "skuPrice": "Price (CNY)",
+          "stock": "Stock",
+          "enabled": "Enabled",
+          "useBasePrice": "Use base price",
+          "nameRequired": "Please enter a name",
+          "skuRequired": "At least one SKU is required",
+          "skuCodeRequired": "SKU code is required",
+          "createSuccess": "Goods created",
+          "updateSuccess": "Goods updated",
+          "saveError": "Failed to save",
+          "save": "Save",
+          "saving": "Saving...",
+          "cancel": "Cancel"
+        }
       }
     },
     "settings": {

@@ -14,6 +14,8 @@ export const goods = pgTable('goods', {
   name: text('name').notNull(),
   price: integer('price').notNull().default(0), // 基准价，单位：分；SKU 未单独定价时使用
   description: text('description'),
+  image: text('image'), // 封面图 URL
+  status: text('status').notNull().default('draft'), // draft | active | archived
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 }, (table) => [

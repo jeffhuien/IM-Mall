@@ -537,6 +537,80 @@
           "error": "解除封禁失败"
         },
         "close": "关闭"
+      },
+      "goods": {
+        "title": "商品管理",
+        "create": "新建商品",
+        "search": "搜索商品...",
+        "columns": {
+          "name": "商品名称",
+          "price": "价格",
+          "status": "状态",
+          "skuCount": "SKU 数",
+          "stock": "库存",
+          "createdAt": "创建时间"
+        },
+        "status": {
+          "draft": "草稿",
+          "active": "已上架",
+          "archived": "已归档"
+        },
+        "actions": {
+          "openMenu": "打开菜单",
+          "edit": "编辑",
+          "publish": "上架",
+          "unpublish": "下架",
+          "delete": "删除",
+          "statusSuccess": "状态已更新",
+          "deleteSuccess": "商品已删除"
+        },
+        "delete": {
+          "title": "删除商品",
+          "description": "确定删除「{name}」吗？该商品的 SKU 也会一起删除。",
+          "cancel": "取消",
+          "confirm": "删除"
+        },
+        "form": {
+          "createTitle": "新建商品",
+          "editTitle": "编辑商品",
+          "description": "商品信息和规格组合（SKU）",
+          "name": "商品名称",
+          "namePlaceholder": "例如：纯棉 T 恤",
+          "price": "基础价格（元）",
+          "priceHint": "SKU 未单独定价时使用",
+          "status": "状态",
+          "descriptionLabel": "描述",
+          "descriptionPlaceholder": "商品描述",
+          "image": "封面图 URL",
+          "imagePlaceholder": "https://example.com/image.jpg",
+          "specTitle": "规格",
+          "specHint": "用逗号分隔多个值，例如：红,蓝",
+          "colors": "颜色",
+          "colorsPlaceholder": "红,蓝",
+          "sizes": "尺码",
+          "sizesPlaceholder": "S,M,L",
+          "generate": "生成 SKU",
+          "generatedCount": "已生成 {count} 个 SKU",
+          "skuTitle": "SKU 列表",
+          "addSku": "添加 SKU",
+          "emptySkus": "还没有 SKU，请先填写规格并生成，或手动添加",
+          "loading": "加载中...",
+          "skuCode": "SKU 编码",
+          "spec": "规格",
+          "skuPrice": "价格（元）",
+          "stock": "库存",
+          "enabled": "启用",
+          "useBasePrice": "使用基础价",
+          "nameRequired": "请填写商品名称",
+          "skuRequired": "至少需要一个 SKU",
+          "skuCodeRequired": "SKU 编码不能为空",
+          "createSuccess": "商品已创建",
+          "updateSuccess": "商品已更新",
+          "saveError": "保存失败",
+          "save": "保存",
+          "saving": "保存中...",
+          "cancel": "取消"
+        }
       }
     },
     "settings": {

@@ -64,8 +64,8 @@ export default async function LocaleLayout({
               {children}
 
               <Toaster richColors position="top-right" offset={64} />
-              <TailwindIndicator />
-              <Analytics />
+              {/* <TailwindIndicator /> */}
+              {/* <Analytics /> */}
             </Providers>
           </NextIntlClientProvider>
         </NuqsAdapter>
