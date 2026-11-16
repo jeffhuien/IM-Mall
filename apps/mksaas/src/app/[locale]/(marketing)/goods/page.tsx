@@ -26,7 +26,7 @@ export default async function GoodsListPage({
   const totalPages = Math.max(1, Math.ceil(total / PUBLIC_GOODS_PAGE_SIZE));
 
   return (
-    <Container className="mt-8 flex max-w-6xl flex-col gap-10 px-4">
+    <Container className="mt-8 flex max-w-6xl flex-col gap-10 px-4 pb-2">
       <div className="space-y-3">
         <h1 className="text-center text-3xl font-bold tracking-tight">
           {t('title')}
