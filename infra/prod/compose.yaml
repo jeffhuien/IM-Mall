@@ -37,11 +37,10 @@ services:
       MAIN_ADDRESS: ${MAIN_ADDRESS}
       MALL_ADDRESS: ${MALL_ADDRESS}
     ports:
-      - "80:80"
-      - "443:443"
-      - "443:443/udp"
-      # IP 冒烟测试时用；正式域名模式可以删除这一行并关闭防火墙 8080。
-      - "8080:8080"
+      # 服务器 80/443 已被其他服务占用，改用非标准端口。
+      # 如果以后让 Caddy 自己终止 HTTPS，再启用 8443 并把现有证书挂进容器。
+      - "8088:8088"
+      - "8081:8081"
     volumes:
       - caddy_data:/data
       - caddy_config:/config
