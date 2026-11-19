@@ -1,0 +1,234 @@
+# P1 生产部署：单机 Docker Compose + Caddy（docs/design/P1-07-部署.md）。
+# 使用：在 infra/prod 下准备 .env，然后 ./deploy.sh。
+# 数据库和 Redis 只在 Compose 网络内可达；只有 Caddy 发布宿主机端口。
+name: im-mall-prod
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+x-api-build: &api-build
+  build:
+    context: ../..
+    dockerfile: infra/prod/api.Dockerfile
+  image: im-mall-api:${IMAGE_TAG:-latest}
+
+x-mksaas-build: &mksaas-build
+  build:
+    context: ../..
+    dockerfile: infra/prod/mksaas.Dockerfile
+    args:
+      NEXT_PUBLIC_BASE_URL: ${MALL_PUBLIC_URL}
+      NEXT_PUBLIC_DEMO_WEBSITE: "false"
+  image: im-mall-mksaas:${IMAGE_TAG:-latest}
+
+services:
+  caddy:
+    build:
+      context: ../..
+      dockerfile: infra/prod/web-caddy.Dockerfile
+      args:
+        VITE_MALL_URL: ${MALL_PUBLIC_URL}
+    image: im-mall-caddy:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    environment:
+      MAIN_ADDRESS: ${MAIN_ADDRESS}
+      MALL_ADDRESS: ${MALL_ADDRESS}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+      # IP 冒烟测试时用；正式域名模式可以删除这一行并关闭防火墙 8080。
+      - "8080:8080"
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      api:
+        condition: service_healthy
+      mksaas:
+        condition: service_started
+    logging: *logging
+
+  api:
+    <<: *api-build
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      APP_ENV: production
+      LOG_FORMAT: json
+      DATABASE_URL: mysql+aiomysql://im_mall:${MYSQL_PASSWORD}@mysql:3306/im_mall?charset=utf8mb4
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
+      # 主站到商城的用户同步走内部网络，不绕公网和 Caddy。
+      MALL_BASE_URL: http://mksaas:3000
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      api-migrate:
+        condition: service_completed_successfully
+    expose:
+      - "8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    logging: *logging
+
+  api-migrate:
+    image: im-mall-api:${IMAGE_TAG:-latest}
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      APP_ENV: production
+      DATABASE_URL: mysql+aiomysql://im_mall:${MYSQL_PASSWORD}@mysql:3306/im_mall?charset=utf8mb4
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
+    command: ["alembic", "upgrade", "head"]
+    depends_on:
+      mysql:
+        condition: service_healthy
+    restart: "no"
+    logging: *logging
+
+  api-seed:
+    image: im-mall-api:${IMAGE_TAG:-latest}
+    profiles: ["seed"]
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      APP_ENV: production
+      DATABASE_URL: mysql+aiomysql://im_mall:${MYSQL_PASSWORD}@mysql:3306/im_mall?charset=utf8mb4
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
+      MALL_BASE_URL: http://mksaas:3000
+    command: ["python", "-m", "app.scripts.seed_demo_users"]
+    depends_on:
+      api-migrate:
+        condition: service_completed_successfully
+    restart: "no"
+    logging: *logging
+
+  mysql:
+    image: mysql:9.7
+    restart: unless-stopped
+    command:
+      - "--innodb-buffer-pool-size=256M"
+      - "--max-connections=100"
+      - "--character-set-server=utf8mb4"
+      - "--collation-server=utf8mb4_0900_ai_ci"
+    environment:
+      MYSQL_DATABASE: im_mall
+      MYSQL_USER: im_mall
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    logging: *logging
+
+  redis:
+    image: redis:8
+    restart: unless-stopped
+    command:
+      - "redis-server"
+      - "--appendonly"
+      - "yes"
+      - "--maxmemory"
+      - "100mb"
+      - "--maxmemory-policy"
+      - "noeviction"
+      - "--requirepass"
+      - "${REDIS_PASSWORD}"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    logging: *logging
+
+  mksaas:
+    <<: *mksaas-build
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://im_mall:${POSTGRES_PASSWORD}@postgres:5432/im_mall
+      NEXT_PUBLIC_BASE_URL: ${MALL_PUBLIC_URL}
+      IM_MALL_TRUSTED_ORIGINS: ${MAIN_PUBLIC_URL},${MALL_PUBLIC_URL}
+      IM_MALL_ALLOW_SELF_SIGNUP: "false"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mksaas-migrate:
+        condition: service_completed_successfully
+    expose:
+      - "3000"
+    logging: *logging
+
+  mksaas-migrate:
+    image: im-mall-mksaas:${IMAGE_TAG:-latest}
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATABASE_URL: postgresql://im_mall:${POSTGRES_PASSWORD}@postgres:5432/im_mall
+    command: ["pnpm", "--filter", "@im-mall/mksaas", "db:migrate"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+    logging: *logging
+
+  mksaas-seed:
+    image: im-mall-mksaas:${IMAGE_TAG:-latest}
+    profiles: ["seed"]
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATABASE_URL: postgresql://im_mall:${POSTGRES_PASSWORD}@postgres:5432/im_mall
+    command: ["node", "apps/mksaas/scripts/seed-goods.mjs"]
+    depends_on:
+      mksaas-migrate:
+        condition: service_completed_successfully
+    restart: "no"
+    logging: *logging
+
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: im_mall
+      POSTGRES_USER: im_mall
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U im_mall -d im_mall"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    logging: *logging
+
+volumes:
+  mysql_data:
+  redis_data:
+  postgres_data:
+  caddy_data:
+  caddy_config:

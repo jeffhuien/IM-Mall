@@ -154,6 +154,10 @@ infra/local/mysql-init/    容器首次初始化时执行的 SQL（创建测试�
 
 登录态按标签页隔离（refresh token 存在 sessionStorage）：同一浏览器的两个标签页可以分别登录不同账号，刷新页面保持登录，关闭标签页后需重新登录。要以另一个账号登录，请**新开标签页**，不要用浏览器的“复制标签页”：复制会连同 refresh token 一起复制，两个标签页轮流刷新会被判定为令牌复用，双双退出登录。
 
+## 生产部署
+
+单机 Docker Compose + Caddy 的主站与商城部署步骤见 [P1-07 部署方案](docs/design/P1-07-部署.md)，部署文件在 [infra/prod/](infra/prod/)。需要服务器、域名和 SMTP；域名就绪前只能做 HTTP/IP 冒烟测试。
+
 ## 环境变量（apps/server/.env）
 
 | 变量 | 必填 | 说明 |

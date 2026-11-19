@@ -1,0 +1,22 @@
+# 主站：Vue 静态文件 + /api 反向代理（含 Socket.IO 的 WebSocket 升级）
+{$MAIN_ADDRESS} {
+	encode zstd gzip
+	log
+
+	handle /api/* {
+		reverse_proxy api:8000
+	}
+
+	handle {
+		root * /srv/web
+		try_files {path} /index.html
+		file_server
+	}
+}
+
+# 商城：Next.js
+{$MALL_ADDRESS} {
+	encode zstd gzip
+	log
+	reverse_proxy mksaas:3000
+}
