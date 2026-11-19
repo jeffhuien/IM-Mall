@@ -1,3 +1,8 @@
+# 用 IP 访问时客户端不带 SNI；指定默认 SNI，才能选到 153.75.245.12 的证书。
+{
+	default_sni 153.75.245.12
+}
+
 # 主站：Vue 静态文件 + /api 反向代理（含 Socket.IO 的 WebSocket 升级）
 {$MAIN_ADDRESS} {
 	encode zstd gzip
