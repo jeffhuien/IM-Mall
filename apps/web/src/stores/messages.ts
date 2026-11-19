@@ -32,6 +32,19 @@ function lastSeq(conv: ConversationMessages): number {
 }
 
 /**
+ * clientMessageId：HTTPS/localhost 之外（如 HTTP 公网 IP）没有 crypto.randomUUID，
+ * 用 getRandomValues 生成 32 位十六进制；服务端只要求 1～64 位字母、数字、下划线或连字符。
+ */
+function newClientMessageId(): string {
+  const webCrypto = globalThis.crypto;
+  if (typeof webCrypto?.randomUUID === "function") return webCrypto.randomUUID();
+  const bytes = new Uint8Array(16);
+  if (typeof webCrypto?.getRandomValues === "function") webCrypto.getRandomValues(bytes);
+  else for (let index = 0; index < bytes.length; index += 1) bytes[index] = Math.floor(Math.random() * 256);
+  return Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
+/**
  * 各会话的消息、发送状态与补齐（docs/design/P1-04 7.3 节，规则见前端架构方案第 5 节）。
  *
  * - 收到的消息 seq 正好接在末尾就追加；中间有缺口就按 after=末尾 seq 补齐，补齐结果里已经包含这条。
@@ -157,7 +170,7 @@ export const useMessagesStore = defineStore("messages", () => {
 
   /** 发送一条消息：先显示为“发送中”，排进这个会话的发送队列。 */
   function send(conversationId: string, content: string) {
-    const clientMessageId = crypto.randomUUID();
+    const clientMessageId = newClientMessageId();
     entryOf(conversationId).pending.push({ clientMessageId, content, createdAt: new Date().toISOString(), state: "sending", error: null });
     enqueue(conversationId, clientMessageId, content);
   }

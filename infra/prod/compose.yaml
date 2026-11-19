@@ -36,6 +36,8 @@ services:
     environment:
       MAIN_ADDRESS: ${MAIN_ADDRESS}
       MALL_ADDRESS: ${MALL_ADDRESS}
+      TLS_CERT: ${TLS_CERT}
+      TLS_KEY: ${TLS_KEY}
     ports:
       # 服务器 80/443 已被其他服务占用，改用非标准端口。
       # 如果以后让 Caddy 自己终止 HTTPS，再启用 8443 并把现有证书挂进容器。
@@ -44,6 +46,9 @@ services:
     volumes:
       - caddy_data:/data
       - caddy_config:/config
+      # Caddyfile 用挂载而不是重新构建镜像；证书复用宿主机上现有的 Let's Encrypt 目录。
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - /etc/letsencrypt:/etc/letsencrypt:ro
     depends_on:
       api:
         condition: service_healthy

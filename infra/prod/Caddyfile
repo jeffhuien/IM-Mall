@@ -2,6 +2,7 @@
 {$MAIN_ADDRESS} {
 	encode zstd gzip
 	log
+	tls {$TLS_CERT} {$TLS_KEY}
 
 	handle /api/* {
 		reverse_proxy api:8000
@@ -18,5 +19,6 @@
 {$MALL_ADDRESS} {
 	encode zstd gzip
 	log
+	tls {$TLS_CERT} {$TLS_KEY}
 	reverse_proxy mksaas:3000
 }
