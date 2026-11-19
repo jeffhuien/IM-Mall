@@ -4,6 +4,20 @@
 @custom-variant dark (&:is(.dark *));
 
 /*
+ * 生产部署使用系统字体，避免 next/font/google 在构建时下载 Google Fonts。
+ * apps/mksaas/src/assets/fonts/index.ts 导出空类名，具体字体栈在这里定义。
+ */
+:root {
+  --font-noto-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
+    "Helvetica Neue", Arial, "Noto Sans", sans-serif;
+  --font-noto-serif: ui-serif, Georgia, Cambria, "Times New Roman", serif;
+  --font-noto-sans-mono: ui-monospace, SFMono-Regular, Menlo, Consolas,
+    "Liberation Mono", monospace;
+  --font-bricolage-grotesque: ui-sans-serif, system-ui, -apple-system,
+    "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+/*
  * 1. Themes Documentation
  * https://mksaas.com/docs/themes
 
