@@ -91,6 +91,8 @@ services:
       APP_ENV: production
       DATABASE_URL: mysql+aiomysql://im_mall:${MYSQL_PASSWORD}@mysql:3306/im_mall?charset=utf8mb4
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
+      # .env 里 MALL_SYNC_ENABLED=true 时，Settings 校验要求必须有商城地址。
+      MALL_BASE_URL: http://mksaas:3000
     command: ["alembic", "upgrade", "head"]
     depends_on:
       mysql:
