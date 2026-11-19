@@ -26,6 +26,11 @@ ENV NEXT_PUBLIC_BASE_URL=$NEXT_PUBLIC_BASE_URL \
 ENV DATABASE_URL=postgresql://build:build@127.0.0.1:5432/build \
     BETTER_AUTH_SECRET=build-time-placeholder-at-least-32-characters
 
+# next build 的类型检查阶段比较吃内存；受限环境默认堆只有 ~800MB，会 OOM。
+# 如果服务器只有 2GB 内存，先加 swap，或把 1536 调到机器能承受的值。
+ENV NODE_OPTIONS=--max-old-space-size=1536 \
+    NEXT_TELEMETRY_DISABLED=1
+
 RUN pnpm --filter @im-mall/mksaas build
 
 ENV NODE_ENV=production
