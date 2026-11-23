@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { ApiError, type ConversationDetail, type ConversationSummary, ErrorCode, type FriendRequest, getConversation } from "@im-mall/api-client";
+import type { PendingAttachment } from "~/stores/messages";
+import { ApiError, type ConversationDetail, type ConversationSummary, ErrorCode, type FriendRequest, getConversation, getFileUrl, type MessageFile, type MessageType } from "@im-mall/api-client";
 import type { InputInstance } from "element-plus";
 
 // 由 ui-design/pages/chat.html 移植：布局与样式类与原型一致，会话、消息与发送接真实接口（docs/design/P1-04 7.4 节）。
@@ -24,7 +25,10 @@ type Row =
       name: string;
       avatarClass: string;
       initial: string;
+      type: MessageType;
       content: string;
+      /** 图片、文件消息引用的文件（docs/design/P2-01 5.3 节）。 */
+      file: MessageFile | null;
       meta: string;
       /** 只有发送中或失败的消息有：用于重试与删除。 */
       clientMessageId: string | null;
@@ -223,7 +227,9 @@ const rows = computed<Row[]>(() => {
       name: m.sender.displayName,
       avatarClass: avatarClassOf(m.sender.id),
       initial: initialOfName(m.sender.displayName),
+      type: m.type,
       content: m.content,
+      file: m.file,
       meta: formatClock(m.createdAt),
       clientMessageId: null,
     });
@@ -239,13 +245,93 @@ const rows = computed<Row[]>(() => {
       name: me?.displayName ?? "",
       avatarClass: avatarClassOf(myId.value),
       initial: initialOfName(me?.displayName ?? ""),
+      type: p.attachment?.kind ?? "text",
       content: p.content,
-      meta: p.state === "failed" ? (p.error ?? "发送失败") : "发送中…",
+      file: p.attachment ? pendingFile(p.clientMessageId, p.attachment) : null,
+      meta: p.state === "failed" ? (p.error ?? "发送失败") : p.attachment && !p.attachment.fileId ? `上传中 ${p.attachment.progress}%` : "发送中…",
       clientMessageId: p.clientMessageId,
     });
   }
   return out;
 });
+
+// ---- 图片、文件消息 ----
+const IMAGE_MAX = 240;
+/** 按原图宽高先留出位置（最长边不超过 240px），图片加载前后布局不跳动。 */
+function imageStyle(file: MessageFile) {
+  const w = file.width ?? IMAGE_MAX;
+  const h = file.height ?? IMAGE_MAX;
+  const scale = Math.min(1, IMAGE_MAX / Math.max(w, h));
+  return { width: Math.round(w * scale) + "px", height: Math.round(h * scale) + "px" };
+}
+function formatFileSize(bytes: number): string {
+  if (bytes < 1024) return bytes + " B";
+  if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + " KB";
+  return (bytes / 1024 / 1024).toFixed(1) + " MB";
+}
+/** 待发送的附件按已发送的样子显示：图片用本地预览，文件显示名称和大小。 */
+function pendingFile(clientMessageId: string, attachment: PendingAttachment): MessageFile {
+  const file = attachment.file;
+  return { id: "p-" + clientMessageId, name: file.name, size: file.size, contentType: file.type, width: attachment.width, height: attachment.height, url: attachment.previewUrl, urlExpiresAt: null };
+}
+
+// 选择图片、文件：先按服务端规则检查类型和大小（P2-01 5.1 节），不合格的不进入发送队列。
+const MB = 1024 * 1024;
+const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp", "image/gif"];
+const IMAGE_MAX_BYTES = 10 * MB;
+const FILE_MAX_BYTES = 20 * MB;
+const imageInput = ref<HTMLInputElement>();
+const fileInput = ref<HTMLInputElement>();
+async function onPickAttachment(event: Event, kind: "image" | "file") {
+  const input = event.target as HTMLInputElement;
+  const files = Array.from(input.files ?? []);
+  input.value = "";
+  const id = activeId.value;
+  if (!id || !canSend.value) return;
+  for (const file of files) {
+    if (kind === "image" && !IMAGE_TYPES.includes(file.type)) {
+      toast(`“${file.name}”不是支持的图片格式（JPEG、PNG、WebP、GIF）`, "warning");
+      continue;
+    }
+    const limit = kind === "image" ? IMAGE_MAX_BYTES : FILE_MAX_BYTES;
+    if (file.size > limit) {
+      toast(`“${file.name}”超过 ${limit / MB} MB`, "warning");
+      continue;
+    }
+    if (file.size === 0) {
+      toast(`“${file.name}”是空文件`, "warning");
+      continue;
+    }
+    if (kind === "file") {
+      messagesStore.sendAttachment(id, { kind, file });
+      continue;
+    }
+    try {
+      // 宽高只用于排版，在浏览器里读出；读不出说明不是有效图片。
+      const bitmap = await createImageBitmap(file);
+      const size = { width: bitmap.width, height: bitmap.height };
+      bitmap.close();
+      messagesStore.sendAttachment(id, { kind, file, ...size });
+    } catch {
+      toast(`“${file.name}”无法识别为图片`, "warning");
+    }
+  }
+  scrollToBottom();
+}
+
+// 下载地址过期或加载失败时重新获取一次（每个文件只重试一次，避免反复请求）。
+const refreshedFiles = new Set<string>();
+async function refreshFileUrl(file: MessageFile) {
+  if (file.id.startsWith("p-") || refreshedFiles.has(file.id)) return;
+  refreshedFiles.add(file.id);
+  try {
+    const fresh = await getFileUrl(file.id);
+    file.url = fresh.url;
+    file.urlExpiresAt = fresh.expiresAt;
+  } catch {
+    // 拿不到新地址时保持原样：图片显示为加载失败。
+  }
+}
 
 function atBottom(): boolean {
   const box = msgBox.value;
@@ -553,7 +639,19 @@ watch(focused, value => {
                   <span v-if="!row.mine && active.type === 'group'" class="text-xs text-muted">{{ row.name }}</span>
 
                   <div class="flex items-center gap-2" :class="row.mine ? 'flex-row-reverse' : ''">
-                    <div class="min-w-0 whitespace-pre-wrap break-words px-3.5 py-2.5 text-[15px] leading-relaxed"
+                    <!-- 图片：按原图比例占位，点击在新标签页查看原图 -->
+                    <a v-if="row.type === 'image' && row.file" :href="row.file.url ?? undefined" target="_blank" rel="noopener" class="block overflow-hidden rounded-[10px] bg-slate-100" :style="imageStyle(row.file)">
+                      <img v-if="row.file.url" :src="row.file.url" :alt="row.file.name" loading="lazy" class="h-full w-full object-cover" @error="refreshFileUrl(row.file)" />
+                    </a>
+                    <!-- 文件：以附件方式下载（服务端签名时已设置 Content-Disposition） -->
+                    <a v-else-if="row.type === 'file' && row.file" :href="row.file.url ?? undefined" class="flex min-w-[200px] items-center gap-3 rounded-[10px] bg-white px-3.5 py-2.5 shadow-[0_1px_2px_rgba(15,23,42,.06)] hover:bg-slate-50">
+                      <el-icon :size="28" class="flex-none text-primary-600"><document></document></el-icon>
+                      <span class="flex min-w-0 flex-col">
+                        <span class="truncate text-[15px] text-slate-900">{{ row.file.name }}</span>
+                        <span class="text-xs text-muted">{{ formatFileSize(row.file.size) }}</span>
+                      </span>
+                    </a>
+                    <div v-else class="min-w-0 whitespace-pre-wrap break-words px-3.5 py-2.5 text-[15px] leading-relaxed"
                          :class="row.mine ? (row.status === 'failed' ? 'rounded-[14px_4px_14px_14px] bg-primary-200 text-primary-900' : 'rounded-[14px_4px_14px_14px] bg-primary-600 text-white') : 'rounded-[4px_14px_14px_14px] bg-white shadow-[0_1px_2px_rgba(15,23,42,.06)]'">{{ row.content }}</div>
 
                     <!-- 发送状态 -->
@@ -600,6 +698,15 @@ watch(focused, value => {
                     <button v-for="e in emojis" :key="e" type="button" class="flex h-9 w-9 items-center justify-center rounded-lg text-xl hover:bg-slate-100" :aria-label="'插入 ' + e" @click="insertText(e)">{{ e }}</button>
                   </div>
                 </el-popover>
+                <!-- 图片、文件：选好后进入发送队列，先上传再发送（docs/design/P2-01） -->
+                <button type="button" class="icon-btn" aria-label="发送图片" title="图片" :disabled="!canSend" @click="imageInput?.click()">
+                  <el-icon :size="20"><picture-filled></picture-filled></el-icon>
+                </button>
+                <button type="button" class="icon-btn" aria-label="发送文件" title="文件" :disabled="!canSend" @click="fileInput?.click()">
+                  <el-icon :size="20"><folder-opened></folder-opened></el-icon>
+                </button>
+                <input ref="imageInput" type="file" class="hidden" accept="image/jpeg,image/png,image/webp,image/gif" multiple @change="onPickAttachment($event, 'image')" />
+                <input ref="fileInput" type="file" class="hidden" multiple @change="onPickAttachment($event, 'file')" />
               </div>
             </div>
 

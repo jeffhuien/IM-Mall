@@ -5,7 +5,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Path, Query
 
-from app.api.deps import AUTH_ERRORS, CurrentUserDep, SessionDep
+from app.api.deps import AUTH_ERRORS, CurrentUserDep, OptionalStorageDep, SessionDep
 from app.core.error_codes import ErrorCode
 from app.core.errors import AppError
 from app.core.responses import ApiResponse, CursorData, error_responses
@@ -23,6 +23,7 @@ async def list_messages(
     conversation_id: Annotated[UUID, Path(alias="conversationId")],
     user: CurrentUserDep,
     db: SessionDep,
+    storage: OptionalStorageDep,
     before: Annotated[
         int | None, Query(ge=1, description="读取 seq 小于它的消息（向上翻页）")
     ] = None,
@@ -43,6 +44,6 @@ async def list_messages(
         )
     return ApiResponse.ok(
         await service.list_messages(
-            db, user.id, conversation_id, before=before, after=after, limit=limit
+            db, user.id, conversation_id, before=before, after=after, limit=limit, storage=storage
         )
     )

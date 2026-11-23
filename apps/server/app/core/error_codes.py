@@ -45,6 +45,9 @@ class ErrorCode(IntEnum):
     AUTH_LOGIN_RATE_LIMITED = 429100, "尝试次数过多，请稍后再试"
     AUTH_EMAIL_CODE_RATE_LIMITED = 429101, "验证码发送过于频繁，请稍后再试"
 
+    # 文件（M=7，docs/design/P2-01）
+    FILE_NOT_UPLOADED = 409700, "文件未上传完成或内容不符，请重新上传"
+
     @property
     def http_status(self) -> int:
         return 200 if self is ErrorCode.OK else self.value // 1000

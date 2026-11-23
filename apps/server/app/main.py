@@ -21,6 +21,7 @@ from app.core.logging import configure_logging
 from app.core.rate_limit import SlidingWindowLimiter
 from app.core.redis import create_redis
 from app.core.request_context import request_id_var, user_id_var
+from app.core.storage import Storage
 from app.db.session import create_engine, create_session_factory
 from app.modules.auth.context import create_auth_context
 from app.modules.integrations.mksaas.worker import run_mall_sync
@@ -48,6 +49,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.redis = create_redis(settings)
         app.state.rate_limiter = SlidingWindowLimiter(app.state.redis)
         app.state.presence = Presence(app.state.redis)
+        # 文件存储（docs/design/P2-01）：未开启时为 None，上传接口返回 503000，其余功能不受影响。
+        # 创建客户端不连接 MinIO，MinIO 不可用也不影响启动。
+        app.state.storage = Storage(settings) if settings.storage_enabled else None
         app.state.auth = create_auth_context(settings, app.state.redis)
         # 业务模块经它投递实时事件（经 Redis 到达所有进程）；测试可以替换为记录调用的假实现。
         app.state.realtime = SocketIOPublisher(realtime.sio)

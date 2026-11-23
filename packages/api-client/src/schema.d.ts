@@ -450,6 +450,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/uploads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Upload
+         * @description 申请上传：返回直传 MinIO 的预签名表单，文件内容不经过本接口（docs/design/P2-01 5.1 节）。
+         *
+         *     使用方法：
+         *     1. 调用本接口，得到 `fileId`、`upload.url`、`upload.fields`。
+         *     2. 浏览器向 `upload.url` 发送 `multipart/form-data` 的 POST：先按原样加入 `upload.fields`
+         *        中的每个字段，**最后**加入文件字段 `file`。成功时 MinIO 返回 204。
+         *     3. 发送消息（`message.send` 带 `fileId`）或设置头像（`PATCH /users/me` 带 `avatarFileId`）。
+         *
+         *     上传的 Content-Type、大小和对象名都由凭证限定，不符合时 MinIO 拒绝写入。
+         *     凭证在 `expiresAt` 过期；之前上传失败可以用同一表单重试，过期后重新申请。
+         */
+        post: operations["create_upload_api_v1_uploads_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/files/{fileId}/url": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get File Url
+         * @description 重新获取消息中图片/文件的下载地址（docs/design/P2-01 5.4 节）。
+         *
+         *     消息里的 `file.url` 过期或加载失败时调用一次。只对已发送的图片/文件有效，
+         *     且当前用户必须是所属会话的成员，否则返回 404000（不区分原因）。
+         */
+        get: operations["get_file_url_api_v1_files__fileId__url_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/integrations/mksaas/sso-tickets": {
         parameters: {
             query?: never;
@@ -498,6 +550,22 @@ export interface components {
              */
             code: number;
             data?: components["schemas"]["ConversationDetail"] | null;
+            /**
+             * Msg
+             * @default ok
+             */
+            msg: string;
+            /** Requestid */
+            requestId: string;
+        };
+        /** ApiResponse[CreateUploadResponse] */
+        ApiResponse_CreateUploadResponse_: {
+            /**
+             * Code
+             * @default 0
+             */
+            code: number;
+            data?: components["schemas"]["CreateUploadResponse"] | null;
             /**
              * Msg
              * @default ok
@@ -562,6 +630,22 @@ export interface components {
              */
             code: number;
             data?: components["schemas"]["DemoAccountsData"] | null;
+            /**
+             * Msg
+             * @default ok
+             */
+            msg: string;
+            /** Requestid */
+            requestId: string;
+        };
+        /** ApiResponse[FileUrl] */
+        ApiResponse_FileUrl_: {
+            /**
+             * Code
+             * @default 0
+             */
+            code: number;
+            data?: components["schemas"]["FileUrl"] | null;
             /**
              * Msg
              * @default ok
@@ -868,6 +952,47 @@ export interface components {
              */
             memberIds?: string[];
         };
+        /** CreateUploadRequest */
+        CreateUploadRequest: {
+            /** @description image 图片消息；file 文件消息；avatar 头像 */
+            purpose: components["schemas"]["FilePurpose"];
+            /**
+             * Conversationid
+             * @description image、file 必填，且当前用户能在该会话发言；avatar 不得传
+             */
+            conversationId?: string | null;
+            /**
+             * Filename
+             * @description 原始文件名，去掉路径与控制字符后 1～255 个字符
+             */
+            fileName: string;
+            /**
+             * Contenttype
+             * @description image：image/jpeg、image/png、image/webp、image/gif；avatar 同上但不含 gif；file 忽略此值，固定按 application/octet-stream 存储
+             * @default
+             */
+            contentType: string;
+            /**
+             * Size
+             * @description 字节数：image ≤ 10 MB，file ≤ 20 MB，avatar ≤ 2 MB
+             */
+            size: number;
+        };
+        /** CreateUploadResponse */
+        CreateUploadResponse: {
+            /**
+             * Fileid
+             * Format: uuid
+             * @description 发消息（message.send）或设置头像时引用
+             */
+            fileId: string;
+            upload: components["schemas"]["UploadForm"];
+            /**
+             * Expiresat
+             * @description 上传凭证的过期时间；过期前上传失败可以用同一表单重试
+             */
+            expiresAt: string;
+        };
         /** CurrentUser */
         CurrentUser: {
             /**
@@ -929,6 +1054,58 @@ export interface components {
             msg: string;
             /** Requestid */
             requestId: string;
+        };
+        /**
+         * FileOut
+         * @description 消息里引用的文件（docs/design/P2-01 5.3 节）。
+         */
+        FileOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Name
+             * @description 原始文件名，只用于显示和下载
+             */
+            name: string;
+            /** Size */
+            size: number;
+            /**
+             * Contenttype
+             * @description 图片为实际类型；文件消息固定为 application/octet-stream
+             */
+            contentType: string;
+            /**
+             * Width
+             * @description 图片宽度（像素），文件消息为 null
+             */
+            width: number | null;
+            /** Height */
+            height: number | null;
+            /**
+             * Url
+             * @description 预签名下载地址：图片内联显示，文件以附件方式下载；文件存储未开启时为 null
+             */
+            url: string | null;
+            /**
+             * Urlexpiresat
+             * @description url 的过期时间；过期或加载失败时调用 GET /files/{fileId}/url 重新获取
+             */
+            urlExpiresAt: string | null;
+        };
+        /**
+         * FilePurpose
+         * @enum {string}
+         */
+        FilePurpose: "image" | "file" | "avatar";
+        /** FileUrl */
+        FileUrl: {
+            /** Url */
+            url: string;
+            /** Expiresat */
+            expiresAt: string;
         };
         /** Friend */
         Friend: {
@@ -1060,8 +1237,10 @@ export interface components {
             sender: components["schemas"]["UserBrief"];
             /** Clientmessageid */
             clientMessageId: string;
+            type: components["schemas"]["MessageType"];
             /** Content */
             content: string;
+            file: components["schemas"]["FileOut"] | null;
             /** Createdat */
             createdAt: string;
         };
@@ -1079,11 +1258,18 @@ export interface components {
             senderId: string;
             /** Sendername */
             senderName: string;
+            type: components["schemas"]["MessageType"];
             /** Content */
             content: string;
             /** Createdat */
             createdAt: string;
         };
+        /**
+         * MessageType
+         * @description 消息类型（docs/design/P2-01 3.2 节）。新增取值追加在末尾并写迁移。
+         * @enum {string}
+         */
+        MessageType: "text" | "image" | "file";
         /** PageData[UserSearchResult] */
         PageData_UserSearchResult_: {
             /** Rows */
@@ -1200,6 +1386,21 @@ export interface components {
              * @description 去除首尾空白后 1～32 个字符，可以重名
              */
             displayName: string;
+        };
+        /** UploadForm */
+        UploadForm: {
+            /**
+             * Url
+             * @description POST 的目标地址（MinIO 存储桶）
+             */
+            url: string;
+            /**
+             * Fields
+             * @description 按原样逐个加入 multipart 表单；文件字段 file 必须放在最后
+             */
+            fields: {
+                [key: string]: string;
+            };
         };
         /**
          * UserBrief
@@ -2264,6 +2465,142 @@ export interface operations {
             };
             /** @description 422000 请求参数不正确 */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    create_upload_api_v1_uploads_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateUploadRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_CreateUploadResponse_"];
+                };
+            };
+            /** @description 401000 请先登录；401001 登录已过期；401002 登录凭证无效 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 403000 无权访问 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 404000 资源不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 422000 请求参数不正确 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 429000 请求过于频繁，请稍后再试 */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 503000 服务暂不可用，请稍后重试 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_file_url_api_v1_files__fileId__url_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                fileId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_FileUrl_"];
+                };
+            };
+            /** @description 401000 请先登录；401001 登录已过期；401002 登录凭证无效 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 404000 资源不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 422000 请求参数不正确 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 503000 服务暂不可用，请稍后重试 */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

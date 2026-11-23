@@ -37,6 +37,7 @@ apps/mksaas/               商城（独立系统）：Next.js 15 + Better Auth +
 packages/api-client/       Web 与移动端共用的接口层，纯 TypeScript：生成的类型（src/schema.d.ts）与错误码、Socket.IO 事件类型、
                            axios 请求函数、登录与令牌刷新（auth.ts）、按模块划分的接口函数（api/）。分层见 docs/engineering/前端架构方案.md
 infra/local/compose.yaml   本地 MySQL、Redis 与 MinIO（P2 文件存储）
+infra/minio/init.sh        MinIO 初始化（存储桶、头像匿名只读、tmp/ 过期、API 专用账号），本地与生产共用
 infra/local/mysql-init/    容器首次初始化时执行的 SQL（创建测试库 im_mall_test）
 ~~~
 
@@ -77,7 +78,7 @@ infra/local/mysql-init/    容器首次初始化时执行的 SQL（创建测试�
 
    开发使用 0 号库；后端测试使用 15 号库，每个测试开始前清空。
 
-   MinIO（P2 文件存储，见 docs/design/P2-01-文件存储与头像.md）也在仓库编排中：容器名 im-mall-minio，S3 API 127.0.0.1:9000，控制台 http://127.0.0.1:9001，root 账号 admin / admin123（仅限本地；MinIO 要求密码至少 8 位）。数据在卷 im-mall-local_im_mall_minio；改 root 账号只需改 compose 里的环境变量后重新 `up -d`，数据不受影响。API 不使用 root 账号，专用账号见 P2-01 第 7 节。
+   MinIO（P2 文件存储，见 docs/design/P2-01-文件存储与头像.md）也在仓库编排中：容器名 im-mall-minio，S3 API 127.0.0.1:9000，控制台 http://127.0.0.1:9001，root 账号 admin / admin123（仅限本地；MinIO 要求密码至少 8 位）。数据在卷 im-mall-local_im_mall_minio；改 root 账号只需改 compose 里的环境变量后重新 `up -d`，数据不受影响。API 不使用 root 账号：`minio-init` 在每次 `up` 时执行 [infra/minio/init.sh](infra/minio/init.sh)（幂等），创建 im-mall-files 与测试桶 im-mall-files-test，以及专用账号 im-mall-api / local-only-storage-secret；API 的 `STORAGE_*` 变量见 apps/server/.env.example。浏览器经 Vite 代理 `/im-mall-files/` 访问 MinIO，所以本地要用 http://localhost:5173 打开（不要换成 127.0.0.1，否则预签名 URL 签名不符）。
 
 2. 启动 API：
 

@@ -82,7 +82,9 @@ export const useConversationsStore = defineStore("conversations", () => {
         seq: message.seq,
         senderId: message.sender.id,
         senderName: message.sender.displayName,
-        content: [...message.content].slice(0, PREVIEW_LENGTH).join("").replaceAll("\n", " "),
+        type: message.type,
+        // 与服务端的摘要一致（docs/design/P2-01 5.3 节）：图片、文件显示占位文字。
+        content: message.type === "image" ? "[图片]" : message.type === "file" ? "[文件]" : [...message.content].slice(0, PREVIEW_LENGTH).join("").replaceAll("\n", " "),
         createdAt: message.createdAt,
       },
     });

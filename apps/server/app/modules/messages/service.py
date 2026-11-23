@@ -10,7 +10,7 @@ seq 分配：锁定会话行后 last_seq + 1，在同一事务中插入消息。
 
 import logging
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from uuid import UUID
 
 from sqlalchemy import select, update
@@ -20,11 +20,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.error_codes import ErrorCode
 from app.core.errors import AppError
 from app.core.responses import CursorData
+from app.core.storage import Storage
 from app.db.ids import new_id
 from app.modules.conversations.models import Conversation, ConversationMember, ConversationType
 from app.modules.conversations.service import member_ids, require_member
+from app.modules.files.models import File, FilePurpose
+from app.modules.files.schemas import FileOut
+from app.modules.files.service import file_out, mark_attached, prepare_attach
 from app.modules.friends.service import are_friends
-from app.modules.messages.models import UQ_SENDER_CLIENT_MESSAGE_ID, Message
+from app.modules.messages.models import UQ_SENDER_CLIENT_MESSAGE_ID, Message, MessageType
 from app.modules.messages.schemas import MessageOut
 from app.modules.users.models import User
 from app.modules.users.schemas import UserBrief
@@ -48,15 +52,37 @@ class SendResult:
     member_ids: list[UUID]
 
 
-def _out(message: Message, sender: UserBrief) -> MessageOut:
+@dataclass(frozen=True)
+class Attachment:
+    """图片/文件消息引用的文件（docs/design/P2-01 5.2 节）。"""
+
+    type: MessageType
+    file_id: UUID
+    width: int | None = None
+    height: int | None = None
+
+
+# 一个文件只能被一条消息引用；并发重复使用同一文件时由它兜底。
+UQ_MESSAGE_FILE_ID = "uq_messages_file_id"
+
+
+def _out(message: Message, sender: UserBrief, file: FileOut | None = None) -> MessageOut:
     return MessageOut(
         id=message.id,
         conversation_id=message.conversation_id,
         seq=message.seq,
         sender=sender,
         client_message_id=message.client_message_id,
+        type=message.type,
         content=message.content,
+        file=file,
         created_at=message.created_at,
+    )
+
+
+def _file_used(conversation_id: UUID, sender_id: UUID) -> AppError:
+    return _rejected(
+        conversation_id, sender_id, "file_used", AppError(ErrorCode.NOT_FOUND, "文件不存在")
     )
 
 
@@ -71,7 +97,12 @@ def _rejected(conversation_id: UUID, sender_id: UUID, reason: str, error: AppErr
 
 
 async def _existing(
-    db: AsyncSession, sender: UserBrief, conversation_id: UUID, client_message_id: str
+    db: AsyncSession,
+    sender: UserBrief,
+    conversation_id: UUID,
+    client_message_id: str,
+    storage: Storage | None,
+    now: datetime,
 ) -> SendResult | None:
     """按 (sender_id, client_message_id) 查找已写入的消息：同一会话 → 原消息；别的会话 → 409。"""
     found = await db.scalar(
@@ -95,7 +126,9 @@ async def _existing(
         found.seq,
         sender.id,
     )
-    return SendResult(message=_out(found, sender), created=False, member_ids=[])
+    file = await db.get(File, found.file_id) if found.file_id is not None else None
+    out = _out(found, sender, file_out(file, storage, now) if file is not None else None)
+    return SendResult(message=out, created=False, member_ids=[])
 
 
 async def send_message(
@@ -105,10 +138,15 @@ async def send_message(
     client_message_id: str,
     content: str,
     now: datetime,
+    *,
+    attachment: Attachment | None = None,
+    storage: Storage | None = None,
 ) -> SendResult:
     """写入一条消息，不负责广播。content 与 client_message_id 已由载荷校验处理过。
 
     重复的 clientMessageId 返回首次写入的消息（created=False），不分配新的 seq。
+    attachment 不为 None 时是图片/文件消息，content 为空字符串：在获取会话行锁之前核对对象并
+    复制到正式路径，与消息同一事务把文件标为 attached，提交后删除临时对象（P2-01 4.1 节）。
     """
     # 回滚会让 ORM 对象过期，先取出发送者的展示信息。
     sender_brief = UserBrief(
@@ -118,7 +156,9 @@ async def send_message(
 
     # 1. 幂等：已写入过直接返回。
     if (
-        duplicate := await _existing(db, sender_brief, conversation_id, client_message_id)
+        duplicate := await _existing(
+            db, sender_brief, conversation_id, client_message_id, storage, now
+        )
     ) is not None:
         return duplicate
 
@@ -130,6 +170,20 @@ async def send_message(
             sender_id,
             "not_member",
             AppError(ErrorCode.NOT_FOUND, "会话不存在"),
+        )
+
+    # 2b. 图片/文件：核对并复制对象。访问 MinIO 有网络等待，放在获取任何行锁之前。
+    file: File | None = None
+    if attachment is not None:
+        if storage is None:
+            raise AppError(ErrorCode.SERVICE_UNAVAILABLE, "文件存储未开启")
+        file = await prepare_attach(
+            db,
+            storage,
+            sender_id,
+            attachment.file_id,
+            FilePurpose(attachment.type.value),
+            conversation_id,
         )
 
     # 3. 锁定会话行。必须是加锁读：之前的普通查询已建立快照，普通读取会读到旧的 last_seq。
@@ -164,6 +218,8 @@ async def send_message(
         seq=conversation.last_seq,
         sender_id=sender_id,
         client_message_id=client_message_id,
+        type=attachment.type if attachment else MessageType.TEXT,
+        file_id=file.id if file else None,
         content=content,
         created_at=now,
     )
@@ -179,14 +235,25 @@ async def send_message(
             )
             .values(last_read_seq=conversation.last_seq)
         )
+        # 7. 文件标为 attached：与消息同一事务。条件更新失败说明它刚被另一条消息用掉。
+        if file is not None and attachment is not None:
+            if not await mark_attached(
+                db, file, now, width=attachment.width, height=attachment.height
+            ):
+                await db.rollback()
+                raise _file_used(conversation_id, sender_id)
         await db.commit()
     except IntegrityError as exc:
         await db.rollback()
+        if UQ_MESSAGE_FILE_ID in str(exc.orig):
+            raise _file_used(conversation_id, sender_id) from exc
         # 同一 clientMessageId 并发重试：先提交的那条胜出，返回它；seq 随回滚撤销，不留空洞。
         # 其他唯一冲突（如 seq 重复）说明加锁有缺陷，原样抛出，按 500 报错（2.5 节）。
         if UQ_SENDER_CLIENT_MESSAGE_ID not in str(exc.orig):
             raise
-        duplicate = await _existing(db, sender_brief, conversation_id, client_message_id)
+        duplicate = await _existing(
+            db, sender_brief, conversation_id, client_message_id, storage, now
+        )
         if duplicate is None:
             raise
         return duplicate
@@ -198,7 +265,14 @@ async def send_message(
         message.seq,
         sender_id,
     )
-    return SendResult(message=_out(message, sender_brief), created=True, member_ids=members)
+    out_file = None
+    if file is not None and storage is not None:
+        # 已复制到正式路径；临时对象删除失败只记日志，由生命周期规则兜底。
+        await storage.remove_quietly(file.tmp_key)
+        out_file = file_out(file, storage, now)
+    return SendResult(
+        message=_out(message, sender_brief, out_file), created=True, member_ids=members
+    )
 
 
 async def list_messages(
@@ -209,6 +283,8 @@ async def list_messages(
     before: int | None,
     after: int | None,
     limit: int,
+    storage: Storage | None = None,
+    now: datetime | None = None,
 ) -> CursorData[MessageOut]:
     """历史消息（2.8 节），rows 一律按 seq 升序。
 
@@ -217,8 +293,9 @@ async def list_messages(
     """
     await require_member(db, conversation_id, me)
     query = (
-        select(Message, User)
+        select(Message, User, File)
         .join(User, User.id == Message.sender_id)
+        .outerjoin(File, File.id == Message.file_id)
         .where(Message.conversation_id == conversation_id)
         .limit(limit + 1)
     )
@@ -235,7 +312,15 @@ async def list_messages(
     if after is None:
         rows.reverse()
 
-    messages = [_out(message, UserBrief.model_validate(user)) for message, user in rows]
+    signed_at = now or datetime.now(UTC)
+    messages = [
+        _out(
+            message,
+            UserBrief.model_validate(user),
+            file_out(file, storage, signed_at) if file is not None else None,
+        )
+        for message, user, file in rows
+    ]
     next_cursor = None
     if has_more:
         edge = messages[-1] if after is not None else messages[0]

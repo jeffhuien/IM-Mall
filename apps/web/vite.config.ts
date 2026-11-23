@@ -14,6 +14,8 @@ import VueRouter from "vue-router/vite";
 
 // 开发时通过同源代理访问 FastAPI，和线上“同一域名反向代理”的部署形态一致，避免跨域配置。
 const apiTarget = process.env.VITE_API_PROXY_TARGET ?? "http://127.0.0.1:8000";
+// MinIO S3 API（docs/design/P2-01 7.4 节）：预签名上传和下载走同源路径 /im-mall-files/（与存储桶同名）。
+const storageTarget = process.env.VITE_STORAGE_PROXY_TARGET ?? "http://127.0.0.1:9000";
 
 // Element Plus 组件按需引入，但样式不按需：与 ui-design 原型一样在 main.ts 里一次性引入完整样式，
 // 再用 :root 上的 --el-* 变量覆盖主题（styles/main.css），保证组件样式先于页面样式与工具类加载。
@@ -49,6 +51,11 @@ export default defineConfig({
       "/api": {
         target: apiTarget,
         ws: true,
+      },
+      // 不要设置 changeOrigin：预签名 URL 按浏览器访问的 Host（localhost:5173）签名，改了 Host 签名就失效。
+      // 路径也原样转发（不去掉前缀），MinIO 按 /{存储桶}/{对象名} 解析。
+      "/im-mall-files": {
+        target: storageTarget,
       },
     },
   },

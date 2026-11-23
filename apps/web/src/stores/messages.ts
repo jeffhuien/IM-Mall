@@ -1,10 +1,28 @@
 import * as api from "@im-mall/api-client";
 import type { Message } from "@im-mall/api-client";
 
+/** 图片、文件消息待上传或待发送的附件（docs/design/P2-01 4.1 节）。 */
+export interface PendingAttachment {
+  kind: "image" | "file";
+  file: File;
+  /** 图片的本地预览（object URL），消息确认或删除后释放。 */
+  previewUrl: string | null;
+  /** 图片宽高，只用于排版；文件为 null。 */
+  width: number | null;
+  height: number | null;
+  /** 已直传 MinIO 的文件 ID：重试时直接发送，不再重新上传。 */
+  fileId: string | null;
+  /** 上传进度 0～100。 */
+  progress: number;
+}
+
 /** 已发出、还没收到服务端确认的消息。 */
 export interface PendingMessage {
   clientMessageId: string;
+  /** 文字消息的正文；图片、文件消息为空字符串。 */
   content: string;
+  /** 图片、文件消息的附件；文字消息为 null。 */
+  attachment: PendingAttachment | null;
   /** 本地时间，只用于显示。 */
   createdAt: string;
   state: "sending" | "failed";
@@ -44,6 +62,35 @@ function newClientMessageId(): string {
   return Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
 }
 
+function releasePreview(item: PendingMessage) {
+  if (item.attachment?.previewUrl) URL.revokeObjectURL(item.attachment.previewUrl);
+}
+
+/** 申请上传并直传 MinIO，记下 fileId。 */
+async function upload(conversationId: string, attachment: PendingAttachment) {
+  attachment.progress = 0;
+  const ticket = await api.createUpload({
+    purpose: attachment.kind,
+    conversationId,
+    fileName: attachment.file.name,
+    contentType: attachment.file.type,
+    size: attachment.file.size,
+  });
+  await api.uploadToStorage(ticket.upload, attachment.file, (loaded, total) => (attachment.progress = Math.round((loaded / total) * 100)));
+  attachment.fileId = ticket.fileId;
+}
+
+/** 发送载荷：文字消息与 P1 相同，不带 type。 */
+async function payloadOf(conversationId: string, item: PendingMessage): Promise<api.SendMessageEvent> {
+  const base = { conversationId, clientMessageId: item.clientMessageId };
+  const attachment = item.attachment;
+  if (!attachment) return { ...base, content: item.content };
+  if (!attachment.fileId) await upload(conversationId, attachment);
+  const fileId = attachment.fileId!;
+  if (attachment.kind === "file") return { ...base, type: "file", fileId };
+  return { ...base, type: "image", fileId, width: attachment.width ?? 1, height: attachment.height ?? 1 };
+}
+
 /**
  * 各会话的消息、发送状态与补齐（docs/design/P1-04 7.3 节，规则见前端架构方案第 5 节）。
  *
@@ -76,7 +123,9 @@ export const useMessagesStore = defineStore("messages", () => {
   /** 消息已经出现在列表里的，从 pending 中去掉。 */
   function dropConfirmed(conv: ConversationMessages, messages: Message[]) {
     const confirmed = new Set(messages.map(item => item.clientMessageId));
-    if (conv.pending.some(item => confirmed.has(item.clientMessageId))) conv.pending = conv.pending.filter(item => !confirmed.has(item.clientMessageId));
+    if (!conv.pending.some(item => confirmed.has(item.clientMessageId))) return;
+    for (const item of conv.pending) if (confirmed.has(item.clientMessageId)) releasePreview(item);
+    conv.pending = conv.pending.filter(item => !confirmed.has(item.clientMessageId));
   }
 
   /** 把补齐拉到的消息接到末尾，跳过已经有的。 */
@@ -171,8 +220,27 @@ export const useMessagesStore = defineStore("messages", () => {
   /** 发送一条消息：先显示为“发送中”，排进这个会话的发送队列。 */
   function send(conversationId: string, content: string) {
     const clientMessageId = newClientMessageId();
-    entryOf(conversationId).pending.push({ clientMessageId, content, createdAt: new Date().toISOString(), state: "sending", error: null });
-    enqueue(conversationId, clientMessageId, content);
+    entryOf(conversationId).pending.push({ clientMessageId, content, attachment: null, createdAt: new Date().toISOString(), state: "sending", error: null });
+    enqueue(conversationId, clientMessageId);
+  }
+
+  /**
+   * 发送图片或文件：与文字消息排在同一个队列里，保证顺序。轮到它时先申请上传、直传 MinIO，
+   * 再发送引用 fileId 的消息。类型、大小由调用方先按服务端规则检查（P2-01 5.1 节）。
+   */
+  function sendAttachment(conversationId: string, input: { kind: "image" | "file"; file: File; width?: number; height?: number }) {
+    const clientMessageId = newClientMessageId();
+    const attachment: PendingAttachment = {
+      kind: input.kind,
+      file: input.file,
+      previewUrl: input.kind === "image" ? URL.createObjectURL(input.file) : null,
+      width: input.width ?? null,
+      height: input.height ?? null,
+      fileId: null,
+      progress: 0,
+    };
+    entryOf(conversationId).pending.push({ clientMessageId, content: "", attachment, createdAt: new Date().toISOString(), state: "sending", error: null });
+    enqueue(conversationId, clientMessageId);
   }
 
   /** 用原来的 clientMessageId 重发：服务端已经写入过时返回原消息，不会重复。 */
@@ -181,42 +249,53 @@ export const useMessagesStore = defineStore("messages", () => {
     if (!item) return;
     item.state = "sending";
     item.error = null;
-    enqueue(conversationId, clientMessageId, item.content);
+    enqueue(conversationId, clientMessageId);
   }
 
   /** 删除一条发送失败的消息。 */
   function discard(conversationId: string, clientMessageId: string) {
     const conv = byConversation.value[conversationId];
-    if (conv) conv.pending = conv.pending.filter(p => !(p.clientMessageId === clientMessageId && p.state === "failed"));
+    if (!conv) return;
+    const removed = conv.pending.find(p => p.clientMessageId === clientMessageId && p.state === "failed");
+    if (!removed) return;
+    releasePreview(removed);
+    conv.pending = conv.pending.filter(p => p !== removed);
   }
 
-  function enqueue(conversationId: string, clientMessageId: string, content: string) {
+  function enqueue(conversationId: string, clientMessageId: string) {
     const previous = sendQueues.get(conversationId) ?? Promise.resolve();
     sendQueues.set(
       conversationId,
-      previous.then(() => deliver(conversationId, clientMessageId, content)),
+      previous.then(() => deliver(conversationId, clientMessageId)),
     );
   }
 
   /** 真正发送一条消息；不会抛错，队列里的下一条照常发送。 */
-  async function deliver(conversationId: string, clientMessageId: string, content: string) {
+  async function deliver(conversationId: string, clientMessageId: string) {
     const conv = entryOf(conversationId);
+    const pending = conv.pending.find(p => p.clientMessageId === clientMessageId);
+    if (!pending) return;
     try {
-      const message = await useSocketStore().sendMessage({ conversationId, clientMessageId, content });
+      const message = await useSocketStore().sendMessage(await payloadOf(conversationId, pending));
       receive(message);
       useConversationsStore().receive(message);
       // 会话没加载成功时 receive 不会处理这条消息，pending 要自己去掉；打开会话时会加载到它。
-      if (conv.status !== "ready") conv.pending = conv.pending.filter(p => p.clientMessageId !== clientMessageId);
+      if (conv.status !== "ready") {
+        releasePreview(pending);
+        conv.pending = conv.pending.filter(p => p.clientMessageId !== clientMessageId);
+      }
     } catch (error) {
       const item = conv.pending.find(p => p.clientMessageId === clientMessageId);
       if (item) {
         item.state = "failed";
-        item.error = error instanceof api.ApiError ? error.message : "网络异常，消息未发送成功";
+        item.error = error instanceof api.ApiError ? error.message : error instanceof api.StorageUploadError ? "上传失败" : "网络异常，消息未发送成功";
+        // 409700：对象不在了（如上传凭证过期后才上传、或临时对象已被清理），重试时重新上传。
+        if (item.attachment && error instanceof api.ApiError && error.code === api.ErrorCode.FILE_NOT_UPLOADED) item.attachment.fileId = null;
       }
       // 403000：已不是好友，这个私聊不能再发送。
       if (error instanceof api.ApiError && error.code === api.ErrorCode.FORBIDDEN) useConversationsStore().setCanSend(conversationId, false);
     }
   }
 
-  return { byConversation, stateOf, open, loadOlder, catchUp, catchUpAll, receive, send, retry, discard };
+  return { byConversation, stateOf, open, loadOlder, catchUp, catchUpAll, receive, send, sendAttachment, retry, discard };
 });

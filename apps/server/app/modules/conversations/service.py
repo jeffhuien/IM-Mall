@@ -35,7 +35,7 @@ from app.modules.conversations.schemas import (
 )
 from app.modules.friends.models import Friendship
 from app.modules.friends.service import are_friends
-from app.modules.messages.models import Message
+from app.modules.messages.models import Message, MessageType
 from app.modules.realtime.publisher import RealtimePublisher, publish, publish_to_users
 from app.modules.users.models import User
 from app.modules.users.schemas import UserBrief
@@ -290,12 +290,20 @@ def _my_conversations(me: UUID) -> Select:
     )
 
 
+# 图片、文件消息在会话列表里的摘要（docs/design/P2-01 5.3 节）。
+_PREVIEW_PLACEHOLDERS = {MessageType.IMAGE: "[图片]", MessageType.FILE: "[文件]"}
+
+
 def _preview(message: Message, sender: User) -> MessagePreview:
+    content = _PREVIEW_PLACEHOLDERS.get(message.type) or message.content[:PREVIEW_LENGTH].replace(
+        "\n", " "
+    )
     return MessagePreview(
         seq=message.seq,
         sender_id=message.sender_id,
         sender_name=sender.display_name,
-        content=message.content[:PREVIEW_LENGTH].replace("\n", " "),
+        type=message.type,
+        content=content,
         created_at=message.created_at,
     )
 

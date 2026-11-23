@@ -6,6 +6,7 @@
 
 import uuid
 from datetime import datetime
+from enum import StrEnum
 
 from sqlalchemy import BigInteger, CheckConstraint, ForeignKey, String, UniqueConstraint, text
 from sqlalchemy.dialects.mysql import VARCHAR
@@ -13,10 +14,18 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
 from app.db.ids import new_id
-from app.db.types import UtcDateTime, UuidStr
+from app.db.types import UtcDateTime, UuidStr, str_enum
 
 # 由命名规则生成的约束名；发消息时按它区分并发重试与其他唯一冲突（P1-04 2.4 节）。
 UQ_SENDER_CLIENT_MESSAGE_ID = "uq_messages_sender_id_client_message_id"
+
+
+class MessageType(StrEnum):
+    """消息类型（docs/design/P2-01 3.2 节）。新增取值追加在末尾并写迁移。"""
+
+    TEXT = "text"
+    IMAGE = "image"
+    FILE = "file"
 
 
 class Message(Base):
@@ -25,6 +34,10 @@ class Message(Base):
         CheckConstraint("seq >= 1", name="seq"),
         UniqueConstraint("conversation_id", "seq"),
         UniqueConstraint("sender_id", "client_message_id"),
+        # 一个文件只能被一条消息引用（P2-01 3.2 节）。
+        UniqueConstraint("file_id"),
+        CheckConstraint("(type = 'text') = (file_id IS NULL)", name="type_file"),
+        CheckConstraint("(type = 'text') = (content <> '')", name="type_content"),
         {"comment": "消息：每条消息在所属会话内有连续的 seq"},
     )
 
@@ -43,9 +56,18 @@ class Message(Base):
         VARCHAR(64, charset="ascii", collation="ascii_bin"),
         comment="客户端生成的幂等键；同一发送者重试相同的值不会产生新消息",
     )
+    type: Mapped[MessageType] = mapped_column(
+        str_enum(MessageType),
+        server_default=text("'text'"),
+        comment="消息类型：text 文字；image 图片；file 文件",
+    )
+    file_id: Mapped[uuid.UUID | None] = mapped_column(
+        UuidStr, ForeignKey("files.id"), comment="图片/文件消息引用的文件；文字消息为 NULL"
+    )
     # 用户输入的内容，不写入日志（PRD 第 6 节）。
     content: Mapped[str] = mapped_column(
-        String(2000), comment="纯文本正文，去除首尾空白后 1～2000 个字符，换行统一为 \\n"
+        String(2000),
+        comment="文字消息正文：去除首尾空白后 1～2000 个字符，换行统一为 \\n；图片/文件消息为空",
     )
     created_at: Mapped[datetime] = mapped_column(
         UtcDateTime,

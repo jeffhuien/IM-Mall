@@ -13,6 +13,7 @@ from app.core.errors import AppError
 from app.core.rate_limit import SlidingWindowLimiter
 from app.core.redis import Redis
 from app.core.request_context import user_id_var
+from app.core.storage import Storage
 from app.modules.auth.identity import AuthError, resolve_user
 from app.modules.realtime.presence import Presence
 from app.modules.realtime.publisher import RealtimePublisher
@@ -99,3 +100,22 @@ def get_presence(request: Request) -> Presence:
 
 # 在线状态（docs/design/P1-04 2.12 节）；Redis 不可用时当作没有人在线。
 PresenceDep = Annotated[Presence, Depends(get_presence)]
+
+
+def get_storage(request: Request) -> Storage:
+    storage = request.app.state.storage
+    if storage is None:
+        raise AppError(ErrorCode.SERVICE_UNAVAILABLE, "文件存储未开启")
+    return storage
+
+
+# 文件存储（docs/design/P2-01）；未开启（STORAGE_ENABLED=false）时依赖它的接口返回 503000。
+StorageDep = Annotated[Storage, Depends(get_storage)]
+
+
+def get_optional_storage(request: Request) -> Storage | None:
+    return request.app.state.storage
+
+
+# 文件存储可选的接口（如历史消息）：未开启时为 None，图片/文件的 url 返回 null，接口照常工作。
+OptionalStorageDep = Annotated[Storage | None, Depends(get_optional_storage)]

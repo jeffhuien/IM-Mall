@@ -13,6 +13,28 @@
 		reverse_proxy api:8000
 	}
 
+	# 文件存储 MinIO（docs/design/P2-01 7.3 节）：预签名上传与下载、公开头像。
+	# 用 handle 而不是 handle_path：路径（/{存储桶}/{对象名}）不能被去掉；Caddy 默认原样传递 Host，
+	# 预签名 URL 的签名因此保持有效。必须放在下面 SPA 的兜底 handle 之前。
+	handle /im-mall-files/* {
+		request_body {
+			max_size 25MB
+		}
+		# 上传内容与主站同源：禁止浏览器猜测类型，并让任何被直接打开的内容在沙箱里、不能执行脚本。
+		# defer：在 MinIO 响应之后再设置，覆盖它自带的同名响应头。
+		header {
+			defer
+			X-Content-Type-Options nosniff
+			Content-Security-Policy "sandbox; default-src 'none'; img-src 'self'"
+		}
+		# 头像对象名是随机 UUID，换头像会生成新对象，可以长期缓存。
+		header /im-mall-files/avatars/* {
+			defer
+			Cache-Control "public, max-age=31536000, immutable"
+		}
+		reverse_proxy minio:9000
+	}
+
 	handle {
 		root * /srv/web
 		try_files {path} /index.html

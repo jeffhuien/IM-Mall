@@ -1,11 +1,12 @@
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from pydantic import AfterValidator, Field
+from pydantic import AfterValidator, BeforeValidator, Field
 from pydantic_core import PydanticCustomError
 
 from app.core.schemas import ApiModel, UtcDatetime
 from app.modules.conversations.models import ConversationType
+from app.modules.messages.models import MessageType
 from app.modules.users.schemas import UserBrief, UserId, has_line_breaking_chars
 
 GROUP_TITLE_MAX = 32
@@ -26,13 +27,27 @@ def _check_title(value: str) -> str:
 GroupTitle = Annotated[str, AfterValidator(_check_title)]
 
 
+def _parse_conversation_id(value: Any) -> Any:
+    if isinstance(value, UUID):
+        return value
+    try:
+        return UUID(value)
+    except TypeError, ValueError, AttributeError:
+        raise PydanticCustomError("conversation_id_format", "会话 ID 格式不正确") from None
+
+
+# 请求体中的会话 ID：格式错误时提示“会话 ID 格式不正确”。
+ConversationId = Annotated[UUID, BeforeValidator(_parse_conversation_id)]
+
+
 class MessagePreview(ApiModel):
     """会话列表中最近一条消息的摘要。"""
 
     seq: int
     sender_id: UUID
     sender_name: str
-    # 正文前 60 个字符，换行替换为空格。
+    type: MessageType
+    # 文字消息为正文前 60 个字符，换行替换为空格；图片为“[图片]”，文件为“[文件]”。
     content: str
     created_at: UtcDatetime
 

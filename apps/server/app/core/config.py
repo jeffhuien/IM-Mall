@@ -67,6 +67,23 @@ class Settings(BaseSettings):
     # 票据有效期（秒），只够完成一次 iframe 握手；商城验签后还会按 jti 做单次使用。
     mall_sso_ticket_ttl_seconds: int = Field(default=60, ge=30, le=300)
 
+    # 文件存储 MinIO（docs/design/P2-01-文件存储与头像.md）：图片/文件消息与头像。浏览器经预签名
+    # POST 直传，文件流不经过 API。关闭时上传接口返回 503000，文字聊天不受影响。
+    storage_enabled: bool = False
+    # API 访问 MinIO 的内网地址（stat、复制、删除）；生产为 compose 网络内的 http://minio:9000。
+    storage_endpoint: str = "http://127.0.0.1:9000"
+    # 浏览器访问主站的地址，用来生成预签名 URL；必须与浏览器地址栏的协议、主机、端口完全一致。
+    storage_public_url: str | None = None
+    # 存储桶名同时是对外路径 /im-mall-files/（Vite 与 Caddy 原样转发给 MinIO）。
+    storage_bucket: str = Field(
+        default="im-mall-files", pattern=r"^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$"
+    )
+    # API 专用账号，只授权本存储桶（infra/minio/init.sh 创建），不使用 MinIO root 账号。
+    storage_access_key: str | None = None
+    storage_secret_key: SecretStr | None = None
+    # 显式设置区域，签名时不需要访问 MinIO 查询区域。
+    storage_region: str = "us-east-1"
+
     # 邮件（注册验证码，见 docs/design/P1-02）。console 只把邮件写入日志，供本地开发；
     # smtp 通过邮箱服务商的 SMTP 服务器发送，如个人 QQ 邮箱（密码填邮箱设置中生成的授权码）。
     mail_backend: Literal["console", "smtp"] = "console"
@@ -148,6 +165,33 @@ class Settings(BaseSettings):
             raise ValueError("MALL_SSO_ENABLED=true requires MALL_SSO_SECRET")
         if len(self.mall_sso_secret.get_secret_value()) < 32:
             raise ValueError("MALL_SSO_SECRET must be at least 32 characters")
+        return self
+
+    @field_validator("storage_endpoint", "storage_public_url")
+    @classmethod
+    def check_storage_url(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        if not value.startswith(("http://", "https://")):
+            raise ValueError("must start with http:// or https://")
+        # 只要协议、主机和端口：路径由存储桶名决定，结尾的斜杠会让签名用的地址与实际请求不一致。
+        return value.rstrip("/")
+
+    @model_validator(mode="after")
+    def check_storage(self) -> Settings:
+        if not self.storage_enabled:
+            return self
+        missing = [
+            name
+            for name, value in (
+                ("STORAGE_PUBLIC_URL", self.storage_public_url),
+                ("STORAGE_ACCESS_KEY", self.storage_access_key),
+                ("STORAGE_SECRET_KEY", self.storage_secret_key),
+            )
+            if not value
+        ]
+        if missing:
+            raise ValueError(f"STORAGE_ENABLED=true requires {', '.join(missing)}")
         return self
 
     @property

@@ -37,3 +37,14 @@ export type ReadState = Schemas["ReadState"];
 
 // ---- MKSaas 集成 ----
 export type MallSsoTicket = Schemas["MallSsoTicket"];
+
+// ---- 文件上传 ----
+export type UploadRequest = Schemas["CreateUploadRequest"];
+export type UploadTicket = Schemas["CreateUploadResponse"];
+export type UploadForm = Schemas["UploadForm"];
+/** image 图片消息；file 文件消息；avatar 头像。 */
+export type FilePurpose = UploadRequest["purpose"];
+/** 消息里引用的文件；url 是预签名下载地址，存储未开启时为 null。 */
+export type MessageFile = Schemas["FileOut"];
+export type FileUrl = Schemas["FileUrl"];
+export type MessageType = Message["type"];

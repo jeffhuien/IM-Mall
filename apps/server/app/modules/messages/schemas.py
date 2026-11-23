@@ -1,13 +1,20 @@
 import re
 import unicodedata
-from typing import Annotated, Any
+from typing import Annotated
 from uuid import UUID
 
-from pydantic import AfterValidator, BeforeValidator
+from pydantic import AfterValidator
 from pydantic_core import PydanticCustomError
 
 from app.core.schemas import ApiModel, UtcDatetime
+
+# ConversationId 定义在 conversations.schemas，这里重新导出，供原有的引用继续使用。
+from app.modules.conversations.schemas import ConversationId
+from app.modules.files.schemas import FileOut
+from app.modules.messages.models import MessageType
 from app.modules.users.schemas import UserBrief
+
+__all__ = ["ConversationId"]
 
 CONTENT_MAX = 2000
 _CLIENT_MESSAGE_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
@@ -35,18 +42,8 @@ def _check_client_message_id(value: str) -> str:
     return value
 
 
-def _parse_conversation_id(value: Any) -> Any:
-    if isinstance(value, UUID):
-        return value
-    try:
-        return UUID(value)
-    except TypeError, ValueError, AttributeError:
-        raise PydanticCustomError("conversation_id_format", "会话 ID 格式不正确") from None
-
-
 MessageContent = Annotated[str, AfterValidator(_check_content)]
 ClientMessageId = Annotated[str, AfterValidator(_check_client_message_id)]
-ConversationId = Annotated[UUID, BeforeValidator(_parse_conversation_id)]
 
 
 class MessageOut(ApiModel):
@@ -58,5 +55,9 @@ class MessageOut(ApiModel):
     seq: int
     sender: UserBrief
     client_message_id: str
+    type: MessageType
+    # 文字消息的正文；图片、文件消息为空字符串。
     content: str
+    # 图片、文件消息引用的文件（docs/design/P2-01 5.3 节）；文字消息为 null。
+    file: FileOut | None
     created_at: UtcDatetime

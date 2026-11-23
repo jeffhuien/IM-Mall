@@ -177,6 +177,9 @@ async def _send(
             request_id,
             data={"fields": validation_fields(exc.errors(include_input=False))},
         )
+    if fields := event.field_errors():
+        _rejected(event.conversation_id, user_id, "invalid")
+        return ack(ErrorCode.VALIDATION_FAILED, request_id, data={"fields": fields})
 
     # 3. 发送频率：在访问数据库之前检查，被限流的请求不占用数据库连接。Redis 不可用时放行。
     wait = await state.rate_limiter.hit_or_skip(
@@ -196,13 +199,22 @@ async def _send(
         user = await db.get(User, user_id)
         if user is None or not user.is_active:
             return ack(ErrorCode.TOKEN_INVALID, request_id)
+        attachment = (
+            messages.Attachment(
+                type=event.type, file_id=event.file_id, width=event.width, height=event.height
+            )
+            if event.file_id is not None
+            else None
+        )
         result = await messages.send_message(
             db,
             user,
             event.conversation_id,
             event.client_message_id,
-            event.content,
+            event.content or "",
             datetime.now(UTC),
+            attachment=attachment,
+            storage=state.storage,
         )
 
     data = result.message.model_dump(mode="json", by_alias=True)

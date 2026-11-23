@@ -20,6 +20,14 @@ os.environ.setdefault(
 os.environ.setdefault("JWT_SECRET", "test-only-secret-at-least-32-characters-long")
 # 15 号库只给测试用，与开发用的 0 号库隔离；每个 db 测试开始前清空（Redis 使用规范第 7 节）。
 os.environ.setdefault("REDIS_URL", "redis://127.0.0.1:6379/15")
+# MinIO 测试桶与开发桶隔离，由 infra/local 的 minio-init 创建并授权给本地专用账号。
+# 测试固定用这个桶，不跟随 .env.test 改桶名，避免误清开发数据。
+os.environ["STORAGE_BUCKET"] = "im-mall-files-test"
+os.environ.setdefault("STORAGE_ENABLED", "true")
+os.environ.setdefault("STORAGE_ENDPOINT", "http://127.0.0.1:9000")
+os.environ.setdefault("STORAGE_PUBLIC_URL", "http://localhost:5173")
+os.environ.setdefault("STORAGE_ACCESS_KEY", "im-mall-api")
+os.environ.setdefault("STORAGE_SECRET_KEY", "local-only-storage-secret")
 
 import pytest  # noqa: E402
 import redis  # noqa: E402
@@ -47,6 +55,7 @@ TABLES_IN_DELETE_ORDER = (
     "friend_requests",
     "friendships",
     "messages",
+    "files",
     "conversation_members",
     "conversations",
     "mall_user_links",

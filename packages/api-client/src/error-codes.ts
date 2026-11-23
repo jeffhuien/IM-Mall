@@ -52,6 +52,8 @@ export const ErrorCode = {
   AUTH_LOGIN_RATE_LIMITED: 429100,
   /** 验证码发送过于频繁，请稍后再试 */
   AUTH_EMAIL_CODE_RATE_LIMITED: 429101,
+  /** 文件未上传完成或内容不符，请重新上传 */
+  FILE_NOT_UPLOADED: 409700,
 } as const;
 
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];

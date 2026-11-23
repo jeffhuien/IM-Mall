@@ -45,6 +45,13 @@ declare module 'vue-router/auto-routes' {
       { all: ParamValue<false> },
       | never
     >,
+    '/dev-upload': RouteRecordInfo<
+      '/dev-upload',
+      '/dev-upload',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
     '/favorites': RouteRecordInfo<
       '/favorites',
       '/favorites',
@@ -122,6 +129,14 @@ declare module 'vue-router/auto-routes' {
         | never
       pathParamNames:
         | 'all'
+    }
+    'src/pages/dev-upload.vue': {
+      routes:
+        | '/dev-upload'
+      views:
+        | never
+      pathParamNames:
+        | never
     }
     'src/pages/favorites.vue': {
       routes:

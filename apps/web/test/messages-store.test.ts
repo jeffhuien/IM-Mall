@@ -5,18 +5,20 @@ import { useConversationsStore } from "../src/stores/conversations";
 import { useMessagesStore } from "../src/stores/messages";
 import { useSocketStore } from "../src/stores/socket";
 
-const { listMessages } = vi.hoisted(() => ({ listMessages: vi.fn() }));
+const { listMessages, createUpload, uploadToStorage } = vi.hoisted(() => ({ listMessages: vi.fn(), createUpload: vi.fn(), uploadToStorage: vi.fn() }));
 
 vi.mock("@im-mall/api-client", async importOriginal => ({
   ...(await importOriginal<typeof import("@im-mall/api-client")>()),
   listMessages,
+  createUpload,
+  uploadToStorage,
   listConversations: async () => [],
 }));
 
 const BOB = { id: "u-bob", username: "bob", displayName: "Bob" };
 
 function message(seq: number, clientMessageId = "cm" + seq): Message {
-  return { id: "m" + seq, conversationId: "c1", seq, sender: BOB, clientMessageId, content: "消息 " + seq, createdAt: new Date(2026, 0, 1, 0, seq).toISOString() };
+  return { id: "m" + seq, conversationId: "c1", seq, sender: BOB, clientMessageId, type: "text", content: "消息 " + seq, file: null, createdAt: new Date(2026, 0, 1, 0, seq).toISOString() };
 }
 
 function page(seqs: number[], hasMore = false): MessagePage {
@@ -36,6 +38,8 @@ async function openWith12() {
 
 afterEach(() => {
   listMessages.mockReset();
+  createUpload.mockReset();
+  uploadToStorage.mockReset();
 });
 
 describe("收到消息", () => {
@@ -114,7 +118,7 @@ describe("发送", () => {
     await flushPromises();
 
     expect(send).toHaveBeenCalledTimes(2);
-    expect(send.mock.calls[1]![0].content).toBe("第二条");
+    expect(send.mock.calls[1]![0]).toMatchObject({ content: "第二条" });
     // 确认的那条成为正式消息，pending 只剩第二条
     expect(seqsOf(store)).toEqual([1, 2, 3]);
     expect(store.stateOf("c1").pending.map(p => p.content)).toEqual(["第二条"]);
@@ -151,5 +155,71 @@ describe("发送", () => {
 
     expect(seqsOf(store)).toEqual([1, 2, 3]);
     expect(store.stateOf("c1").pending).toEqual([]);
+  });
+});
+
+const ticket = (fileId: string) => ({ fileId, upload: { url: "/im-mall-files/", fields: { key: "tmp/" + fileId } }, expiresAt: "2026-01-01T00:10:00.000000Z" });
+const png = () => new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], "a.png", { type: "image/png" });
+
+describe("发送图片、文件", () => {
+  it("先申请上传、直传 MinIO，再发送引用 fileId 的消息", async () => {
+    globalThis.URL.createObjectURL = vi.fn(() => "blob:preview");
+    globalThis.URL.revokeObjectURL = vi.fn();
+    const store = await openWith12();
+    createUpload.mockResolvedValue(ticket("f-1"));
+    uploadToStorage.mockImplementation(async (_form, _file, onProgress?: (loaded: number, total: number) => void) => onProgress?.(2, 4));
+    const send = vi.spyOn(useSocketStore(), "sendMessage").mockImplementation(async body => ({ ...message(3, body.clientMessageId), type: "image", content: "" }));
+
+    store.sendAttachment("c1", { kind: "image", file: png(), width: 640, height: 480 });
+    expect(store.stateOf("c1").pending[0]!.attachment).toMatchObject({ kind: "image", previewUrl: "blob:preview", progress: 0 });
+    await flushPromises();
+
+    expect(createUpload).toHaveBeenCalledWith({ purpose: "image", conversationId: "c1", fileName: "a.png", contentType: "image/png", size: 4 });
+    expect(send.mock.calls[0]![0]).toMatchObject({ conversationId: "c1", type: "image", fileId: "f-1", width: 640, height: 480 });
+    expect(seqsOf(store)).toEqual([1, 2, 3]);
+    expect(store.stateOf("c1").pending).toEqual([]);
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:preview");
+  });
+
+  it("发送失败后重试不再上传；409700 时重试会重新上传", async () => {
+    const store = await openWith12();
+    createUpload.mockResolvedValueOnce(ticket("f-1")).mockResolvedValueOnce(ticket("f-2"));
+    uploadToStorage.mockResolvedValue(undefined);
+    const send = vi
+      .spyOn(useSocketStore(), "sendMessage")
+      .mockRejectedValueOnce(new ApiError(503, ErrorCode.SERVICE_UNAVAILABLE, "文件存储暂不可用"))
+      .mockRejectedValueOnce(new ApiError(409, ErrorCode.FILE_NOT_UPLOADED, "文件未上传完成或内容不符，请重新上传"))
+      .mockImplementation(async body => ({ ...message(3, body.clientMessageId), type: "file", content: "" }));
+    const doc = new File(["hello"], "说明.txt", { type: "text/plain" });
+
+    store.sendAttachment("c1", { kind: "file", file: doc });
+    await flushPromises();
+    const item = store.stateOf("c1").pending[0]!;
+    expect(item.state).toBe("failed");
+    expect(item.error).toBe("文件存储暂不可用");
+
+    store.retry("c1", item.clientMessageId);
+    await flushPromises();
+    expect(createUpload).toHaveBeenCalledTimes(1); // 已上传过，直接重发
+    expect(send.mock.calls[1]![0]).toMatchObject({ type: "file", fileId: "f-1" });
+    expect(store.stateOf("c1").pending[0]!.state).toBe("failed");
+
+    store.retry("c1", item.clientMessageId);
+    await flushPromises();
+    expect(createUpload).toHaveBeenCalledTimes(2); // 对象不在了，重新上传
+    expect(send.mock.calls[2]![0]).toMatchObject({ type: "file", fileId: "f-2" });
+    expect(store.stateOf("c1").pending).toEqual([]);
+  });
+
+  it("上传被拒绝时显示失败，不发送消息", async () => {
+    const store = await openWith12();
+    createUpload.mockRejectedValue(new ApiError(422, ErrorCode.VALIDATION_FAILED, "请求参数不正确"));
+    const send = vi.spyOn(useSocketStore(), "sendMessage");
+
+    store.sendAttachment("c1", { kind: "file", file: new File(["x"], "x.bin") });
+    await flushPromises();
+
+    expect(send).not.toHaveBeenCalled();
+    expect(store.stateOf("c1").pending[0]).toMatchObject({ state: "failed", error: "请求参数不正确" });
   });
 });

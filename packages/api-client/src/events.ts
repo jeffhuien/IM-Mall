@@ -59,12 +59,34 @@ export interface ServerEventPayloads extends FriendEventPayloads, PresenceEventP
 
 export type ServerEventName = keyof ServerEventPayloads;
 
-/** 客户端发出的 message.send 的载荷。clientMessageId 为 1～64 位字母、数字、下划线或连字符。 */
-export interface SendMessageEvent {
+/** message.send 的公共字段。clientMessageId 为 1～64 位字母、数字、下划线或连字符。 */
+interface SendMessageBase {
   conversationId: string;
   clientMessageId: string;
+}
+
+/** 文字消息：type 可省略（与 P1 的载荷兼容）。 */
+export interface SendTextMessage extends SendMessageBase {
+  type?: "text";
   content: string;
 }
+
+/** 图片消息：fileId 来自 POST /uploads 且已直传 MinIO；宽高只用于排版（docs/design/P2-01 5.2 节）。 */
+export interface SendImageMessage extends SendMessageBase {
+  type: "image";
+  fileId: string;
+  width: number;
+  height: number;
+}
+
+/** 文件消息：fileId 来自 POST /uploads（purpose 为 file）且已直传 MinIO。 */
+export interface SendFileMessage extends SendMessageBase {
+  type: "file";
+  fileId: string;
+}
+
+/** 客户端发出的 message.send 的载荷。 */
+export type SendMessageEvent = SendTextMessage | SendImageMessage | SendFileMessage;
 
 /** ack 与 REST 的统一响应结构相同；code 为 0 时 data 为服务端写入的消息。 */
 export interface Ack<T> {

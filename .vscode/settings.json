@@ -15,6 +15,23 @@
   "[jsonc]": { "editor.defaultFormatter": "oxc.oxc-vscode" },
   "[css]": { "editor.defaultFormatter": "oxc.oxc-vscode" },
   "[html]": { "editor.defaultFormatter": "oxc.oxc-vscode" },
+  // Python 解释器在 apps/server/.venv（uv 创建）；app.* 以 apps/server 为根解析。
+  // 打开 Python 文件后若仍报未解析的导入，执行“Python: Select Interpreter”选这个解释器。
+  "python.defaultInterpreterPath": "${workspaceFolder}/apps/server/.venv/bin/python",
+  "python.analysis.extraPaths": ["${workspaceFolder}/apps/server"],
+  // 补全列表中显示未导入的名称，选中后自动加 import。
+  "python.analysis.autoImportCompletions": true,
+  // Pylance 默认只索引第三方包的第一层，sqlalchemy.orm、sqlalchemy.ext.asyncio 等子模块里的名称
+  // （如 mapped_column）不会出现在自动导入里；对常用包加深索引。
+  "python.analysis.packageIndexDepths": [
+    { "name": "sqlalchemy", "depth": 3, "includeAllSymbols": true },
+    { "name": "fastapi", "depth": 2 },
+    { "name": "pydantic", "depth": 2 },
+    { "name": "pydantic_core", "depth": 2 },
+    { "name": "starlette", "depth": 2 },
+    { "name": "redis", "depth": 2 },
+    { "name": "socketio", "depth": 2 }
+  ],
   // Python 统一用 Ruff（读取 apps/server/pyproject.toml，行宽 100），与 uv run ruff format 结果一致。
   // 不要用 Black：它不读 [tool.ruff]，默认行宽 88，会和 Ruff 来回改格式。
   "[python]": {

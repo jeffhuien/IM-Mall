@@ -1,6 +1,7 @@
 # 本地依赖：宿主 MySQL 与 Redis（ADR-007），以及 P2 的 MinIO 对象存储。
 # RabbitMQ 不属于第一阶段（见 docs/PRD/P1-在线演示版.md 4.2）；学习用的完整依赖在 examples/compose.yaml。
 # 启动：docker compose -f infra/local/compose.yaml up -d --wait
+# minio-init 执行完即退出；查看结果：docker compose -f infra/local/compose.yaml logs minio-init
 name: im-mall-local
 
 services:
@@ -41,7 +42,7 @@ services:
   # 对象存储（P2 图片/文件消息、头像）。仅本地开发用的账号密码；控制台 http://127.0.0.1:9001
   minio:
     container_name: im-mall-minio
-    image: swr.cn-north-4.myhuaweicloud.com/ddn-k8s/quay.io/minio/minio:RELEASE.2025-07-23T15-54-02Z
+    image: &minio-image swr.cn-north-4.myhuaweicloud.com/ddn-k8s/quay.io/minio/minio:RELEASE.2025-07-23T15-54-02Z
     restart: unless-stopped
     command: ["server", "/data", "--console-address", ":9001"]
     environment:
@@ -58,6 +59,27 @@ services:
       interval: 5s
       timeout: 5s
       retries: 20
+
+  # 一次性初始化（幂等）：存储桶 im-mall-files 与测试桶 im-mall-files-test、avatars/ 匿名只读、
+  # tmp/ 1 天过期、API 专用账号。复用 MinIO 镜像自带的 mc，脚本见 infra/minio/init.sh。
+  # 账号与 apps/server/.env.example 的 STORAGE_ACCESS_KEY / STORAGE_SECRET_KEY 一致（仅限本地）。
+  minio-init:
+    image: *minio-image
+    entrypoint: ["/bin/sh", "/init/init.sh"]
+    environment:
+      MINIO_URL: http://minio:9000
+      MINIO_ROOT_USER: admin
+      MINIO_ROOT_PASSWORD: admin123
+      STORAGE_BUCKET: im-mall-files
+      STORAGE_EXTRA_BUCKETS: im-mall-files-test
+      STORAGE_ACCESS_KEY: im-mall-api
+      STORAGE_SECRET_KEY: local-only-storage-secret
+    volumes:
+      - ../minio:/init:ro
+    depends_on:
+      minio:
+        condition: service_healthy
+    restart: "no"
 
 volumes:
   im_mall_mysql:

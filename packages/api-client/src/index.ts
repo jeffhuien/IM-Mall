@@ -14,3 +14,4 @@ export * from "./api/users";
 export * from "./api/friends";
 export * from "./api/conversations";
 export * from "./api/integrations";
+export * from "./api/files";

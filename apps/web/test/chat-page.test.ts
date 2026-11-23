@@ -56,10 +56,10 @@ function summary(overrides: Partial<ConversationSummary>): ConversationSummary {
 }
 
 function message(seq: number, overrides: Partial<Message> = {}): Message {
-  return { id: "m" + seq, conversationId: "c1", seq, sender: BOB, clientMessageId: "cm" + seq, content: "消息 " + seq, createdAt: iso(60 - seq), ...overrides };
+  return { id: "m" + seq, conversationId: "c1", seq, sender: BOB, clientMessageId: "cm" + seq, type: "text", content: "消息 " + seq, file: null, createdAt: iso(60 - seq), ...overrides };
 }
 
-const GROUP = summary({ id: "c1", lastSeq: 2, lastMessageAt: iso(58), lastMessage: { seq: 2, senderId: BOB.id, senderName: "Bob", content: "消息 2", createdAt: iso(58) } });
+const GROUP = summary({ id: "c1", lastSeq: 2, lastMessageAt: iso(58), lastMessage: { seq: 2, senderId: BOB.id, senderName: "Bob", type: "text", content: "消息 2", createdAt: iso(58) } });
 const DIRECT = summary({
   id: "c2",
   type: "direct",
@@ -68,7 +68,7 @@ const DIRECT = summary({
   memberCount: 2,
   lastSeq: 1,
   lastMessageAt: iso(5),
-  lastMessage: { seq: 1, senderId: ALICE.id, senderName: "Alice", content: "第一行\n第二行", createdAt: iso(5) },
+  lastMessage: { seq: 1, senderId: ALICE.id, senderName: "Alice", type: "text", content: "第一行\n第二行", createdAt: iso(5) },
 });
 
 function setup(rows: ConversationSummary[] = [GROUP, DIRECT]) {

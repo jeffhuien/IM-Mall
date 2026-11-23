@@ -6,6 +6,7 @@
 from app.db.base import Base
 from app.modules.auth import models as auth_models  # noqa: F401
 from app.modules.conversations import models as conversations_models  # noqa: F401
+from app.modules.files import models as files_models  # noqa: F401
 from app.modules.friends import models as friends_models  # noqa: F401
 from app.modules.integrations.mksaas import models as mksaas_models  # noqa: F401
 from app.modules.messages import models as messages_models  # noqa: F401

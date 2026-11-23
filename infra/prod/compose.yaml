@@ -1,6 +1,6 @@
 # P1 生产部署：单机 Docker Compose + Caddy（docs/design/P1-07-部署.md）。
 # 使用：在 infra/prod 下准备 .env，然后 ./deploy.sh。
-# 数据库和 Redis 只在 Compose 网络内可达；只有 Caddy 发布宿主机端口。
+# 数据库、Redis 和 MinIO 只在 Compose 网络内可达；只有 Caddy 发布宿主机端口。
 name: im-mall-prod
 
 x-logging: &logging
@@ -69,6 +69,10 @@ services:
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
       # 主站到商城的用户同步走内部网络，不绕公网和 Caddy。
       MALL_BASE_URL: http://mksaas:3000
+      # 文件存储（docs/design/P2-01）：API 经内网访问 MinIO；预签名 URL 按浏览器访问的主站地址签名，
+      # 浏览器经 Caddy 的 /im-mall-files/ 访问 MinIO。
+      STORAGE_ENDPOINT: http://minio:9000
+      STORAGE_PUBLIC_URL: ${MAIN_PUBLIC_URL}
     depends_on:
       mysql:
         condition: service_healthy
@@ -95,8 +99,10 @@ services:
       APP_ENV: production
       DATABASE_URL: mysql+aiomysql://im_mall:${MYSQL_PASSWORD}@mysql:3306/im_mall?charset=utf8mb4
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
-      # .env 里 MALL_SYNC_ENABLED=true 时，Settings 校验要求必须有商城地址。
+      # .env 里 MALL_SYNC_ENABLED=true 时，Settings 校验要求必须有商城地址；STORAGE_ENABLED=true 同理。
       MALL_BASE_URL: http://mksaas:3000
+      STORAGE_ENDPOINT: http://minio:9000
+      STORAGE_PUBLIC_URL: ${MAIN_PUBLIC_URL}
     command: ["alembic", "upgrade", "head"]
     depends_on:
       mysql:
@@ -115,6 +121,8 @@ services:
       DATABASE_URL: mysql+aiomysql://im_mall:${MYSQL_PASSWORD}@mysql:3306/im_mall?charset=utf8mb4
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
       MALL_BASE_URL: http://mksaas:3000
+      STORAGE_ENDPOINT: http://minio:9000
+      STORAGE_PUBLIC_URL: ${MAIN_PUBLIC_URL}
     command: ["python", "-m", "app.scripts.seed_demo_users"]
     depends_on:
       api-migrate:
@@ -164,6 +172,46 @@ services:
       interval: 5s
       timeout: 3s
       retries: 20
+    logging: *logging
+
+  # 对象存储（docs/design/P2-01）：图片/文件消息与头像。S3 API 不发布到宿主机，浏览器经 Caddy 的
+  # /im-mall-files/ 访问；控制台只绑定服务器本机，用 SSH 端口转发打开：ssh -L 9001:127.0.0.1:9001 <服务器>。
+  # 镜像与本地 infra/local/compose.yaml 相同，固定版本，不用 latest。
+  minio:
+    image: &minio-image swr.cn-north-4.myhuaweicloud.com/ddn-k8s/quay.io/minio/minio:RELEASE.2025-07-23T15-54-02Z
+    restart: unless-stopped
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+    ports:
+      - "127.0.0.1:9001:9001"
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    logging: *logging
+
+  # 一次性初始化（幂等，每次部署都会执行）：存储桶、avatars/ 匿名只读、tmp/ 1 天过期、API 专用账号。
+  minio-init:
+    image: *minio-image
+    entrypoint: ["/bin/sh", "/init/init.sh"]
+    environment:
+      MINIO_URL: http://minio:9000
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+      STORAGE_BUCKET: ${STORAGE_BUCKET:-im-mall-files}
+      STORAGE_ACCESS_KEY: ${STORAGE_ACCESS_KEY}
+      STORAGE_SECRET_KEY: ${STORAGE_SECRET_KEY}
+    volumes:
+      - ../minio:/init:ro
+    depends_on:
+      minio:
+        condition: service_healthy
+    restart: "no"
     logging: *logging
 
   mksaas:
@@ -234,6 +282,7 @@ services:
 
 volumes:
   mysql_data:
+  minio_data:
   redis_data:
   postgres_data:
   caddy_data:
