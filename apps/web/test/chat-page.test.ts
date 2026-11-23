@@ -313,3 +313,112 @@ describe("聊天页", () => {
     expect(document.body.textContent).toContain("去添加好友");
   });
 });
+
+// ---- 粘贴、拖拽、选择图片和文件 ----
+
+const png = () => new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], "截图.png", { type: "image/png" });
+const svg = () => new File(["<svg></svg>"], "图标.svg", { type: "image/svg+xml" });
+const pdf = () => new File(["%PDF"], "报告.pdf", { type: "application/pdf" });
+
+/** jsdom 没有 ClipboardEvent.clipboardData 与 DataTransfer，按需要的字段构造。 */
+function fire(target: Element, type: string, data: Record<string, unknown>, key: "clipboardData" | "dataTransfer") {
+  const event = new Event(type, { bubbles: true, cancelable: true });
+  Object.defineProperty(event, key, { value: data });
+  target.dispatchEvent(event);
+  return event;
+}
+
+async function openChat() {
+  vi.stubGlobal(
+    "createImageBitmap",
+    vi.fn(async () => ({ width: 800, height: 600, close() {} })),
+  );
+  globalThis.URL.createObjectURL = vi.fn(() => "blob:preview");
+  globalThis.URL.revokeObjectURL = vi.fn();
+  setup([GROUP]);
+  await mountPage();
+  return vi.spyOn(useMessagesStore(), "sendAttachment").mockImplementation(() => {});
+}
+
+const stagedNames = () => Array.from(document.querySelectorAll('[aria-label="待发送的图片和文件"] li')).map(li => li.querySelector("img")?.getAttribute("alt") ?? li.textContent!.trim());
+
+describe("聊天页：粘贴、拖拽图片和文件到输入框", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("粘贴的图片和文件先放在输入框上方，点发送后与文字一起发出", async () => {
+    const sendAttachment = await openChat();
+    const composer = document.querySelector<HTMLTextAreaElement>("#composer")!;
+
+    const pasted = fire(composer, "paste", { files: [png(), pdf()] }, "clipboardData");
+    await flushPromises();
+
+    expect(pasted.defaultPrevented).toBe(true);
+    expect(sendAttachment).not.toHaveBeenCalled();
+    expect(stagedNames()).toEqual(["截图.png", expect.stringContaining("报告.pdf")]);
+
+    composer.value = "看看这个";
+    composer.dispatchEvent(new Event("input"));
+    await flushPromises();
+    buttonOf(document, "发送")!.click();
+    await flushPromises();
+
+    expect(sendAttachment.mock.calls.map(call => call[1])).toEqual([expect.objectContaining({ kind: "image", width: 800, height: 600 }), expect.objectContaining({ kind: "file" })]);
+    expect(mocks.send).toHaveBeenCalledWith(expect.objectContaining({ content: "看看这个" }));
+    expect(stagedNames()).toEqual([]);
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:preview");
+  });
+
+  it("只有图片、没有文字也能发送；可以移除某一项；只粘贴文字时照常粘贴", async () => {
+    const sendAttachment = await openChat();
+    const composer = document.querySelector("#composer")!;
+    expect(buttonOf(document, "发送")!.disabled).toBe(true);
+
+    fire(composer, "paste", { files: [png(), pdf()] }, "clipboardData");
+    await flushPromises();
+    document.querySelector<HTMLButtonElement>('[aria-label="移除 报告.pdf"]')!.click();
+    await flushPromises();
+    expect(stagedNames()).toEqual(["截图.png"]);
+    expect(buttonOf(document, "发送")!.disabled).toBe(false);
+
+    const text = fire(composer, "paste", { files: [] }, "clipboardData");
+    expect(text.defaultPrevented).toBe(false);
+
+    buttonOf(document, "发送")!.click();
+    await flushPromises();
+    expect(sendAttachment).toHaveBeenCalledTimes(1);
+    expect(mocks.send).not.toHaveBeenCalled();
+  });
+
+  it("拖拽文件到会话区域：显示提示，松开后放进输入框；SVG 作为文件", async () => {
+    const sendAttachment = await openChat();
+    const main = document.querySelector("main")!;
+
+    fire(main, "dragenter", { types: ["Files"], files: [] }, "dataTransfer");
+    await flushPromises();
+    expect(main.textContent).toContain("松开添加到输入框");
+
+    const dropped = fire(main, "drop", { types: ["Files"], files: [svg(), png()] }, "dataTransfer");
+    await flushPromises();
+
+    expect(dropped.defaultPrevented).toBe(true);
+    expect(main.textContent).not.toContain("松开添加到输入框");
+    expect(sendAttachment).not.toHaveBeenCalled();
+    expect(stagedNames()).toEqual([expect.stringContaining("图标.svg"), "截图.png"]);
+  });
+
+  it("拖拽的不是文件（如选中的文字）时不处理；超过大小的文件提示后跳过", async () => {
+    await openChat();
+    const main = document.querySelector("main")!;
+
+    fire(main, "dragenter", { types: ["text/plain"], files: [] }, "dataTransfer");
+    await flushPromises();
+    expect(main.textContent).not.toContain("松开添加到输入框");
+
+    const huge = new File([new Uint8Array(1)], "大图.png", { type: "image/png" });
+    Object.defineProperty(huge, "size", { value: 11 * 1024 * 1024 });
+    fire(main, "drop", { types: ["Files"], files: [huge] }, "dataTransfer");
+    await flushPromises();
+    expect(stagedNames()).toEqual([]);
+    expect(document.body.textContent).toContain("超过 10 MB");
+  });
+});

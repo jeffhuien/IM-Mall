@@ -288,13 +288,57 @@ const IMAGE_MAX_BYTES = 10 * MB;
 const FILE_MAX_BYTES = 20 * MB;
 const imageInput = ref<HTMLInputElement>();
 const fileInput = ref<HTMLInputElement>();
-async function onPickAttachment(event: Event, kind: "image" | "file") {
+// 待发送的图片、文件：选择、粘贴、拖拽后先放在输入框上方，与文字一起点“发送”才发出。
+// 按会话分别保存（与草稿一样），切换会话后回来还在。
+interface StagedFile {
+  key: number;
+  kind: "image" | "file";
+  file: File;
+  /** 图片的本地预览（object URL），移除或发送后释放。 */
+  previewUrl: string | null;
+  width?: number;
+  height?: number;
+}
+const MAX_STAGED = 9;
+const stagedByConversation = reactive<Record<string, StagedFile[]>>({});
+const staged = computed(() => (activeId.value ? (stagedByConversation[activeId.value] ?? []) : []));
+let stagedKey = 0;
+function releaseStaged(items: StagedFile[]) {
+  for (const item of items) if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
+}
+function removeStaged(key: number) {
+  const id = activeId.value;
+  const list = id ? stagedByConversation[id] : undefined;
+  if (!id || !list) return;
+  releaseStaged(list.filter(item => item.key === key));
+  stagedByConversation[id] = list.filter(item => item.key !== key);
+}
+onBeforeUnmount(() => {
+  for (const list of Object.values(stagedByConversation)) releaseStaged(list);
+});
+
+function onPickAttachment(event: Event, kind: "image" | "file") {
   const input = event.target as HTMLInputElement;
   const files = Array.from(input.files ?? []);
   input.value = "";
+  void stageFiles(files, kind);
+}
+/**
+ * 逐个检查后放进待发送区域，不直接发送。kind 不传时按类型自动判断（粘贴、拖拽）：
+ * 支持的位图作为图片，其他（包括 SVG）作为文件。
+ */
+async function stageFiles(files: File[], forcedKind?: "image" | "file") {
   const id = activeId.value;
-  if (!id || !canSend.value) return;
+  if (!id || !canSend.value || !files.length) return;
+  // 读回响应式对象里的数组：直接用 ??= 的返回值拿到的是原始数组，push 不会触发更新。
+  stagedByConversation[id] ??= [];
+  const list = stagedByConversation[id];
   for (const file of files) {
+    if (list.length >= MAX_STAGED) {
+      toast(`一次最多发送 ${MAX_STAGED} 个图片或文件`, "warning");
+      break;
+    }
+    const kind = forcedKind ?? (IMAGE_TYPES.includes(file.type) ? "image" : "file");
     if (kind === "image" && !IMAGE_TYPES.includes(file.type)) {
       toast(`“${file.name}”不是支持的图片格式（JPEG、PNG、WebP、GIF）`, "warning");
       continue;
@@ -305,11 +349,12 @@ async function onPickAttachment(event: Event, kind: "image" | "file") {
       continue;
     }
     if (file.size === 0) {
-      toast(`“${file.name}”是空文件`, "warning");
+      // 拖进来的文件夹也是 0 字节、没有类型。
+      toast(`“${file.name}”是空文件或文件夹，不能发送`, "warning");
       continue;
     }
     if (kind === "file") {
-      messagesStore.sendAttachment(id, { kind, file });
+      list.push({ key: ++stagedKey, kind, file, previewUrl: null });
       continue;
     }
     try {
@@ -317,13 +362,51 @@ async function onPickAttachment(event: Event, kind: "image" | "file") {
       const bitmap = await createImageBitmap(file);
       const size = { width: bitmap.width, height: bitmap.height };
       bitmap.close();
-      messagesStore.sendAttachment(id, { kind, file, ...size });
+      list.push({ key: ++stagedKey, kind, file, previewUrl: URL.createObjectURL(file), ...size });
     } catch {
       toast(`“${file.name}”无法识别为图片`, "warning");
     }
   }
-  scrollToBottom();
+  composerRef.value?.focus();
 }
+
+// 粘贴：剪贴板里有文件（截图、复制的图片或文件）时放进待发送区域；只有文字时按原样粘贴进输入框。
+function onPaste(event: ClipboardEvent) {
+  const files = Array.from(event.clipboardData?.files ?? []);
+  if (!files.length) return;
+  event.preventDefault();
+  if (!canSend.value) return;
+  void stageFiles(files);
+}
+
+// 拖拽：拖进会话区域（消息列表与输入框）时显示提示，松开后放进待发送区域。
+// 进出子元素也会触发 dragenter/dragleave，用计数判断是否真的离开了区域。
+const dragDepth = ref(0);
+const dragging = computed(() => dragDepth.value > 0);
+const hasFiles = (event: DragEvent) => Array.from(event.dataTransfer?.types ?? []).includes("Files");
+function onDragEnter(event: DragEvent) {
+  if (!hasFiles(event) || !canSend.value) return;
+  event.preventDefault();
+  dragDepth.value += 1;
+}
+function onDragOver(event: DragEvent) {
+  if (!hasFiles(event) || !canSend.value) return;
+  event.preventDefault(); // 不阻止默认行为就不会触发 drop，浏览器会直接打开文件
+  if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
+}
+function onDragLeave(event: DragEvent) {
+  if (!hasFiles(event) || !dragDepth.value) return;
+  dragDepth.value -= 1;
+}
+function onDrop(event: DragEvent) {
+  if (!hasFiles(event)) return;
+  event.preventDefault();
+  dragDepth.value = 0;
+  if (!canSend.value) return;
+  void stageFiles(Array.from(event.dataTransfer?.files ?? []));
+}
+// 切换会话时清掉残留的拖拽状态。
+watch(activeId, () => (dragDepth.value = 0));
 
 // 下载地址过期或加载失败时重新获取一次（每个文件只重试一次，避免反复请求）。
 const refreshedFiles = new Set<string>();
@@ -398,11 +481,17 @@ function discard(row: Row) {
 
 // ---------- 发送 ----------
 const length = computed(() => messageLength(draft.value));
-const canSubmit = computed(() => canSend.value && length.value >= 1 && length.value <= MAX_LENGTH);
+// 有文字或有待发送的图片、文件就可以发送；文字仍不能超过上限。
+const canSubmit = computed(() => canSend.value && length.value <= MAX_LENGTH && (length.value >= 1 || staged.value.length > 0));
+/** 先按添加顺序发送图片、文件，再发送文字；都进入同一个发送队列，顺序不变。 */
 function send() {
   const id = activeId.value;
   if (!id || !canSubmit.value) return;
-  messagesStore.send(id, draft.value.replace(/\r\n?/g, "\n").trim());
+  const attachments = stagedByConversation[id] ?? [];
+  for (const item of attachments) messagesStore.sendAttachment(id, { kind: item.kind, file: item.file, width: item.width, height: item.height });
+  releaseStaged(attachments);
+  stagedByConversation[id] = [];
+  if (length.value >= 1) messagesStore.send(id, draft.value.replace(/\r\n?/g, "\n").trim());
   draft.value = "";
   scrollToBottom();
 }
@@ -558,7 +647,14 @@ watch(focused, value => {
     </section>
 
     <!-- ===== 3. 消息区 ===== -->
-    <main class="relative min-w-0 flex-1 flex-col bg-canvas md:flex" :class="activeId ? 'flex' : 'hidden'">
+    <main class="relative min-w-0 flex-1 flex-col bg-canvas md:flex" :class="activeId ? 'flex' : 'hidden'"
+          @dragenter="onDragEnter" @dragover="onDragOver" @dragleave="onDragLeave" @drop="onDrop">
+      <!-- 拖拽文件时的提示：pointer-events-none，不挡住 drop 事件 -->
+      <div v-if="dragging" class="pointer-events-none absolute inset-3 z-30 flex flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-primary-400 bg-primary-50/90 text-primary-700" role="status">
+        <el-icon :size="36"><upload-filled></upload-filled></el-icon>
+        <span class="text-[15px] font-semibold">松开添加到输入框</span>
+        <span class="text-xs text-primary-600">图片最大 10 MB，文件最大 20 MB</span>
+      </div>
 
       <!-- 未选择会话 -->
       <div v-if="!activeId" class="flex flex-1 flex-col items-center justify-center px-6 text-center">
@@ -689,7 +785,7 @@ watch(focused, value => {
             <el-button v-if="active?.peer" type="primary" plain :icon="icons.Plus" @click="reAdding = true">重新添加好友</el-button>
           </div>
 
-          <div v-else class="composer flex h-[208px] flex-col px-2 pb-3 pt-1.5 md:px-3">
+          <div v-else class="composer flex flex-col px-2 pb-3 pt-1.5 md:px-3" :class="staged.length ? 'h-[292px]' : 'h-[208px]'">
             <!-- 工具栏 -->
             <div class="flex items-center justify-between gap-2" role="toolbar" aria-label="消息工具">
               <div class="flex min-w-0 items-center gap-0.5 overflow-x-auto">
@@ -704,11 +800,11 @@ watch(focused, value => {
                     <button v-for="e in emojis" :key="e" type="button" class="flex h-9 w-9 items-center justify-center rounded-lg text-xl hover:bg-slate-100" :aria-label="'插入 ' + e" @click="insertText(e)">{{ e }}</button>
                   </div>
                 </el-popover>
-                <!-- 图片、文件：选好后进入发送队列，先上传再发送（docs/design/P2-01） -->
-                <button type="button" class="icon-btn" aria-label="发送图片" title="图片" :disabled="!canSend" @click="imageInput?.click()">
+                <!-- 图片、文件：选好后放进待发送区域，点“发送”时先上传再发送（docs/design/P2-01） -->
+                <button type="button" class="icon-btn" aria-label="添加图片" title="图片" :disabled="!canSend" @click="imageInput?.click()">
                   <el-icon :size="20"><picture-filled></picture-filled></el-icon>
                 </button>
-                <button type="button" class="icon-btn" aria-label="发送文件" title="文件" :disabled="!canSend" @click="fileInput?.click()">
+                <button type="button" class="icon-btn" aria-label="添加文件" title="文件" :disabled="!canSend" @click="fileInput?.click()">
                   <el-icon :size="20"><folder-opened></folder-opened></el-icon>
                 </button>
                 <input ref="imageInput" type="file" class="hidden" accept="image/jpeg,image/png,image/webp,image/gif" multiple @change="onPickAttachment($event, 'image')" />
@@ -716,11 +812,28 @@ watch(focused, value => {
               </div>
             </div>
 
+            <!-- 待发送的图片、文件：点“发送”时与文字一起发出，可以逐个移除 -->
+            <ul v-if="staged.length" class="flex flex-none gap-2 overflow-x-auto px-1.5 pb-1 pt-1.5" aria-label="待发送的图片和文件">
+              <li v-for="item in staged" :key="item.key" class="group relative flex-none">
+                <img v-if="item.previewUrl" :src="item.previewUrl" :alt="item.file.name" class="h-16 w-16 rounded-lg border object-cover" />
+                <div v-else class="flex h-16 w-40 items-center gap-2 rounded-lg border bg-slate-50 px-2.5">
+                  <el-icon :size="24" class="flex-none text-primary-600"><document></document></el-icon>
+                  <span class="flex min-w-0 flex-col">
+                    <span class="truncate text-[13px] text-slate-900">{{ item.file.name }}</span>
+                    <span class="text-[11px] text-muted">{{ formatFileSize(item.file.size) }}</span>
+                  </span>
+                </div>
+                <button type="button" class="absolute -right-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-slate-700 text-white hover:bg-slate-900" :aria-label="'移除 ' + item.file.name" @click="removeStaged(item.key)">
+                  <el-icon :size="12"><close></close></el-icon>
+                </button>
+              </li>
+            </ul>
+
             <!-- 输入框：字数按服务端规则按码点计，不用 maxlength（它按 UTF-16 计，表情符号算 2 个） -->
             <div class="min-h-0 flex-1 px-1.5">
               <label for="composer" class="sr-only">输入消息</label>
               <el-input id="composer" ref="composerRef" v-model="draft" type="textarea" resize="none"
-                        placeholder="输入消息…" @keydown="onKeydown"></el-input>
+                        placeholder="输入消息…（可粘贴或拖入图片、文件，点发送后发出）" @keydown="onKeydown" @paste="onPaste"></el-input>
             </div>
 
             <!-- 底部：快捷键提示 + 发送 -->
