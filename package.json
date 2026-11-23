@@ -2,7 +2,7 @@
   "name": "im-mall-platform",
   "version": "0.1.0",
   "private": true,
-  "packageManager": "pnpm@12.8.1",
+  "packageManager": "pnpm@12.21.0",
   "description": "FastAPI + Vue IM platform with external MKSaas mall integration",
   "scripts": {
     "dev:server": "cd apps/server && uv run watchfiles --filter python app.scripts.dev_server.run app",
