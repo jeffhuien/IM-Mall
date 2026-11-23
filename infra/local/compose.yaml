@@ -1,4 +1,4 @@
-# 第一阶段正式应用的本地依赖：宿主 MySQL 与 Redis（ADR-007）。
+# 本地依赖：宿主 MySQL 与 Redis（ADR-007），以及 P2 的 MinIO 对象存储。
 # RabbitMQ 不属于第一阶段（见 docs/PRD/P1-在线演示版.md 4.2）；学习用的完整依赖在 examples/compose.yaml。
 # 启动：docker compose -f infra/local/compose.yaml up -d --wait
 name: im-mall-local
@@ -38,5 +38,27 @@ services:
       timeout: 3s
       retries: 20
 
+  # 对象存储（P2 图片/文件消息、头像）。仅本地开发用的账号密码；控制台 http://127.0.0.1:9001
+  minio:
+    container_name: im-mall-minio
+    image: swr.cn-north-4.myhuaweicloud.com/ddn-k8s/quay.io/minio/minio:RELEASE.2025-07-23T15-54-02Z
+    restart: unless-stopped
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: admin
+      MINIO_ROOT_PASSWORD: admin
+    ports:
+      # 只绑定本机：9000 为 S3 API，9001 为控制台。
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
+    volumes:
+      - im_mall_minio:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
 volumes:
   im_mall_mysql:
+  im_mall_minio:
