@@ -4,7 +4,8 @@ seq 分配：锁定会话行后 last_seq + 1，在同一事务中插入消息。
 不同会话互不影响；事务回滚时 seq 一并回滚，不留空洞。
 
 加锁顺序（2.5 节）：会话行（排他）→ 私聊时发送者的 users 行（共享）→ 好友关系行（共享）
-→ 发送者的成员行（排他，推进已读位置）。
+→ 全部成员行（共享，P2-03 2.3 节）→ 发送者的成员行（排他，推进已读位置）。
+群管理操作同样先锁会话行，所以移除或禁言提交之后，这个人不会再有新消息写入。
 插入消息时外键检查会对发送者的 users 行加共享锁，先锁它，与删除好友（users → friendships）同序。
 """
 
@@ -165,7 +166,7 @@ async def send_message(
     ) is not None:
         return duplicate
 
-    # 2. 读出全部成员：同时用于授权和投递（成员关系创建后不变，普通读取即可）。
+    # 2. 快速拒绝非成员（普通读取），在访问 MinIO 之前；锁内的 4b 才是最终判断。
     members = await member_ids(db, conversation_id)
     if sender_id not in members:
         raise _rejected(
@@ -210,6 +211,29 @@ async def send_message(
                 "not_friends",
                 AppError(ErrorCode.FORBIDDEN, "你们已不是好友，不能发送消息"),
             )
+
+    # 4b. 加锁读出全部成员：移除、禁言都先锁会话行，这里读到的是最新状态，也作为投递对象。
+    #     必须是加锁读：第 2 步的普通查询已建立快照（P2-03 2.3 节）。
+    rows = (
+        await db.execute(
+            select(ConversationMember.user_id, ConversationMember.muted)
+            .where(ConversationMember.conversation_id == conversation_id)
+            .with_for_update(read=True)
+        )
+    ).all()
+    members = [uid for uid, _ in rows]
+    muted = next((m for uid, m in rows if uid == sender_id), None)
+    if muted is None:
+        await db.rollback()
+        raise _rejected(
+            conversation_id, sender_id, "not_member", AppError(ErrorCode.NOT_FOUND, "会话不存在")
+        )
+    # 4c. 群聊：被禁言不能发言。
+    if muted and conversation.type == ConversationType.GROUP:
+        await db.rollback()
+        raise _rejected(
+            conversation_id, sender_id, "muted", AppError(ErrorCode.FORBIDDEN, "你已被禁言")
+        )
 
     # 5. 分配 seq 并插入。等锁期间别人可能已用更晚的时间提交，last_message_at 取较大值，不倒退。
     conversation.last_seq += 1

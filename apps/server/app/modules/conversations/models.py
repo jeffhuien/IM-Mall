@@ -2,7 +2,7 @@
 
 conversations.last_seq 是会话内消息序号的分配器：发消息时在会话行锁内加 1（P1-04 2.4 节）。
 所有授权与实时投递对象都以 conversation_members 为准；
-成员行上的 last_read_seq 记录已读位置（2.10 节）。
+成员行上的 last_read_seq 记录已读位置（2.10 节）；role、muted 是群角色与禁言（P2-03 第 3 节）。
 """
 
 import uuid
@@ -11,6 +11,7 @@ from enum import StrEnum
 
 from sqlalchemy import (
     BigInteger,
+    Boolean,
     CheckConstraint,
     ForeignKey,
     Index,
@@ -29,6 +30,14 @@ from app.db.types import UtcDateTime, UuidStr, str_enum
 class ConversationType(StrEnum):
     DIRECT = "direct"
     GROUP = "group"
+
+
+class MemberRole(StrEnum):
+    """群角色（docs/design/P2-03 第 1 节）。私聊双方都是 member。"""
+
+    OWNER = "owner"
+    ADMIN = "admin"
+    MEMBER = "member"
 
 
 def direct_pair(a: uuid.UUID, b: uuid.UUID) -> str:
@@ -99,10 +108,23 @@ class ConversationMember(Base):
     joined_at: Mapped[datetime] = mapped_column(
         UtcDateTime,
         server_default=text("CURRENT_TIMESTAMP(6)"),
-        comment="加入时间（UTC）；P1 中等于会话创建时间",
+        comment="加入时间（UTC）",
     )
     last_read_seq: Mapped[int] = mapped_column(
         BigInteger,
         server_default=text("0"),
         comment="已读到的消息序号；未读数 = 会话 last_seq - 它。发消息时推进到自己这条",
+    )
+    # 每个群恰好一个群主由会话行锁内的应用逻辑保证，不加数据库约束（P2-03 第 3 节）。
+    role: Mapped[MemberRole] = mapped_column(
+        str_enum(MemberRole),
+        server_default=text("'member'"),
+        comment=(
+            "群角色：owner 群主（每个群一个）；admin 管理员；member 普通成员。私聊双方都是 member"
+        ),
+    )
+    muted: Mapped[bool] = mapped_column(
+        Boolean,
+        server_default=text("0"),
+        comment="是否被禁言（只用于群聊）：禁言后仍能读消息，不能发言；群主和管理员不能被禁言",
     )

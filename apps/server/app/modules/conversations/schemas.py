@@ -1,17 +1,19 @@
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, Self
 from uuid import UUID
 
-from pydantic import AfterValidator, BeforeValidator, Field
+from pydantic import AfterValidator, BeforeValidator, Field, model_validator
 from pydantic_core import PydanticCustomError
 
 from app.core.schemas import ApiModel, UtcDatetime
-from app.modules.conversations.models import ConversationType
+from app.modules.conversations.models import ConversationType, MemberRole
 from app.modules.messages.models import MessageType
 from app.modules.users.schemas import UserBrief, UserId, has_line_breaking_chars
 
 GROUP_TITLE_MAX = 32
 # 在去重之前限制数组长度，避免超大请求体；人数上限另由 GROUP_MAX_MEMBERS 检查。
 MEMBER_IDS_MAX_ITEMS = 1000
+# 一次邀请的人数；群人数上限另由 GROUP_MAX_MEMBERS 检查。
+GROUP_MAX_INVITE = 100
 PREVIEW_LENGTH = 60
 
 
@@ -64,16 +66,27 @@ class ConversationSummary(ApiModel):
     last_message: MessagePreview | None
     last_message_at: UtcDatetime | None
     created_at: UtcDatetime
-    # 私聊：双方仍是好友；群聊：总是 true。
+    # 私聊：双方仍是好友；群聊：自己没有被禁言。
     can_send: bool
     # 当前用户的未读数：last_seq - 自己的已读位置。自己发的消息不计入。
     unread_count: int
+    # 自己在群里的角色；私聊为 member（docs/design/P2-03 4.1 节）。
+    my_role: MemberRole
+
+
+class MemberOut(UserBrief):
+    """会话成员：用户的公开字段，加上群角色与禁言状态。"""
+
+    role: MemberRole
+    muted: bool
+    joined_at: UtcDatetime
 
 
 class ConversationDetail(ConversationSummary):
+    # 只表示创建者；群主以成员的 role 为准（P2-03 2.5 节）。
     creator_id: UUID
-    # 按加入时间、id 排序，创建者在第一个；群聊最多 100 人，不分页。
-    members: list[UserBrief]
+    # 群主 → 管理员 → 普通成员，同级按加入时间、id；群聊最多 100 人，不分页。
+    members: list[MemberOut]
 
 
 class CreateDirect(ApiModel):
@@ -92,6 +105,36 @@ class CreateGroup(ApiModel):
 
 
 CreateConversation = Annotated[CreateDirect | CreateGroup, Field(discriminator="type")]
+
+
+class UpdateConversation(ApiModel):
+    title: GroupTitle = Field(description="新群名，去除首尾空白后 1～32 个字符")
+
+
+class AddMembers(ApiModel):
+    user_ids: list[UserId] = Field(
+        min_length=1,
+        max_length=GROUP_MAX_INVITE,
+        description="被邀请者的用户 ID，都必须是自己的好友；自己和已在群里的人会被忽略",
+    )
+
+
+class UpdateMember(ApiModel):
+    """至少传一个字段（docs/design/P2-03 2.5 节）。"""
+
+    role: MemberRole | None = Field(
+        default=None,
+        description="admin、member：设置或取消管理员（群主）；owner：把群主转让给对方（群主）",
+    )
+    muted: bool | None = Field(
+        default=None, description="禁言或解除（群主、管理员；只能针对普通成员）"
+    )
+
+    @model_validator(mode="after")
+    def _not_empty(self) -> Self:
+        if self.role is None and self.muted is None:
+            raise PydanticCustomError("update_member_empty", "请指定要修改的内容")
+        return self
 
 
 class MarkRead(ApiModel):

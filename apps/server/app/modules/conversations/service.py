@@ -1,4 +1,5 @@
-"""会话：创建私聊与群聊、会话列表、会话详情、成员校验（docs/design/P1-04 第 2 节）。
+"""会话：创建私聊与群聊、会话列表、会话详情、成员校验（docs/design/P1-04 第 2 节），
+群管理（docs/design/P2-03）。
 
 加锁顺序（2.5 节）：先按 id 顺序对相关的 users 行加共享锁，再对 friendships 行加共享锁。
 插入会话成员时外键检查会对 users 行加共享锁；删除好友先锁双方 users 行（排他）再删 friendships 行，
@@ -24,12 +25,14 @@ from app.modules.conversations.models import (
     Conversation,
     ConversationMember,
     ConversationType,
+    MemberRole,
     direct_pair,
 )
 from app.modules.conversations.schemas import (
     PREVIEW_LENGTH,
     ConversationDetail,
     ConversationSummary,
+    MemberOut,
     MessagePreview,
     ReadState,
 )
@@ -71,7 +74,11 @@ def _brief(user: User) -> UserBrief:
 
 
 async def require_member(db: AsyncSession, conversation_id: UUID, user_id: UUID) -> None:
-    """不是成员（或会话不存在）时抛 404000。P1 成员关系创建后不变，普通读取即可。"""
+    """不是成员（或会话不存在）时抛 404000。
+
+    普通读取：刚被移除的人在移除提交前的一瞬间可能还能读到一次，可以接受（P2-03 2.6 节）。
+    需要与成员变化严格互斥的写操作（发消息）在会话行锁内另行加锁读取。
+    """
     found = await db.scalar(
         select(ConversationMember.user_id).where(
             ConversationMember.conversation_id == conversation_id,
@@ -106,6 +113,23 @@ async def _share_lock_users(db: AsyncSession, user_ids: Sequence[UUID]) -> dict[
         .execution_options(populate_existing=True)
     )
     return {user.id: user for user in users}
+
+
+async def non_friends(db: AsyncSession, me_id: UUID, first_index: dict[UUID, int]) -> list[int]:
+    """first_index 中不是我的好友的那些（返回它们在请求中的下标，升序）。
+
+    先按 id 顺序对相关 users 行加共享锁，再对好友关系行加共享锁（加锁顺序见模块说明）。
+    不存在的用户也算“不是好友”，不暴露某个 ID 是否存在。
+    """
+    await _share_lock_users(db, [me_id, *first_index])
+    friends = set(
+        await db.scalars(
+            select(Friendship.friend_id)
+            .where(Friendship.user_id == me_id, Friendship.friend_id.in_(first_index))
+            .with_for_update(read=True)
+        )
+    )
+    return sorted(index for uid, index in first_index.items() if uid not in friends)
 
 
 async def _check_create_rate(
@@ -224,16 +248,7 @@ async def create_group(
         )
 
     if first_index:
-        await _share_lock_users(db, [me_id, *first_index])
-        friends = set(
-            await db.scalars(
-                select(Friendship.friend_id)
-                .where(Friendship.user_id == me_id, Friendship.friend_id.in_(first_index))
-                .with_for_update(read=True)
-            )
-        )
-        # 不存在的用户也报“不是你的好友”，不暴露某个 ID 是否存在。
-        invalid = sorted(index for uid, index in first_index.items() if uid not in friends)
+        invalid = await non_friends(db, me_id, first_index)
         if invalid:
             raise AppError(
                 ErrorCode.VALIDATION_FAILED,
@@ -250,36 +265,57 @@ async def create_group(
     )
     db.add(conversation)
     await db.flush()
+    db.add(
+        ConversationMember(
+            conversation_id=conversation.id, user_id=me_id, joined_at=now, role=MemberRole.OWNER
+        )
+    )
     db.add_all(
         ConversationMember(conversation_id=conversation.id, user_id=uid, joined_at=now)
-        for uid in (me_id, *first_index)
+        for uid in first_index
     )
     await db.commit()
     _created_log(conversation.id, ConversationType.GROUP, len(first_index) + 1, existed=False)
 
     detail = await get_conversation(db, me_id, conversation.id)
-    # 群聊的摘要与视角无关（peer 为 null，canSend 为 true），所有接收方共用同一份。
-    summary = ConversationSummary.model_validate(detail.model_dump())
+    # 新成员的摘要都一样（普通成员、未禁言），只有 myRole 与创建者不同。
+    await announce_new_members(realtime, detail, list(first_index))
+    return detail
+
+
+async def announce_new_members(
+    realtime: RealtimePublisher, detail: ConversationDetail, user_ids: Sequence[UUID]
+) -> None:
+    """向新加入的普通成员发 conversation.created（创建群聊、邀请）。
+
+    群聊摘要中只有 myRole、canSend、unreadCount 因人而异；新成员都是未禁言的普通成员，
+    未读数都是 last_seq（刚加入，last_read_seq 为 0），所以共用一份。
+    """
+    if not user_ids:
+        return
+    summary = ConversationSummary.model_validate(
+        detail.model_dump()
+        | {"my_role": MemberRole.MEMBER, "can_send": True, "unread_count": detail.last_seq}
+    )
     await publish_to_users(
         realtime,
-        list(first_index),
+        user_ids,
         EVENT_CONVERSATION_CREATED,
         summary.model_dump(mode="json", by_alias=True),
     )
-    return detail
 
 
 # ---- 读取 ----
 
-_Row = tuple[Conversation, Message | None, User | None, int]
+_Row = tuple[Conversation, Message | None, User | None, ConversationMember]
 
 
 def _my_conversations(me: UUID) -> Select:
     """我所属的会话，连同最近一条消息与其发送者（按 (conversation_id, seq) 唯一索引查找），
-    以及我的已读位置。"""
+    以及我的成员行（已读位置、角色、禁言）。"""
     sender = aliased(User)
     return (
-        select(Conversation, Message, sender, ConversationMember.last_read_seq)
+        select(Conversation, Message, sender, ConversationMember)
         .join(
             ConversationMember,
             and_(
@@ -351,7 +387,7 @@ async def _summaries(db: AsyncSession, me: UUID, rows: Sequence[_Row]) -> list[C
         )
 
     summaries = []
-    for conversation, message, sender, last_read_seq in rows:
+    for conversation, message, sender, mine in rows:
         is_direct = conversation.type == ConversationType.DIRECT
         peer = peers.get(conversation.id) if is_direct else None
         summaries.append(
@@ -365,8 +401,9 @@ async def _summaries(db: AsyncSession, me: UUID, rows: Sequence[_Row]) -> list[C
                 last_message=_preview(message, sender) if message and sender else None,
                 last_message_at=conversation.last_message_at,
                 created_at=conversation.created_at,
-                can_send=(peer is not None and peer.id in friends) if is_direct else True,
-                unread_count=max(0, conversation.last_seq - last_read_seq),
+                can_send=(peer is not None and peer.id in friends) if is_direct else not mine.muted,
+                unread_count=max(0, conversation.last_seq - mine.last_read_seq),
+                my_role=mine.role,
             )
         )
     return summaries
@@ -402,18 +439,32 @@ async def get_conversation(db: AsyncSession, me: UUID, conversation_id: UUID) ->
     members = list(
         (
             await db.execute(
-                select(User, ConversationMember.joined_at)
+                select(User, ConversationMember)
                 .join(ConversationMember, ConversationMember.user_id == User.id)
                 .where(ConversationMember.conversation_id == conversation_id)
             )
         ).all()
     )
-    creator = conversation.creator_id
-    members.sort(key=lambda item: (item[0].id != creator, item[1], item[0].id))
+    members.sort(key=lambda item: (_ROLE_ORDER[item[1].role], item[1].joined_at, item[0].id))
     return ConversationDetail(
         **summary.model_dump(),
-        creator_id=creator,
-        members=[_brief(user) for user, _ in members],
+        creator_id=conversation.creator_id,
+        members=[member_out(user, member) for user, member in members],
+    )
+
+
+_ROLE_ORDER = {MemberRole.OWNER: 0, MemberRole.ADMIN: 1, MemberRole.MEMBER: 2}
+
+
+def member_out(user: User, member: ConversationMember) -> MemberOut:
+    return MemberOut(
+        id=user.id,
+        username=user.username,
+        display_name=user.display_name,
+        avatar_file_id=user.avatar_file_id,
+        role=member.role,
+        muted=member.muted,
+        joined_at=member.joined_at,
     )
 
 

@@ -19,19 +19,24 @@ from app.api.deps import (
 )
 from app.core.error_codes import ErrorCode
 from app.core.responses import ApiResponse, ListData, error_responses
-from app.modules.conversations import service
+from app.modules.conversations import groups, service
 from app.modules.conversations.schemas import (
+    AddMembers,
     ConversationDetail,
     ConversationSummary,
     CreateConversation,
     CreateDirect,
     MarkRead,
+    MemberOut,
     ReadState,
+    UpdateConversation,
+    UpdateMember,
 )
 
 router = APIRouter(tags=["conversations"])
 
 ConversationIdPath = Annotated[UUID, Path(alias="conversationId")]
+UserIdPath = Annotated[UUID, Path(alias="userId")]
 
 
 @router.get("/conversations", responses=error_responses(*AUTH_ERRORS))
@@ -116,3 +121,105 @@ async def mark_read(
     conversation.read，其他标签页和设备同步清掉未读。
     """
     return ApiResponse.ok(await service.mark_read(db, realtime, user.id, conversation_id, body.seq))
+
+
+# ---- 群管理（docs/design/P2-03） ----
+
+
+@router.patch(
+    "/conversations/{conversationId}",
+    responses=error_responses(
+        *AUTH_ERRORS, ErrorCode.FORBIDDEN, ErrorCode.NOT_FOUND, ErrorCode.VALIDATION_FAILED
+    ),
+)
+async def update_conversation(
+    conversation_id: ConversationIdPath,
+    body: UpdateConversation,
+    user: CurrentUserDep,
+    db: SessionDep,
+    realtime: RealtimeDep,
+) -> ApiResponse[ConversationDetail]:
+    """修改群名：群主、管理员可以修改。私聊返回 403000。
+
+    其他成员收到 conversation.updated。与原名相同时不修改、不推送。
+    """
+    return ApiResponse.ok(await groups.rename(db, realtime, user.id, conversation_id, body.title))
+
+
+@router.post(
+    "/conversations/{conversationId}/members",
+    status_code=status.HTTP_201_CREATED,
+    responses=error_responses(
+        *AUTH_ERRORS, ErrorCode.FORBIDDEN, ErrorCode.NOT_FOUND, ErrorCode.VALIDATION_FAILED
+    ),
+)
+async def add_members(
+    conversation_id: ConversationIdPath,
+    body: AddMembers,
+    user: CurrentUserDep,
+    db: SessionDep,
+    realtime: RealtimeDep,
+    settings: SettingsDep,
+) -> ApiResponse[ListData[MemberOut]]:
+    """邀请好友入群：任何成员都可以邀请自己的好友，被邀请者直接入群。
+
+    rows 只含本次新加入的成员，自己和已在群里的人被忽略。人数含群主不超过上限（默认 100）。
+    新成员收到 conversation.created，原有成员收到 conversation.updated。
+    """
+    rows = await groups.add_members(
+        db, realtime, settings, user.id, conversation_id, body.user_ids, datetime.now(UTC)
+    )
+    return ApiResponse.ok(ListData(rows=rows))
+
+
+@router.patch(
+    "/conversations/{conversationId}/members/{userId}",
+    responses=error_responses(
+        *AUTH_ERRORS, ErrorCode.FORBIDDEN, ErrorCode.NOT_FOUND, ErrorCode.VALIDATION_FAILED
+    ),
+)
+async def update_member(
+    conversation_id: ConversationIdPath,
+    target_id: UserIdPath,
+    body: UpdateMember,
+    user: CurrentUserDep,
+    db: SessionDep,
+    realtime: RealtimeDep,
+) -> ApiResponse[MemberOut]:
+    """修改成员的角色或禁言状态。
+
+    - role 为 admin、member：设置或取消管理员，只有群主可以。
+    - role 为 owner：把群主转让给对方，自己变为普通成员。
+    - muted：禁言或解除，群主、管理员可以，只能针对普通成员；设为管理员时自动解除禁言。
+
+    任一权限不满足时整个请求返回 403000。全部成员收到 conversation.updated。
+    """
+    return ApiResponse.ok(
+        await groups.update_member(db, realtime, user.id, conversation_id, target_id, body)
+    )
+
+
+@router.delete(
+    "/conversations/{conversationId}/members/{userId}",
+    responses=error_responses(
+        *AUTH_ERRORS,
+        ErrorCode.FORBIDDEN,
+        ErrorCode.NOT_FOUND,
+        ErrorCode.CONFLICT,
+        ErrorCode.VALIDATION_FAILED,
+    ),
+)
+async def remove_member(
+    conversation_id: ConversationIdPath,
+    target_id: UserIdPath,
+    user: CurrentUserDep,
+    db: SessionDep,
+    realtime: RealtimeDep,
+) -> ApiResponse[None]:
+    """移除成员；userId 是自己时为退出群聊。
+
+    群主可以移除管理员和普通成员，管理员只能移除普通成员。群主退群返回 409000，须先转让。
+    对方已不是成员时返回 200。被移除者收到 conversation.removed，其余成员收到 conversation.updated。
+    """
+    await groups.remove_member(db, realtime, user.id, conversation_id, target_id)
+    return ApiResponse.ok()

@@ -16,7 +16,7 @@ from app.core.errors import AppError
 from app.core.rate_limit import SlidingWindowLimiter
 from app.core.storage import Storage, upload_expiry
 from app.db.ids import new_id
-from app.modules.conversations.models import Conversation, ConversationType
+from app.modules.conversations.models import Conversation, ConversationMember, ConversationType
 from app.modules.conversations.service import member_ids, require_member
 from app.modules.files.models import File, FilePurpose, FileStatus
 from app.modules.files.schemas import (
@@ -97,7 +97,8 @@ async def _check_rate(limiter: SlidingWindowLimiter, user_id: UUID) -> None:
 
 
 async def _require_can_send(db: AsyncSession, user_id: UUID, conversation_id: UUID) -> None:
-    """与 message.send 相同的发言条件：是成员；私聊时双方仍是好友（P1-04 2.4 节）。
+    """与 message.send 相同的发言条件：是成员；私聊时双方仍是好友（P1-04 2.4 节）；
+    群聊时没有被禁言（P2-03 2.3 节）。
 
     这里只是提前拒绝，不加锁；真正发消息时 message.send 会在锁内再判断一次。
     """
@@ -111,6 +112,16 @@ async def _require_can_send(db: AsyncSession, user_id: UUID, conversation_id: UU
         )
         raise AppError(ErrorCode.NOT_FOUND, "会话不存在")
     kind = await db.scalar(select(Conversation.type).where(Conversation.id == conversation_id))
+    if kind == ConversationType.GROUP and await db.scalar(
+        select(ConversationMember.muted).where(
+            ConversationMember.conversation_id == conversation_id,
+            ConversationMember.user_id == user_id,
+        )
+    ):
+        logger.info(
+            "upload_rejected user_id=%s conversation_id=%s reason=muted", user_id, conversation_id
+        )
+        raise AppError(ErrorCode.FORBIDDEN, "你已被禁言")
     if kind == ConversationType.DIRECT:
         peer_id = next(uid for uid in members if uid != user_id)
         if not await are_friends(db, user_id, peer_id):

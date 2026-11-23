@@ -405,7 +405,13 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Update Conversation
+         * @description 修改群名：群主、管理员可以修改。私聊返回 403000。
+         *
+         *     其他成员收到 conversation.updated。与原名相同时不修改、不推送。
+         */
+        patch: operations["update_conversation_api_v1_conversations__conversationId__patch"];
         trace?: never;
     };
     "/api/v1/conversations/{conversationId}/read": {
@@ -429,6 +435,62 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/conversations/{conversationId}/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add Members
+         * @description 邀请好友入群：任何成员都可以邀请自己的好友，被邀请者直接入群。
+         *
+         *     rows 只含本次新加入的成员，自己和已在群里的人被忽略。人数含群主不超过上限（默认 100）。
+         *     新成员收到 conversation.created，原有成员收到 conversation.updated。
+         */
+        post: operations["add_members_api_v1_conversations__conversationId__members_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/conversations/{conversationId}/members/{userId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove Member
+         * @description 移除成员；userId 是自己时为退出群聊。
+         *
+         *     群主可以移除管理员和普通成员，管理员只能移除普通成员。群主退群返回 409000，须先转让。
+         *     对方已不是成员时返回 200。被移除者收到 conversation.removed，其余成员收到 conversation.updated。
+         */
+        delete: operations["remove_member_api_v1_conversations__conversationId__members__userId__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Update Member
+         * @description 修改成员的角色或禁言状态。
+         *
+         *     - role 为 admin、member：设置或取消管理员，只有群主可以。
+         *     - role 为 owner：把群主转让给对方，自己变为普通成员。
+         *     - muted：禁言或解除，群主、管理员可以，只能针对普通成员；设为管理员时自动解除禁言。
+         *
+         *     任一权限不满足时整个请求返回 403000。全部成员收到 conversation.updated。
+         */
+        patch: operations["update_member_api_v1_conversations__conversationId__members__userId__patch"];
         trace?: never;
     };
     "/api/v1/conversations/{conversationId}/messages": {
@@ -530,6 +592,14 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AddMembers */
+        AddMembers: {
+            /**
+             * Userids
+             * @description 被邀请者的用户 ID，都必须是自己的好友；自己和已在群里的人会被忽略
+             */
+            userIds: string[];
+        };
         /** ApiResponse[CaptchaData] */
         ApiResponse_CaptchaData_: {
             /**
@@ -722,6 +792,22 @@ export interface components {
             /** Requestid */
             requestId: string;
         };
+        /** ApiResponse[ListData[MemberOut]] */
+        ApiResponse_ListData_MemberOut__: {
+            /**
+             * Code
+             * @default 0
+             */
+            code: number;
+            data?: components["schemas"]["ListData_MemberOut_"] | null;
+            /**
+             * Msg
+             * @default ok
+             */
+            msg: string;
+            /** Requestid */
+            requestId: string;
+        };
         /** ApiResponse[MallSsoTicket] */
         ApiResponse_MallSsoTicket_: {
             /**
@@ -730,6 +816,22 @@ export interface components {
              */
             code: number;
             data?: components["schemas"]["MallSsoTicket"] | null;
+            /**
+             * Msg
+             * @default ok
+             */
+            msg: string;
+            /** Requestid */
+            requestId: string;
+        };
+        /** ApiResponse[MemberOut] */
+        ApiResponse_MemberOut_: {
+            /**
+             * Code
+             * @default 0
+             */
+            code: number;
+            data?: components["schemas"]["MemberOut"] | null;
             /**
              * Msg
              * @default ok
@@ -886,13 +988,14 @@ export interface components {
             canSend: boolean;
             /** Unreadcount */
             unreadCount: number;
+            myRole: components["schemas"]["MemberRole"];
             /**
              * Creatorid
              * Format: uuid
              */
             creatorId: string;
             /** Members */
-            members: components["schemas"]["UserBrief"][];
+            members: components["schemas"]["MemberOut"][];
         };
         /** ConversationSummary */
         ConversationSummary: {
@@ -918,6 +1021,7 @@ export interface components {
             canSend: boolean;
             /** Unreadcount */
             unreadCount: number;
+            myRole: components["schemas"]["MemberRole"];
         };
         /**
          * ConversationType
@@ -1185,6 +1289,11 @@ export interface components {
             /** Rows */
             rows: components["schemas"]["Friend"][];
         };
+        /** ListData[MemberOut] */
+        ListData_MemberOut_: {
+            /** Rows */
+            rows: components["schemas"]["MemberOut"][];
+        };
         /** LoginRequest */
         LoginRequest: {
             /**
@@ -1231,6 +1340,37 @@ export interface components {
              */
             seq: number;
         };
+        /**
+         * MemberOut
+         * @description 会话成员：用户的公开字段，加上群角色与禁言状态。
+         */
+        MemberOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Username */
+            username: string;
+            /** Displayname */
+            displayName: string;
+            role: components["schemas"]["MemberRole"];
+            /** Muted */
+            muted: boolean;
+            /** Joinedat */
+            joinedAt: string;
+            /**
+             * Avatarurl
+             * @description 头像地址；未设置头像时为 null，显示首字母头像
+             */
+            readonly avatarUrl: string | null;
+        };
+        /**
+         * MemberRole
+         * @description 群角色（docs/design/P2-03 第 1 节）。私聊双方都是 member。
+         * @enum {string}
+         */
+        MemberRole: "owner" | "admin" | "member";
         /**
          * MessageOut
          * @description 一条消息。历史接口返回它，message.send 的 ack 与 message.created 事件也使用同一结构。
@@ -1392,6 +1532,27 @@ export interface components {
              * @description refresh token。过期前用它调用 `POST /api/v1/auth/refresh` 换取新的令牌对；每次刷新都会轮换，旧的随即失效。只发给刷新和退出接口，不要放进 Authorization 头
              */
             refreshToken: string;
+        };
+        /** UpdateConversation */
+        UpdateConversation: {
+            /**
+             * Title
+             * @description 新群名，去除首尾空白后 1～32 个字符
+             */
+            title: string;
+        };
+        /**
+         * UpdateMember
+         * @description 至少传一个字段（docs/design/P2-03 2.5 节）。
+         */
+        UpdateMember: {
+            /** @description admin、member：设置或取消管理员（群主）；owner：把群主转让给对方（群主） */
+            role?: components["schemas"]["MemberRole"] | null;
+            /**
+             * Muted
+             * @description 禁言或解除（群主、管理员；只能针对普通成员）
+             */
+            muted?: boolean | null;
         };
         /**
          * UpdateProfileRequest
@@ -2425,6 +2586,68 @@ export interface operations {
             };
         };
     };
+    update_conversation_api_v1_conversations__conversationId__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateConversation"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ConversationDetail_"];
+                };
+            };
+            /** @description 401000 请先登录；401001 登录已过期；401002 登录凭证无效 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 403000 无权访问 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 404000 资源不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 422000 请求参数不正确 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     mark_read_api_v1_conversations__conversationId__read_post: {
         parameters: {
             query?: never;
@@ -2451,6 +2674,199 @@ export interface operations {
             };
             /** @description 401000 请先登录；401001 登录已过期；401002 登录凭证无效 */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 404000 资源不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 422000 请求参数不正确 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    add_members_api_v1_conversations__conversationId__members_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddMembers"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ListData_MemberOut__"];
+                };
+            };
+            /** @description 401000 请先登录；401001 登录已过期；401002 登录凭证无效 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 403000 无权访问 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 404000 资源不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 422000 请求参数不正确 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    remove_member_api_v1_conversations__conversationId__members__userId__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversationId: string;
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_NoneType_"];
+                };
+            };
+            /** @description 401000 请先登录；401001 登录已过期；401002 登录凭证无效 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 403000 无权访问 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 404000 资源不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 409000 资源状态冲突 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 422000 请求参数不正确 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    update_member_api_v1_conversations__conversationId__members__userId__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversationId: string;
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateMember"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_MemberOut_"];
+                };
+            };
+            /** @description 401000 请先登录；401001 登录已过期；401002 登录凭证无效 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 403000 无权访问 */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
