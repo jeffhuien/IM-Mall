@@ -30,6 +30,10 @@ IM + MKSaas 演示项目：FastAPI 主站（MySQL）+ Vue Web + 独立商城 MKS
 - 商城有自己的 `.env`、Drizzle 迁移和数据库，改它时遵循 `apps/mksaas/CLAUDE.md`（Biome、Drizzle）。
 - 新增接口/错误码先看 [docs/engineering/接口规范.md](docs/engineering/接口规范.md)；改数据模型要写 Alembic 迁移并登记到 `app/db/models.py`。
 
+## Git 规则
+
+- 只有开发新模块时才新建分支；文档修改、小修复、已有模块的调整直接在 `main` 上编辑和提交。
+
 ## 本地依赖与命令
 
 - 端口：MySQL 3306（库 `im_mall`，测试库 `im_mall_test`）、PostgreSQL 5432（商城库也叫 `im_mall`）、Redis 6379（测试用 15 号库）、API 8000、商城 3000、Web 5173。
