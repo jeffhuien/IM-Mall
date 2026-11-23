@@ -1,5 +1,5 @@
 import * as api from "@im-mall/api-client";
-import type { ConversationDetail, ConversationSummary, Message, ReadState } from "@im-mall/api-client";
+import type { ConversationDetail, ConversationSummary, MemberUpdate, Message, ReadState } from "@im-mall/api-client";
 
 const PREVIEW_LENGTH = 60;
 
@@ -20,6 +20,12 @@ export const useConversationsStore = defineStore("conversations", () => {
   const conversations = ref<ConversationSummary[]>([]);
   /** 上次打开的会话：从别的页面回到聊天页时恢复，不再默认打开列表第一项。只在内存里，刷新页面后由地址栏的 ?c= 恢复。 */
   const lastOpenedId = ref<string | null>(null);
+  /** 最近一次拉取到的会话详情（群管理操作或 conversation.updated 之后）：聊天页据此刷新详情面板与输入框。 */
+  const freshDetail = shallowRef<ConversationDetail | null>(null);
+  /** 最近一次被移出（或自己退出）的群聊；left 为 true 表示是自己退出的，聊天页不提示。 */
+  const lastRemoved = shallowRef<{ id: string; left: boolean } | null>(null);
+  /** 正在退出的群聊：退出请求返回之前，conversation.removed 事件可能先到，据此判断不是被移出。 */
+  const leaving = new Set<string>();
 
   /** 进行中的刷新：并发调用共用这一次请求。 */
   let refreshing: Promise<void> | null = null;
@@ -110,11 +116,93 @@ export const useConversationsStore = defineStore("conversations", () => {
     upsert(summary);
   }
 
+  // ---- 群管理（docs/design/P2-03 6.2 节） ----
+
+  /** 重新拉取一个会话：更新列表中的摘要，并通过 freshDetail 交给聊天页。不是成员（404000）时从列表移除。 */
+  async function reload(conversationId: string) {
+    try {
+      const detail = await api.getConversation(conversationId);
+      if (detail.type === "group" || detail.lastSeq > 0) upsert(summaryOf(detail));
+      freshDetail.value = detail;
+      return detail;
+    } catch (error) {
+      if (error instanceof api.ApiError && error.code === api.ErrorCode.NOT_FOUND) removed(conversationId);
+      throw error;
+    }
+  }
+
+  /** 群名、成员、角色或禁言有变化（实时事件 conversation.updated）。 */
+  function updated(conversationId: string) {
+    reload(conversationId).catch(() => {});
+  }
+
+  /** 被移出或退出了群聊（实时事件 conversation.removed，或自己退出成功）。 */
+  function removed(conversationId: string) {
+    conversations.value = conversations.value.filter(item => item.id !== conversationId);
+    if (lastOpenedId.value === conversationId) lastOpenedId.value = null;
+    lastRemoved.value = { id: conversationId, left: leaving.has(conversationId) };
+  }
+
+  async function renameGroup(conversationId: string, title: string) {
+    const detail = await api.renameGroup(conversationId, title);
+    upsert(summaryOf(detail));
+    freshDetail.value = detail;
+  }
+
+  async function inviteMembers(conversationId: string, userIds: string[]) {
+    const joined = await api.addGroupMembers(conversationId, userIds);
+    await reload(conversationId).catch(() => {});
+    return joined;
+  }
+
+  async function updateMember(conversationId: string, userId: string, body: MemberUpdate) {
+    await api.updateGroupMember(conversationId, userId, body);
+    await reload(conversationId).catch(() => {});
+  }
+
+  async function removeMember(conversationId: string, userId: string) {
+    await api.removeGroupMember(conversationId, userId);
+    await reload(conversationId).catch(() => {});
+  }
+
+  async function leaveGroup(conversationId: string) {
+    leaving.add(conversationId);
+    try {
+      await api.removeGroupMember(conversationId, useAuthStore().user?.id ?? "");
+      removed(conversationId);
+    } finally {
+      leaving.delete(conversationId);
+    }
+  }
+
   /** 不再是好友时，私聊改为不能发送。 */
   function setCanSend(conversationId: string, canSend: boolean) {
     const current = conversations.value.find(item => item.id === conversationId);
     if (current) current.canSend = canSend;
   }
 
-  return { status, conversations, lastOpenedId, totalUnread, refresh, openDirect, createGroup, receive, markRead, readElsewhere, added, setCanSend };
+  return {
+    status,
+    conversations,
+    lastOpenedId,
+    freshDetail,
+    lastRemoved,
+    totalUnread,
+    refresh,
+    openDirect,
+    createGroup,
+    receive,
+    markRead,
+    readElsewhere,
+    added,
+    setCanSend,
+    reload,
+    updated,
+    removed,
+    renameGroup,
+    inviteMembers,
+    updateMember,
+    removeMember,
+    leaveGroup,
+  };
 });

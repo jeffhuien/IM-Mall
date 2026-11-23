@@ -1,7 +1,7 @@
 // 会话与历史消息接口（docs/design/P1-04 第 6 节）。发送消息走 Socket.IO，不在这里。
-import { get, post } from "../http";
+import { del, get, patch, post } from "../http";
 import type { components } from "../schema";
-import type { ConversationDetail, MessagePage, ReadState } from "../types";
+import type { ConversationDetail, ConversationMember, MemberUpdate, MessagePage, ReadState } from "../types";
 
 type Schemas = components["schemas"];
 
@@ -22,3 +22,20 @@ export const markRead = (conversationId: string, seq: number) => post<ReadState>
 /** rows 按 seq 升序。before：向上翻页；after：补齐；都不传：最新一页。 */
 export const listMessages = (conversationId: string, params?: { before?: number; after?: number; limit?: number }) =>
   get<MessagePage>("/v1/conversations/" + encodeURIComponent(conversationId) + "/messages", { params });
+
+// ---- 群管理（docs/design/P2-03 4.2 节） ----
+
+const membersPath = (conversationId: string) => "/v1/conversations/" + encodeURIComponent(conversationId) + "/members";
+
+/** 修改群名：群主、管理员可以修改。 */
+export const renameGroup = (conversationId: string, title: string) => patch<ConversationDetail>("/v1/conversations/" + encodeURIComponent(conversationId), { title });
+
+/** 邀请好友入群，返回本次新加入的成员（已在群里的被忽略）。 */
+export const addGroupMembers = async (conversationId: string, userIds: string[]) => (await post<Schemas["ListData_MemberOut_"]>(membersPath(conversationId), { userIds })).rows;
+
+/** 设置/取消管理员（role 为 admin、member）、转让群主（role 为 owner）、禁言或解除（muted）。 */
+export const updateGroupMember = (conversationId: string, userId: string, body: MemberUpdate) =>
+  patch<ConversationMember>(membersPath(conversationId) + "/" + encodeURIComponent(userId), body);
+
+/** 移除成员；userId 是自己时为退出群聊（群主须先转让，否则 409000）。 */
+export const removeGroupMember = (conversationId: string, userId: string) => del<null>(membersPath(conversationId) + "/" + encodeURIComponent(userId));

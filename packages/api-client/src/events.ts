@@ -1,4 +1,4 @@
-// 实时连接（Socket.IO）的事件（docs/design/P1-03 第 6 节、P1-04 3.4、3.5 节）。OpenAPI 不覆盖
+// 实时连接（Socket.IO）的事件（docs/design/P1-03 第 6 节、P1-04 3.4、3.5 节、P2-03 第 5 节）。OpenAPI 不覆盖
 // Socket.IO 事件（PRD 5.2），事件名与载荷在这里手写维护，载荷字段引用生成的 REST 类型，与接口返回的结构一致。
 import type { components } from "./schema";
 
@@ -36,6 +36,10 @@ export interface ConversationEventPayloads {
   "conversation.created": ConversationSummary;
   /** 自己在某个连接上标为已读后，发给自己的全部连接，其他标签页、设备同步清掉未读。 */
   "conversation.read": ReadState;
+  /** 群名、成员、角色或禁言有变化（docs/design/P2-03 第 5 节）：重新拉取这个会话。发给操作后的全部成员。 */
+  "conversation.updated": { conversationId: string };
+  /** 自己被移出群聊或退出了群聊：从列表中去掉这个会话。 */
+  "conversation.removed": { conversationId: string };
 }
 
 export type ConversationEventName = keyof ConversationEventPayloads;

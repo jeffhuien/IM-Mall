@@ -34,6 +34,11 @@ export type MessagePreview = Schemas["MessagePreview"];
 export type Message = Schemas["MessageOut"];
 export type MessagePage = Schemas["CursorData_MessageOut_"];
 export type ReadState = Schemas["ReadState"];
+/** 会话成员：公开资料加上群角色与禁言状态（docs/design/P2-03 4.1 节）。 */
+export type ConversationMember = Schemas["MemberOut"];
+/** owner 群主；admin 管理员；member 普通成员（私聊双方都是 member）。 */
+export type MemberRole = Schemas["MemberRole"];
+export type MemberUpdate = Schemas["UpdateMember"];
 
 // ---- MKSaas 集成 ----
 export type MallSsoTicket = Schemas["MallSsoTicket"];

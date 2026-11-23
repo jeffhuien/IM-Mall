@@ -49,6 +49,8 @@ declare module 'vue' {
     ElTimelineItem: typeof import('element-plus/es')['ElTimelineItem']
     ElTimePicker: typeof import('element-plus/es')['ElTimePicker']
     ElTooltip: typeof import('element-plus/es')['ElTooltip']
+    GroupInviteDialog: typeof import('./components/GroupInviteDialog.vue')['default']
+    GroupRenameDialog: typeof import('./components/GroupRenameDialog.vue')['default']
     RouterLink: typeof import('vue-router')['RouterLink']
     RouterView: typeof import('vue-router')['RouterView']
   }
@@ -93,6 +95,8 @@ declare global {
   const ElTimelineItem: typeof import('element-plus/es')['ElTimelineItem']
   const ElTimePicker: typeof import('element-plus/es')['ElTimePicker']
   const ElTooltip: typeof import('element-plus/es')['ElTooltip']
+  const GroupInviteDialog: typeof import('./components/GroupInviteDialog.vue')['default']
+  const GroupRenameDialog: typeof import('./components/GroupRenameDialog.vue')['default']
   const RouterLink: typeof import('vue-router')['RouterLink']
   const RouterView: typeof import('vue-router')['RouterView']
 }

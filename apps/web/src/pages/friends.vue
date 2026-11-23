@@ -241,6 +241,8 @@ watch([view, selectedId], async ([v, id]) => {
     if (selectedId.value === id) toast(describeError(error), "error");
   }
 });
+// 群主以成员的 role 为准（转让后不再是创建者，docs/design/P2-03 2.5 节）。
+const groupOwnerId = computed(() => groupDetail.value?.members.find(m => m.role === "owner")?.id ?? null);
 const detailTitle = computed(() => {
   if (view.value === "requests") return "新的朋友";
   if (view.value === "add") return "添加好友";
@@ -687,7 +689,7 @@ onMounted(() => {
             <div class="flex min-w-0 flex-1 flex-col gap-1">
               <p class="truncate font-display text-xl font-semibold">{{ groupName(selectedGroup) }}</p>
               <p class="text-sm text-subtle">{{ selectedGroup.memberCount }} 名成员</p>
-              <p v-if="groupDetail" class="text-sm text-muted">群主：{{ users[groupDetail.creatorId]?.name }}<span v-if="groupDetail.creatorId === me">（我）</span></p>
+              <p v-if="groupOwnerId" class="text-sm text-muted">群主：{{ users[groupOwnerId]?.name }}<span v-if="groupOwnerId === me">（我）</span></p>
             </div>
             <el-button type="primary" size="large" :icon="icons.ChatDotRound" @click="go('/?c=' + selectedGroup.id)">发消息</el-button>
           </div>

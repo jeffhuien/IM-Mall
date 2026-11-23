@@ -287,10 +287,15 @@ describe("联系人页：群聊", () => {
       createdAt: T,
       canSend: true,
       unreadCount: 0,
+      myRole: "owner" as const,
     };
     const direct = { ...group, id: "conv-d", type: "direct" as const, title: null, peer: bob, lastSeq: 1 };
     mocks.api.listConversations.mockResolvedValue([group, direct]);
-    mocks.api.getConversation.mockResolvedValue({ ...group, creatorId: ALICE.id, members: [ALICE, bob] });
+    mocks.api.getConversation.mockResolvedValue({ ...group, creatorId: ALICE.id, members: [
+        { ...ALICE, role: "owner" as const, muted: false, joinedAt: T },
+        { ...bob, role: "member" as const, muted: false, joinedAt: T },
+      ],
+    });
     await mountPage();
 
     // 好友 / 群聊 是 el-segmented：每一项是 label 包着单选 input，点 input 切换。

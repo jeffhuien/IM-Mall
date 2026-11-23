@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { PendingAttachment } from "~/stores/messages";
-import { ApiError, type ConversationDetail, type ConversationSummary, ErrorCode, type FriendRequest, getConversation, getFileUrl, type MessageFile, type MessageType } from "@im-mall/api-client";
-import type { InputInstance } from "element-plus";
+import { ApiError, type ConversationDetail, type ConversationMember, type ConversationSummary, ErrorCode, type FriendRequest, getConversation, getFileUrl, type MemberUpdate, type MessageFile, type MessageType } from "@im-mall/api-client";
+import { ElMessageBox, type InputInstance } from "element-plus";
 
 // 由 ui-design/pages/chat.html 移植：布局与样式类与原型一致，会话、消息与发送接真实接口（docs/design/P1-04 7.4 节）。
 // 原型里后端暂不支持的功能（通话、语音、图片与文件、商品卡、撤回转发、置顶免打扰、@我、机器人）先不提供。
@@ -578,6 +578,92 @@ const memberList = computed(() => {
   return members.value.filter(m => !k || m.displayName.toLowerCase().includes(k) || m.username.includes(k));
 });
 
+// ---------- 群管理（docs/design/P2-03） ----------
+const ROLE_LABELS = { owner: "群主", admin: "管理员", member: "" } as const;
+const myRole = computed(() => (detail.value?.id === activeId.value ? detail.value.myRole : null));
+const isManager = computed(() => myRole.value === "owner" || myRole.value === "admin");
+const renaming = ref(false);
+const inviting = ref(false);
+const leavingGroup = ref(false);
+
+type MemberAction = "admin" | "unadmin" | "mute" | "unmute" | "remove" | "transfer";
+const MEMBER_ACTIONS: Record<MemberAction, { label: string; body?: MemberUpdate; confirm?: (name: string) => string }> = {
+  admin: { label: "设为管理员", body: { role: "admin" } },
+  unadmin: { label: "取消管理员", body: { role: "member" } },
+  mute: { label: "禁言", body: { muted: true } },
+  unmute: { label: "解除禁言", body: { muted: false } },
+  remove: { label: "移出群聊", confirm: name => "确定把 " + name + " 移出群聊？" },
+  transfer: { label: "转让群主", body: { role: "owner" }, confirm: name => "确定把群主转让给 " + name + "？转让后你将成为普通成员。" },
+};
+
+/** 菜单里显示哪些操作：与服务端的权限表一致（P2-03 1.1 节），最终以服务端的判断为准。 */
+function memberActions(m: ConversationMember): MemberAction[] {
+  const me = myRole.value;
+  if (m.id === myId.value || !me || me === "member") return [];
+  const list: MemberAction[] = [];
+  if (me === "owner") list.push(m.role === "admin" ? "unadmin" : "admin");
+  if (m.role === "member") list.push(m.muted ? "unmute" : "mute");
+  if (me === "owner" || m.role === "member") list.push("remove");
+  if (me === "owner") list.push("transfer");
+  return list;
+}
+
+async function onMemberAction(m: ConversationMember, action: MemberAction) {
+  const id = activeId.value;
+  if (!id) return;
+  const { label, body, confirm } = MEMBER_ACTIONS[action];
+  if (confirm) {
+    try {
+      await ElMessageBox.confirm(confirm(m.displayName), label, { confirmButtonText: label, cancelButtonText: "取消", type: "warning" });
+    } catch {
+      return;
+    }
+  }
+  try {
+    if (body) await conversationsStore.updateMember(id, m.id, body);
+    else await conversationsStore.removeMember(id, m.id);
+    toast(label + "成功", "success");
+  } catch (error) {
+    toast(describeError(error), "error");
+  }
+}
+
+async function leaveGroup() {
+  const id = activeId.value;
+  if (!id) return;
+  if (myRole.value === "owner") {
+    toast("群主不能直接退出，请先在成员列表中转让群主", "warning");
+    return;
+  }
+  leavingGroup.value = true;
+  try {
+    await conversationsStore.leaveGroup(id);
+    toast("已退出群聊", "success");
+  } catch (error) {
+    toast(describeError(error), "error");
+  } finally {
+    leavingGroup.value = false;
+  }
+}
+
+// 群管理操作或 conversation.updated 之后，store 重新拉取了详情：当前会话直接替换，面板和输入框随之更新。
+watch(
+  () => conversationsStore.freshDetail,
+  fresh => {
+    if (fresh && fresh.id === activeId.value) detail.value = fresh;
+  },
+);
+// 被移出群聊（或自己退出）：正打开这个会话时关闭；被移出时提示。
+watch(
+  () => conversationsStore.lastRemoved,
+  removed => {
+    if (!removed || removed.id !== activeId.value) return;
+    panel.value = null;
+    activeId.value = null;
+    if (!removed.left) toast("你已不在该群聊中", "warning");
+  },
+);
+
 // ---------- 刷新 ----------
 onMounted(() => {
   conversationsStore.refresh().catch(() => {});
@@ -812,7 +898,10 @@ watch(focused, value => {
 
         <!-- ===== 输入区 ===== -->
         <footer class="flex-none border-t bg-white">
-          <div v-if="!canSend" class="flex flex-col items-center gap-2 px-4 py-6 text-center sm:flex-row sm:justify-center">
+          <div v-if="!canSend && active.type === 'group'" class="flex items-center justify-center px-4 py-6 text-center" role="status">
+            <span class="text-sm text-muted">你已被禁言，暂时不能发言，历史消息仍可查看。</span>
+          </div>
+          <div v-else-if="!canSend" class="flex flex-col items-center gap-2 px-4 py-6 text-center sm:flex-row sm:justify-center">
             <span class="text-sm text-muted">你们已不是好友，无法发送新消息，历史消息仍可查看。</span>
             <el-button v-if="active?.peer" type="primary" plain :icon="icons.Plus" @click="reAdding = true">重新添加好友</el-button>
           </div>
@@ -919,6 +1008,9 @@ watch(focused, value => {
                   <span class="truncate text-base font-semibold">{{ activeView.title }}</span>
                   <span class="truncate text-xs text-subtle">{{ activeView.idLine }}</span>
                 </div>
+                <button v-if="active.type === 'group' && isManager" type="button" class="icon-btn flex-none" aria-label="修改群名" title="修改群名" @click="renaming = true">
+                  <el-icon :size="18"><edit-pen></edit-pen></el-icon>
+                </button>
               </div>
 
               <!-- 群成员 -->
@@ -928,15 +1020,29 @@ watch(focused, value => {
                   <span class="flex items-center gap-0.5 text-[13px] text-subtle">查看 {{ active.memberCount }} 名群成员<el-icon><arrow-right></arrow-right></el-icon></span>
                 </button>
                 <ul class="mt-3 grid grid-cols-5 gap-x-1 gap-y-3">
-                  <li v-for="m in members.slice(0, 10)" :key="m.id" class="flex min-w-0 flex-col items-center gap-1">
+                  <li class="flex min-w-0 flex-col items-center gap-1">
+                    <button type="button" class="flex h-11 w-11 items-center justify-center rounded-full border border-dashed border-slate-300 text-subtle hover:border-primary-400 hover:text-primary-600" aria-label="邀请好友入群" @click="inviting = true">
+                      <el-icon :size="18"><plus></plus></el-icon>
+                    </button>
+                    <span class="w-full truncate text-center text-xs text-muted">邀请</span>
+                  </li>
+                  <li v-for="m in members.slice(0, 9)" :key="m.id" class="flex min-w-0 flex-col items-center gap-1">
                     <span class="relative flex h-11 w-11 items-center justify-center rounded-full text-sm font-bold" :class="avatarClassOf(m.id)" aria-hidden="true">
                       <img v-if="m.avatarUrl" :src="m.avatarUrl" alt="" class="h-full w-full rounded-full object-cover" />
                       <template v-else>{{ initialOfName(m.displayName) }}</template>
-                      <span v-if="detail && m.id === detail.creatorId" class="absolute -bottom-0.5 -right-0.5 flex h-4 w-4 items-center justify-center rounded-full border-2 border-white bg-amber-400 text-[8px] text-white">★</span>
+                      <span v-if="m.role === 'owner'" class="absolute -bottom-0.5 -right-0.5 flex h-4 w-4 items-center justify-center rounded-full border-2 border-white bg-amber-400 text-[8px] text-white" title="群主">★</span>
                     </span>
                     <span class="w-full truncate text-center text-xs text-muted">{{ m.displayName }}</span>
                   </li>
                 </ul>
+              </div>
+              <div v-if="active.type === 'group'" class="overflow-hidden rounded-2xl bg-white">
+                <el-popconfirm v-if="myRole !== 'owner'" title="退出后将不再收到这个群的消息，确定退出？" confirm-button-text="退出" cancel-button-text="取消" confirm-button-type="danger" width="260" @confirm="leaveGroup">
+                  <template #reference>
+                    <button type="button" class="info-row w-full text-left text-danger hover:bg-slate-50" :disabled="leavingGroup">退出群聊</button>
+                  </template>
+                </el-popconfirm>
+                <button v-else type="button" class="info-row w-full text-left text-danger hover:bg-slate-50" @click="leaveGroup">退出群聊</button>
               </div>
 
               <!-- 私聊：对方的好友信息 -->
@@ -974,7 +1080,18 @@ watch(focused, value => {
                     <span class="truncate text-sm font-medium">{{ m.displayName }}<span v-if="m.id === myId" class="ml-1 text-xs font-normal text-subtle">（我）</span></span>
                     <span class="text-xs text-subtle">@{{ m.username }}</span>
                   </span>
-                  <el-tag v-if="detail && m.id === detail.creatorId" size="small" type="warning" effect="plain">群主</el-tag>
+                  <el-tag v-if="m.role !== 'member'" size="small" :type="m.role === 'owner' ? 'warning' : 'primary'" effect="plain">{{ ROLE_LABELS[m.role] }}</el-tag>
+                  <el-tag v-if="m.muted" size="small" type="info" effect="plain">已禁言</el-tag>
+                  <el-dropdown v-if="memberActions(m).length" trigger="click" placement="bottom-end" @command="(action: MemberAction) => onMemberAction(m, action)">
+                    <button type="button" class="icon-btn flex-none" :aria-label="'管理 ' + m.displayName">
+                      <el-icon :size="16"><more-filled></more-filled></el-icon>
+                    </button>
+                    <template #dropdown>
+                      <el-dropdown-menu>
+                        <el-dropdown-item v-for="action in memberActions(m)" :key="action" :command="action" :class="action === 'remove' ? '!text-danger' : ''">{{ MEMBER_ACTIONS[action].label }}</el-dropdown-item>
+                      </el-dropdown-menu>
+                    </template>
+                  </el-dropdown>
                 </li>
                 <li v-if="!memberList.length" class="py-10 text-center text-[13px] text-subtle">没有找到相关成员</li>
               </ul>
@@ -983,6 +1100,14 @@ watch(focused, value => {
         </transition>
       </template>
     </main>
+
+    <!-- ===== 群管理弹窗 ===== -->
+    <transition name="fade">
+      <group-rename-dialog v-if="renaming && activeId && active" :conversation-id="activeId" :title="active.title ?? ''" @close="renaming = false"></group-rename-dialog>
+    </transition>
+    <transition name="fade">
+      <group-invite-dialog v-if="inviting && activeId" :conversation-id="activeId" :member-ids="members.map(m => m.id)" @close="inviting = false"></group-invite-dialog>
+    </transition>
 
     <!-- ===== 重新添加好友弹窗：覆盖应用窗口 ===== -->
     <transition name="fade">

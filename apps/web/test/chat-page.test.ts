@@ -1,4 +1,4 @@
-import { ApiError, type ConversationDetail, type ConversationSummary, ErrorCode, type Message } from "@im-mall/api-client";
+import { ApiError, type ConversationDetail, type ConversationMember, type ConversationSummary, ErrorCode, type MemberRole, type Message } from "@im-mall/api-client";
 import { flushPromises, mount } from "@vue/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createMemoryHistory, createRouter } from "vue-router";
@@ -28,6 +28,10 @@ const { mocks } = vi.hoisted(() => ({
       listFriends: vi.fn(),
       removeFriend: vi.fn(),
       pendingRequestCount: vi.fn(),
+      renameGroup: vi.fn(),
+      addGroupMembers: vi.fn(),
+      updateGroupMember: vi.fn(),
+      removeGroupMember: vi.fn(),
     },
     send: vi.fn(),
   },
@@ -52,8 +56,13 @@ function summary(overrides: Partial<ConversationSummary>): ConversationSummary {
     createdAt: iso(500),
     canSend: true,
     unreadCount: 0,
+    myRole: "member",
     ...overrides,
   };
+}
+
+function member(user: typeof ALICE, role: MemberRole = "member", muted = false): ConversationMember {
+  return { ...user, role, muted, joinedAt: iso(500) };
 }
 
 function message(seq: number, overrides: Partial<Message> = {}): Message {
@@ -74,7 +83,7 @@ const DIRECT = summary({
 
 function setup(rows: ConversationSummary[] = [GROUP, DIRECT]) {
   mocks.api.listConversations.mockResolvedValue(rows);
-  mocks.api.getConversation.mockImplementation(async (id: string) => ({ ...rows.find(r => r.id === id)!, creatorId: ALICE.id, members: [ALICE, BOB, CAROL] }) as ConversationDetail);
+  mocks.api.getConversation.mockImplementation(async (id: string) => ({ ...rows.find(r => r.id === id)!, creatorId: ALICE.id, members: [member(ALICE, "owner"), member(BOB), member(CAROL)] }) as ConversationDetail);
   mocks.api.listMessages.mockResolvedValue({ rows: [message(1), message(2)], hasMore: false, nextCursor: null });
 }
 
@@ -189,7 +198,7 @@ describe("聊天页", () => {
   it("?c= 指定的会话（含没有消息、不在列表中的私聊）直接打开", async () => {
     const empty = summary({ id: "c9", type: "direct", title: null, peer: BOB, memberCount: 2 });
     setup([GROUP]);
-    mocks.api.getConversation.mockResolvedValue({ ...empty, creatorId: ALICE.id, members: [ALICE, BOB] });
+    mocks.api.getConversation.mockResolvedValue({ ...empty, creatorId: ALICE.id, members: [member(ALICE), member(BOB)] });
     mocks.api.listMessages.mockResolvedValue({ rows: [], hasMore: false, nextCursor: null });
     await mountPage("?c=c9");
 
@@ -392,6 +401,89 @@ async function openChat() {
 }
 
 const stagedNames = () => Array.from(document.querySelectorAll('[aria-label="待发送的图片和文件"] li')).map(li => li.querySelector("img")?.getAttribute("alt") ?? li.textContent!.trim());
+
+// ---- 群管理（docs/design/P2-03） ----
+
+/** 打开会话详情面板，再进入群成员列表。 */
+async function openMembers() {
+  document.querySelector<HTMLButtonElement>('button[aria-label="会话详情"]')!.click();
+  await flushPromises();
+  buttonOf(document.body, "群聊成员查看 3 名群成员")!.click();
+  await flushPromises();
+}
+
+/** 当前展开的下拉菜单的选项（其他成员的菜单已渲染但隐藏）。 */
+const menuItems = () => Array.from(document.querySelectorAll<HTMLElement>(".el-dropdown-menu__item")).filter(item => item.closest<HTMLElement>(".el-popper")?.style.display !== "none");
+
+describe("聊天页：群管理", () => {
+  it("群主：成员列表显示角色，可以对其他成员禁言；自己没有操作菜单", async () => {
+    setup([{ ...GROUP, myRole: "owner" }]);
+    await mountPage("?c=c1");
+    await openMembers();
+
+    const list = document.querySelector('aside[aria-label="群聊成员"]')!;
+    expect(list.textContent).toContain("群主");
+    expect(list.querySelector('button[aria-label="管理 Alice"]')).toBeNull();
+    list.querySelector<HTMLButtonElement>('button[aria-label="管理 Bob"]')!.click();
+    // el-dropdown 经过 setTimeout 才显示菜单
+    await new Promise(resolve => setTimeout(resolve, 50));
+    await flushPromises();
+    expect(menuItems().map(item => item.textContent!.trim())).toEqual(["设为管理员", "禁言", "移出群聊", "转让群主"]);
+
+    mocks.api.updateGroupMember.mockResolvedValue(member(BOB, "member", true));
+    menuItems().find(item => item.textContent!.trim() === "禁言")!.click();
+    await flushPromises();
+    expect(mocks.api.updateGroupMember).toHaveBeenCalledWith("c1", BOB.id, { muted: true });
+    // 操作后重新拉取详情
+    expect(mocks.api.getConversation).toHaveBeenCalledTimes(2);
+  });
+
+  it("普通成员：没有改群名按钮和成员操作菜单，可以邀请", async () => {
+    setup([GROUP]);
+    await mountPage("?c=c1");
+    document.querySelector<HTMLButtonElement>('button[aria-label="会话详情"]')!.click();
+    await flushPromises();
+
+    expect(document.querySelector('button[aria-label="修改群名"]')).toBeNull();
+    expect(document.querySelector('button[aria-label="邀请好友入群"]')).not.toBeNull();
+    buttonOf(document.body, "群聊成员查看 3 名群成员")!.click();
+    await flushPromises();
+    expect(document.querySelector('button[aria-label^="管理 "]')).toBeNull();
+  });
+
+  it("被禁言时输入框换成提示", async () => {
+    setup([{ ...GROUP, canSend: false }]);
+    await mountPage("?c=c1");
+
+    expect(document.body.textContent).toContain("你已被禁言");
+    expect(document.querySelector("#composer")).toBeNull();
+  });
+
+  it("conversation.updated：重新拉取会话，标题和输入框随之更新", async () => {
+    setup([GROUP]);
+    await mountPage("?c=c1");
+
+    mocks.api.getConversation.mockResolvedValue({ ...GROUP, title: "新群名", canSend: false, creatorId: ALICE.id, members: [member(ALICE, "owner"), member(BOB), member(CAROL)] });
+    useConversationsStore().updated("c1");
+    await flushPromises();
+
+    expect(document.querySelector("h2")!.textContent).toContain("新群名");
+    expect(document.body.textContent).toContain("你已被禁言");
+  });
+
+  it("conversation.removed：正打开的群聊关闭并提示；自己退出时不提示", async () => {
+    setup([GROUP, DIRECT]);
+    await mountPage("?c=c1");
+
+    useConversationsStore().removed("c1");
+    await flushPromises();
+
+    expect(itemOf("Carol")).toBeTruthy();
+    expect(document.querySelector('ul[aria-label="会话列表"]')!.textContent).not.toContain("周末爬山");
+    expect(document.querySelector("h2")?.textContent ?? "").not.toContain("周末爬山");
+    expect(document.body.textContent).toContain("你已不在该群聊中");
+  });
+});
 
 describe("聊天页：粘贴、拖拽图片和文件到输入框", () => {
   afterEach(() => vi.unstubAllGlobals());

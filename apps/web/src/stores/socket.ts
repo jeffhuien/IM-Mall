@@ -109,6 +109,8 @@ export const useSocketStore = defineStore("socket", () => {
     });
     current.on("conversation.created", summary => useConversationsStore().added(summary));
     current.on("conversation.read", state => useConversationsStore().readElsewhere(state));
+    current.on("conversation.updated", data => useConversationsStore().updated(data.conversationId));
+    current.on("conversation.removed", data => useConversationsStore().removed(data.conversationId));
     current.on("friend.request.created", () => useFriendsStore().requestReceived());
     current.on("friend.request.accepted", data => useFriendsStore().requestAccepted(data.friend));
     current.on("presence.changed", data => useFriendsStore().presenceChanged(data.userId, data.online));
