@@ -247,7 +247,29 @@ describe("联系人页：在线状态", () => {
     expect(friendsPanelText()).toContain("0/2");
     expect(friendsPanelText()).not.toContain("[在线]");
   });
+
+  it("?u= 指定好友（从聊天页的会话详情进入）时直接打开这位好友；之后可以切换到别人", async () => {
+    setupApi();
+    const bob = { id: "019a6b0e-0000-7000-8000-000000000002", username: "bob", displayName: "Bob", avatarUrl: null, friendSince: T, online: true };
+    const carol = { id: "019a6b0e-0000-7000-8000-000000000003", username: "carol", displayName: "Carol", avatarUrl: null, friendSince: T, online: false };
+    mocks.api.listFriends.mockResolvedValue([bob, carol]);
+    await mountPage("/friends?u=" + carol.id);
+
+    expect(current()).toContain("Carol");
+
+    // 好友列表因在线状态变化更新后，不会把选择拉回 ?u= 指定的好友。
+    Array.from(document.querySelectorAll<HTMLButtonElement>("button"))
+      .find(b => b.textContent!.includes("Bob") && b.textContent!.includes("在线"))!
+      .click();
+    await flushPromises();
+    useFriendsStore().presenceChanged(carol.id, true);
+    await flushPromises();
+    expect(current()).toContain("Bob");
+  });
 });
+
+/** 当前选中的列表项（好友、申请等）的文字。 */
+const current = () => document.querySelector('button[aria-current="true"]')?.textContent ?? "";
 
 describe("联系人页：群聊", () => {
   it("显示会话列表里的群聊，选中后读取成员", async () => {

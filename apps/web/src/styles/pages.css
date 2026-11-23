@@ -217,8 +217,8 @@
   }
 }
 
-/* ---------- 联系人（friends.html） ---------- */
-:where(.page-friends) .info-row {
+/* ---------- 联系人（friends.html）；信息行也用于聊天页的会话详情 ---------- */
+:where(.page-friends, .page-chat) .info-row {
   display: flex;
   align-items: center;
   gap: 16px;
@@ -226,15 +226,15 @@
   padding: 8px 16px;
   font-size: 14px;
 }
-:where(.page-friends) .info-row + .info-row {
+:where(.page-friends, .page-chat) .info-row + .info-row {
   border-top: 1px solid #eef2f7;
 }
-:where(.page-friends) .info-row > dt {
+:where(.page-friends, .page-chat) .info-row > dt {
   width: 72px;
   flex: none;
   color: #64748b;
 }
-:where(.page-friends) .info-row > dd {
+:where(.page-friends, .page-chat) .info-row > dd {
   flex: 1;
   min-width: 0;
 }

@@ -44,7 +44,8 @@ const conversationsStore = useConversationsStore();
 const { status: listStatus, conversations } = storeToRefs(conversationsStore);
 const messagesStore = useMessagesStore();
 const { disconnected } = storeToRefs(useSocketStore());
-const { onlineIds } = storeToRefs(useFriendsStore());
+const friendsStore = useFriendsStore();
+const { onlineIds, friends } = storeToRefs(friendsStore);
 const { sendMode } = storeToRefs(useShellStore());
 
 const myId = computed(() => user.value?.id ?? "");
@@ -496,6 +497,37 @@ function send() {
   scrollToBottom();
 }
 
+// ---------- 会话详情：私聊对方的好友信息 ----------
+/** 私聊对方在好友列表里的记录；已不是好友或好友列表还没加载时为 undefined。 */
+const peerFriend = computed(() => {
+  const peer = active.value?.type === "direct" ? active.value.peer : null;
+  return peer ? friends.value.find(f => f.id === peer.id) : undefined;
+});
+const peerStatus = computed(() => {
+  const peer = active.value?.peer;
+  if (!peer || !canSend.value) return "已不是好友";
+  return onlineIds.value.has(peer.id) ? "在线" : "离线";
+});
+function formatDate(iso: string): string {
+  return new Date(iso).toLocaleDateString("zh-CN", { year: "numeric", month: "long", day: "numeric" });
+}
+const removingFriend = ref(false);
+/** 删除好友：成功后这个私聊只能查看历史，输入区换成“重新添加好友”。 */
+async function removePeerFriend() {
+  const c = active.value;
+  if (!c?.peer) return;
+  removingFriend.value = true;
+  try {
+    await friendsStore.remove(c.peer.id);
+    conversationsStore.setCanSend(c.id, false);
+    toast("已删除好友 " + c.peer.displayName, "success");
+  } catch (error) {
+    toast(describeFriendError(error), "error");
+  } finally {
+    removingFriend.value = false;
+  }
+}
+
 // ---------- 重新添加好友（已不是好友的私聊，直接在本页弹出添加好友弹窗） ----------
 const reAdding = ref(false);
 function onReAddSent(request: FriendRequest) {
@@ -907,9 +939,29 @@ watch(focused, value => {
                 </ul>
               </div>
 
-              <p v-else class="px-1 text-[13px] text-subtle">
-                <a href="/friends" class="text-primary-700 underline underline-offset-2">在联系人页</a>可以管理好友。
-              </p>
+              <!-- 私聊：对方的好友信息 -->
+              <template v-else-if="active.peer">
+                <dl class="overflow-hidden rounded-2xl bg-white" aria-label="好友信息">
+                  <div class="info-row"><dt>昵称</dt><dd class="truncate">{{ active.peer.displayName }}</dd></div>
+                  <div class="info-row"><dt>用户名</dt><dd class="truncate text-muted">@{{ active.peer.username }}</dd></div>
+                  <div class="info-row">
+                    <dt>状态</dt>
+                    <dd class="flex items-center gap-1.5" :class="peerStatus === '在线' ? 'text-emerald-600' : 'text-muted'">
+                      <span v-if="canSend" class="h-2 w-2 rounded-full" :class="peerStatus === '在线' ? 'bg-emerald-500' : 'bg-slate-300'" aria-hidden="true"></span>{{ peerStatus }}
+                    </dd>
+                  </div>
+                  <div v-if="peerFriend" class="info-row"><dt>成为好友</dt><dd class="text-muted">{{ formatDate(peerFriend.friendSince) }}</dd></div>
+                </dl>
+                <div class="overflow-hidden rounded-2xl bg-white">
+                  <button type="button" class="info-row w-full text-left text-primary-700 hover:bg-slate-50" @click="go('/friends?u=' + active.peer.id)">在联系人中查看</button>
+                  <el-popconfirm v-if="canSend" title="删除后双方将解除好友关系，这个私聊仅可查看历史，确定删除？" confirm-button-text="删除" cancel-button-text="取消" confirm-button-type="danger" width="280" @confirm="removePeerFriend">
+                    <template #reference>
+                      <button type="button" class="info-row w-full text-left text-danger hover:bg-slate-50" :disabled="removingFriend">删除好友</button>
+                    </template>
+                  </el-popconfirm>
+                  <button v-else type="button" class="info-row w-full text-left text-primary-700 hover:bg-slate-50" @click="reAdding = true">重新添加好友</button>
+                </div>
+              </template>
             </div>
 
             <!-- 群成员 -->

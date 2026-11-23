@@ -26,6 +26,7 @@ const { mocks } = vi.hoisted(() => ({
       markRead: vi.fn(),
       sendFriendRequest: vi.fn(),
       listFriends: vi.fn(),
+      removeFriend: vi.fn(),
       pendingRequestCount: vi.fn(),
     },
     send: vi.fn(),
@@ -311,6 +312,56 @@ describe("聊天页", () => {
 
     expect(document.body.textContent).toContain("还没有会话");
     expect(document.body.textContent).toContain("去添加好友");
+  });
+});
+
+// ---- 会话详情：私聊对方的好友信息 ----
+
+const panel = () => document.querySelector('aside[aria-label="会话详情"]');
+const infoOf = (label: string) =>
+  Array.from(panel()?.querySelectorAll(".info-row") ?? [])
+    .find(row => row.querySelector("dt")?.textContent === label)
+    ?.querySelector("dd")
+    ?.textContent?.trim();
+
+describe("聊天页：会话详情中的好友信息", () => {
+  it("私聊的会话详情显示对方昵称、用户名、在线状态与成为好友的日期", async () => {
+    setup();
+    useFriendsStore().friends = [{ ...CAROL, friendSince: "2026-01-15T08:00:00.000000Z", online: true }];
+    await mountPage("?c=c2");
+
+    document.querySelector<HTMLButtonElement>('button[aria-label="会话详情"]')!.click();
+    await flushPromises();
+
+    expect(infoOf("昵称")).toBe("Carol");
+    expect(infoOf("用户名")).toBe("@carol");
+    expect(infoOf("状态")).toBe("在线");
+    expect(infoOf("成为好友")).toBe("2026年1月15日");
+    expect(buttonOf(panel()!, "在联系人中查看")).toBeDefined();
+    expect(buttonOf(panel()!, "删除好友")).toBeDefined();
+  });
+
+  it("在会话详情中删除好友：确认后解除关系，改为可重新添加", async () => {
+    setup();
+    useFriendsStore().friends = [{ ...CAROL, friendSince: iso(1000), online: false }];
+    mocks.api.removeFriend.mockResolvedValue(undefined);
+    await mountPage("?c=c2");
+    document.querySelector<HTMLButtonElement>('button[aria-label="会话详情"]')!.click();
+    await flushPromises();
+    expect(infoOf("状态")).toBe("离线");
+
+    buttonOf(panel()!, "删除好友")!.click();
+    // el-popconfirm 由定时器打开确认框，等它出现。
+    await vi.waitFor(() => expect(document.querySelector(".el-popconfirm")).not.toBeNull());
+    const confirm = Array.from(document.querySelectorAll<HTMLButtonElement>(".el-popconfirm button")).find(b => b.textContent!.trim() === "删除")!;
+    confirm.click();
+    await flushPromises();
+
+    expect(mocks.api.removeFriend).toHaveBeenCalledWith(CAROL.id);
+    expect(infoOf("状态")).toBe("已不是好友");
+    expect(infoOf("成为好友")).toBeUndefined();
+    expect(buttonOf(panel()!, "重新添加好友")).toBeDefined();
+    expect(buttonOf(panel()!, "删除好友")).toBeUndefined();
   });
 });
 

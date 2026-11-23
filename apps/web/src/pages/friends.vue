@@ -197,6 +197,19 @@ function select(v: View, id = "") {
   if (v === "group") tab.value = "groups";
   if (v === "friend") tab.value = "friends";
 }
+// ?u=好友 ID（如从聊天页的会话详情进入）：打开这位好友，窄屏也直接显示详情。
+// 每个目标只打开一次：好友列表因在线状态等变化重新赋值时，不把用户已经切换的选择拉回来。
+const route = useRoute();
+let openedTarget: string | null = null;
+watch(
+  [friends, () => route.query.u],
+  ([list, target]) => {
+    if (typeof target !== "string" || target === openedTarget || !list.some(f => f.id === target)) return;
+    openedTarget = target;
+    select("friend", target);
+  },
+  { immediate: true },
+);
 // 首次加载完成后默认打开第一位好友（大屏）
 watch(
   friends,
