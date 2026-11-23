@@ -46,7 +46,7 @@ services:
     command: ["server", "/data", "--console-address", ":9001"]
     environment:
       MINIO_ROOT_USER: admin
-      MINIO_ROOT_PASSWORD: admin
+      MINIO_ROOT_PASSWORD: admin123
     ports:
       # 只绑定本机：9000 为 S3 API，9001 为控制台。
       - "127.0.0.1:9000:9000"

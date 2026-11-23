@@ -77,7 +77,7 @@ infra/local/mysql-init/    容器首次初始化时执行的 SQL（创建测试�
 
    开发使用 0 号库；后端测试使用 15 号库，每个测试开始前清空。
 
-   MinIO（P2 文件存储，见 docs/design/P2-01-文件存储与头像.md）也在仓库编排中：容器名 im-mall-minio，S3 API 127.0.0.1:9000，控制台 http://127.0.0.1:9001，root 账号 admin / admin（仅限本地）。数据在卷 im-mall-local_im_mall_minio；改 root 账号只需改 compose 里的环境变量后重新 `up -d`，数据不受影响。API 不使用 root 账号，专用账号见 P2-01 第 7 节。
+   MinIO（P2 文件存储，见 docs/design/P2-01-文件存储与头像.md）也在仓库编排中：容器名 im-mall-minio，S3 API 127.0.0.1:9000，控制台 http://127.0.0.1:9001，root 账号 admin / admin123（仅限本地；MinIO 要求密码至少 8 位）。数据在卷 im-mall-local_im_mall_minio；改 root 账号只需改 compose 里的环境变量后重新 `up -d`，数据不受影响。API 不使用 root 账号，专用账号见 P2-01 第 7 节。
 
 2. 启动 API：
 
