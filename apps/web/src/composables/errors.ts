@@ -2,10 +2,16 @@ import { ApiError, AuthExpiredError, ErrorCode } from "@im-mall/api-client";
 
 /**
  * 把请求错误转为可展示的提示（接口规范第 10 节）：默认显示服务端的 msg；
+ * 参数校验失败时显示 data.fields 中各字段的 msg（接口规范 5.3 节），顶层 msg 只是笼统的“参数校验失败”；
  * 5xx 附上请求号前 8 位，用户反馈后可按前缀在服务端日志中搜索 request_id。
  */
 export function describeError(error: unknown): string {
   if (error instanceof ApiError) {
+    if (error.code === ErrorCode.VALIDATION_FAILED) {
+      const fields = (error.data as { fields?: { msg: string }[] } | null)?.fields ?? [];
+      const detail = [...new Set(fields.map(item => item.msg).filter(Boolean))].join("；");
+      if (detail) return detail;
+    }
     if (error.status >= 500 && error.requestId) return error.message + "（请求号 " + error.requestId.slice(0, 8) + "）";
     return error.message;
   }

@@ -1,5 +1,6 @@
 import * as api from "@im-mall/api-client";
 import type { Message } from "@im-mall/api-client";
+import { describeError } from "../composables/errors";
 
 /** 图片、文件消息待上传或待发送的附件（docs/design/P2-01 4.1 节）。 */
 export interface PendingAttachment {
@@ -288,7 +289,7 @@ export const useMessagesStore = defineStore("messages", () => {
       const item = conv.pending.find(p => p.clientMessageId === clientMessageId);
       if (item) {
         item.state = "failed";
-        item.error = error instanceof api.ApiError ? error.message : error instanceof api.StorageUploadError ? "上传失败" : "网络异常，消息未发送成功";
+        item.error = error instanceof api.ApiError ? describeError(error) : error instanceof api.StorageUploadError ? "上传失败" : "网络异常，消息未发送成功";
         // 409700：对象不在了（如上传凭证过期后才上传、或临时对象已被清理），重试时重新上传。
         if (item.attachment && error instanceof api.ApiError && error.code === api.ErrorCode.FILE_NOT_UPLOADED) item.attachment.fileId = null;
       }
