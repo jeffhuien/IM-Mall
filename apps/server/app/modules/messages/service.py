@@ -150,7 +150,10 @@ async def send_message(
     """
     # 回滚会让 ORM 对象过期，先取出发送者的展示信息。
     sender_brief = UserBrief(
-        id=sender.id, username=sender.username, display_name=sender.display_name
+        id=sender.id,
+        username=sender.username,
+        display_name=sender.display_name,
+        avatar_file_id=sender.avatar_file_id,
     )
     sender_id = sender.id
 
@@ -306,7 +309,7 @@ async def list_messages(
             query = query.where(Message.seq < before)
         query = query.order_by(Message.seq.desc())
 
-    rows = (await db.execute(query)).all()
+    rows = list((await db.execute(query)).all())
     has_more = len(rows) > limit
     rows = rows[:limit]
     if after is None:

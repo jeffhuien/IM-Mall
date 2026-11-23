@@ -10,6 +10,8 @@ interface ContactUser {
   name: string;
   username: string;
   avatar: string;
+  /** 头像地址；没有时显示首字。 */
+  photo: string | null;
   sign: string;
 }
 
@@ -52,7 +54,7 @@ function avatarOf(id: string): string {
 }
 function ensureUser(u: UserBrief, mine = false) {
   const prev = users[u.id];
-  users[u.id] = { name: u.displayName, username: u.username, avatar: mine ? "bg-primary-100 text-primary-800" : prev?.avatar || avatarOf(u.id), sign: "" };
+  users[u.id] = { name: u.displayName, username: u.username, avatar: mine ? "bg-primary-100 text-primary-800" : prev?.avatar || avatarOf(u.id), photo: u.avatarUrl ?? null, sign: "" };
 }
 const initialOf = (id: string) => (users[id] ? users[id].name.charAt(0).toUpperCase() : "");
 
@@ -429,7 +431,7 @@ async function loadRecommends() {
 const addTarget = ref<string | null>(null);
 const addTargetUser = computed(() => {
   const u = addTarget.value ? users[addTarget.value] : undefined;
-  return u && { id: addTarget.value!, displayName: u.name, username: u.username };
+  return u && { id: addTarget.value!, displayName: u.name, username: u.username, avatarUrl: u.photo };
 });
 const addForm = reactive({ remark: "", group: DEFAULT_GROUP });
 function openAdd(id: string) {
@@ -552,7 +554,7 @@ onMounted(() => {
                         class="flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors"
                         :class="view === 'friend' && selectedId === f.id ? 'bg-primary-50' : 'hover:bg-slate-100'">
                   <span class="relative flex-none">
-                    <span class="flex h-10 w-10 items-center justify-center rounded-full text-sm font-bold" :class="[users[f.id].avatar, f.group === BLOCKED ? 'opacity-50' : '']" aria-hidden="true">{{ initialOf(f.id) }}</span>
+                    <span class="flex h-10 w-10 items-center justify-center overflow-hidden rounded-full text-sm font-bold" :class="[users[f.id].avatar, f.group === BLOCKED ? 'opacity-50' : '']" aria-hidden="true"><img v-if="users[f.id]?.photo" :src="users[f.id]?.photo ?? undefined" alt="" class="h-full w-full object-cover" /><template v-else>{{ initialOf(f.id) }}</template></span>
                     <span v-if="isOnline(f.id) && f.group !== BLOCKED" class="absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-white bg-emerald-500" aria-hidden="true"></span>
                   </span>
                   <span class="flex min-w-0 flex-1 flex-col">
@@ -609,7 +611,7 @@ onMounted(() => {
 
           <div class="flex flex-col items-center gap-4 rounded-2xl bg-white px-6 py-7 text-center sm:flex-row sm:text-left">
             <span class="relative flex-none">
-              <span class="flex h-20 w-20 items-center justify-center rounded-full text-2xl font-bold" :class="users[selectedId].avatar" aria-hidden="true">{{ initialOf(selectedId) }}</span>
+              <span class="flex h-20 w-20 items-center justify-center overflow-hidden rounded-full text-2xl font-bold" :class="users[selectedId].avatar" aria-hidden="true"><img v-if="users[selectedId]?.photo" :src="users[selectedId]?.photo ?? undefined" alt="" class="h-full w-full object-cover" /><template v-else>{{ initialOf(selectedId) }}</template></span>
               <span v-if="isOnline(selectedId) && selectedFriend.group !== BLOCKED" class="absolute bottom-1 right-1 h-4 w-4 rounded-full border-[3px] border-white bg-emerald-500" aria-hidden="true"></span>
             </span>
             <div class="flex min-w-0 flex-1 flex-col gap-1">
@@ -681,7 +683,7 @@ onMounted(() => {
             <p class="text-[15px] font-semibold">群成员</p>
             <ul v-if="groupDetail" class="mt-3 grid grid-cols-4 gap-x-2 gap-y-3 sm:grid-cols-6">
               <li v-for="m in groupDetail.members" :key="m.id" class="flex min-w-0 flex-col items-center gap-1">
-                <span class="flex h-11 w-11 items-center justify-center rounded-full text-sm font-bold" :class="users[m.id]?.avatar" aria-hidden="true">{{ initialOf(m.id) }}</span>
+                <span class="flex h-11 w-11 items-center justify-center overflow-hidden rounded-full text-sm font-bold" :class="users[m.id]?.avatar" aria-hidden="true"><img v-if="users[m.id]?.photo" :src="users[m.id]?.photo ?? undefined" alt="" class="h-full w-full object-cover" /><template v-else>{{ initialOf(m.id) }}</template></span>
                 <span class="w-full truncate text-center text-xs text-muted">{{ users[m.id]?.name }}</span>
               </li>
             </ul>
@@ -699,7 +701,7 @@ onMounted(() => {
           <ul v-if="reqList.length" data-test="request-list" class="overflow-hidden rounded-2xl bg-white">
             <!-- 一行一条：右侧是状态文字（灰色，被拒绝为红色）和可点的操作 -->
             <li v-for="r in reqList" :key="r.id" class="flex items-center gap-3 px-4 py-3">
-              <span class="flex h-10 w-10 flex-none items-center justify-center rounded-full text-sm font-bold" :class="users[r.user].avatar" aria-hidden="true">{{ initialOf(r.user) }}</span>
+              <span class="flex h-10 w-10 flex-none items-center justify-center overflow-hidden rounded-full text-sm font-bold" :class="users[r.user].avatar" aria-hidden="true"><img v-if="users[r.user]?.photo" :src="users[r.user]?.photo ?? undefined" alt="" class="h-full w-full object-cover" /><template v-else>{{ initialOf(r.user) }}</template></span>
               <div class="flex min-w-0 flex-1 flex-col gap-0.5">
                 <p class="flex min-w-0 items-center gap-2">
                   <span class="truncate text-sm font-semibold">{{ users[r.user].name }}</span>
@@ -751,7 +753,7 @@ onMounted(() => {
             </div>
             <ul v-if="searchResults.length" data-test="search-results" class="overflow-hidden rounded-2xl bg-white">
               <li v-for="u in searchResults" :key="u.id" class="flex items-center gap-3 border-b px-4 py-3 last:border-b-0">
-                <span class="flex h-11 w-11 flex-none items-center justify-center rounded-full text-sm font-bold" :class="users[u.id].avatar" aria-hidden="true">{{ initialOf(u.id) }}</span>
+                <span class="flex h-11 w-11 flex-none items-center justify-center overflow-hidden rounded-full text-sm font-bold" :class="users[u.id].avatar" aria-hidden="true"><img v-if="users[u.id]?.photo" :src="users[u.id]?.photo ?? undefined" alt="" class="h-full w-full object-cover" /><template v-else>{{ initialOf(u.id) }}</template></span>
                 <span class="flex min-w-0 flex-1 flex-col">
                   <span class="truncate text-[15px] font-medium">{{ users[u.id].name }}</span>
                   <span class="truncate text-xs text-subtle">@{{ users[u.id].username }}<span v-if="u.mutual"> · {{ u.mutual }}</span></span>
@@ -772,7 +774,7 @@ onMounted(() => {
             <p class="px-1 text-[13px] font-medium text-subtle">可能认识的人</p>
             <ul class="grid gap-3 sm:grid-cols-2">
               <li v-for="u in recommends" :key="u.id" class="flex items-center gap-3 rounded-2xl bg-white p-4">
-                <span class="flex h-11 w-11 flex-none items-center justify-center rounded-full text-sm font-bold" :class="users[u.id].avatar" aria-hidden="true">{{ initialOf(u.id) }}</span>
+                <span class="flex h-11 w-11 flex-none items-center justify-center overflow-hidden rounded-full text-sm font-bold" :class="users[u.id].avatar" aria-hidden="true"><img v-if="users[u.id]?.photo" :src="users[u.id]?.photo ?? undefined" alt="" class="h-full w-full object-cover" /><template v-else>{{ initialOf(u.id) }}</template></span>
                 <span class="flex min-w-0 flex-1 flex-col">
                   <span class="truncate text-[15px] font-medium">{{ users[u.id].name }}</span>
                   <span class="truncate text-xs text-subtle">{{ u.reason }}</span>

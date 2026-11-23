@@ -174,6 +174,7 @@ def test_register_creates_user_and_logs_in(api, mailer, sync_db):
         "username": "newbie",
         "displayName": "newbie",
         "email": EMAIL,
+        "avatarUrl": None,
     }
     [row] = _codes(sync_db)
     assert row.consumed_at is not None

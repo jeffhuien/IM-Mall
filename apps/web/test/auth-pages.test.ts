@@ -77,7 +77,7 @@ async function fillForSubmit(wrapper: VueWrapper) {
 
 describe("注册页", () => {
   it("提交注册不需要图形验证码", async () => {
-    mocks.register.mockResolvedValue({ id: "u-1", username: "alice", displayName: "Alice", email: "alice@example.com" });
+    mocks.register.mockResolvedValue({ id: "u-1", username: "alice", displayName: "Alice", avatarUrl: null, email: "alice@example.com" });
     const wrapper = await mountPage(RegisterPage, "/register");
     await fillForSubmit(wrapper);
 
@@ -199,7 +199,7 @@ describe("登录页", () => {
 
   it("点击演示账号只填入表单，输入图形验证码后按普通登录提交", async () => {
     mocks.demoAccounts.mockResolvedValue({ password: "im-mall-demo", rows: [{ username: "alice", displayName: "Alice" }] });
-    mocks.login.mockResolvedValue({ id: "u-1", username: "alice", displayName: "Alice", email: null });
+    mocks.login.mockResolvedValue({ id: "u-1", username: "alice", displayName: "Alice", avatarUrl: null, email: null });
     const wrapper = await mountPage(LoginPage, "/login");
 
     const demo = wrapper.findAll("button").find(item => item.text().includes("Alice"))!;

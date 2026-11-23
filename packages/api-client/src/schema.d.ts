@@ -241,7 +241,11 @@ export interface paths {
         head?: never;
         /**
          * Update Me
-         * @description 修改昵称，返回更新后的当前用户。
+         * @description 修改昵称和/或头像，返回更新后的当前用户；只修改传入的字段。
+         *
+         *     头像：先 `POST /uploads`（purpose 为 avatar）申请并直传 MinIO，再传 `avatarFileId`；
+         *     传 null 删除头像。文件不存在、不是自己的或已用过返回 404000；对象未上传、大小或格式不符
+         *     返回 409700（docs/design/P2-01 4.2、5.5 节）。
          */
         patch: operations["update_me_api_v1_users_me_patch"];
         trace?: never;
@@ -1006,6 +1010,11 @@ export interface components {
             displayName: string;
             /** Email */
             email: string | null;
+            /**
+             * Avatarurl
+             * @description 头像地址；未设置头像时为 null，显示首字母头像
+             */
+            readonly avatarUrl: string | null;
         };
         /** CursorData[FriendRequestOut] */
         CursorData_FriendRequestOut_: {
@@ -1125,6 +1134,11 @@ export interface components {
              * @default false
              */
             online: boolean;
+            /**
+             * Avatarurl
+             * @description 头像地址；未设置头像时为 null，显示首字母头像
+             */
+            readonly avatarUrl: string | null;
         };
         /** FriendRequestOut */
         FriendRequestOut: {
@@ -1379,13 +1393,21 @@ export interface components {
              */
             refreshToken: string;
         };
-        /** UpdateProfileRequest */
+        /**
+         * UpdateProfileRequest
+         * @description 只修改传入的字段；至少传一个。
+         */
         UpdateProfileRequest: {
             /**
              * Displayname
              * @description 去除首尾空白后 1～32 个字符，可以重名
              */
-            displayName: string;
+            displayName?: string | null;
+            /**
+             * Avatarfileid
+             * @description 头像：POST /uploads（purpose 为 avatar）申请并已上传的文件 ID；null 删除头像
+             */
+            avatarFileId?: string | null;
         };
         /** UploadForm */
         UploadForm: {
@@ -1416,6 +1438,11 @@ export interface components {
             username: string;
             /** Displayname */
             displayName: string;
+            /**
+             * Avatarurl
+             * @description 头像地址；未设置头像时为 null，显示首字母头像
+             */
+            readonly avatarUrl: string | null;
         };
         /** UserSearchResult */
         UserSearchResult: {
@@ -1435,6 +1462,11 @@ export interface components {
             relation: "none" | "friend" | "request_sent" | "request_received";
             /** Pendingrequestid */
             pendingRequestId: string | null;
+            /**
+             * Avatarurl
+             * @description 头像地址；未设置头像时为 null，显示首字母头像
+             */
+            readonly avatarUrl: string | null;
         };
     };
     responses: never;
@@ -1928,8 +1960,35 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
+            /** @description 404000 资源不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 409700 文件未上传完成或内容不符，请重新上传 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
             /** @description 422000 请求参数不正确 */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 503000 服务暂不可用，请稍后重试 */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

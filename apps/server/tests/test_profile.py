@@ -35,6 +35,7 @@ def test_update_display_name_strips_and_returns_current_user(client, alice, sync
         "username": "alice",
         "displayName": "小爱 😀",
         "email": None,
+        "avatarUrl": None,
     }
     assert _stored_name(sync_db, alice) == "小爱 😀"
     me = client.get("/api/v1/users/me", headers=bearer(alice)).json()["data"]

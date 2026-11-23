@@ -99,7 +99,8 @@ def register(server: RealtimeServer) -> None:
             if await state.presence.disconnected(user_id, sid):
                 server.spawn(_announce_offline_later(server, user_id))
 
-    @sio.on("message.send")
+    # python-socketio 没有类型标注，pyright 推断 on() 可能返回 None。
+    @sio.on("message.send")  # pyright: ignore[reportOptionalCall]
     async def message_send(sid: str, payload: Any = None, *_: Any) -> dict[str, Any]:
         request_id = uuid4().hex
         request_id_var.set(request_id)

@@ -135,7 +135,12 @@ def test_direct_is_created_once_and_shown_after_first_message(client, realtime, 
 
     assert created["type"] == "direct"
     assert created["title"] is None
-    assert created["peer"] == {"id": str(bob.id), "username": "bob", "displayName": "Bob"}
+    assert created["peer"] == {
+        "id": str(bob.id),
+        "username": "bob",
+        "displayName": "Bob",
+        "avatarUrl": None,
+    }
     assert created["memberCount"] == 2
     assert created["lastSeq"] == 0 and created["lastMessage"] is None
     assert created["canSend"] is True

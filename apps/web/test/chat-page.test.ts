@@ -9,9 +9,9 @@ import { useFriendsStore } from "../src/stores/friends";
 import { useMessagesStore } from "../src/stores/messages";
 import { useSocketStore } from "../src/stores/socket";
 
-const ALICE = { id: "019a6b0e-0000-7000-8000-000000000001", username: "alice", displayName: "Alice" };
-const BOB = { id: "019a6b0e-0000-7000-8000-000000000002", username: "bob", displayName: "Bob" };
-const CAROL = { id: "019a6b0e-0000-7000-8000-000000000003", username: "carol", displayName: "Carol" };
+const ALICE = { id: "019a6b0e-0000-7000-8000-000000000001", username: "alice", displayName: "Alice", avatarUrl: null };
+const BOB = { id: "019a6b0e-0000-7000-8000-000000000002", username: "bob", displayName: "Bob", avatarUrl: null };
+const CAROL = { id: "019a6b0e-0000-7000-8000-000000000003", username: "carol", displayName: "Carol", avatarUrl: null };
 const NOW = Date.now();
 const iso = (minutesAgo: number) => new Date(NOW - minutesAgo * 60_000).toISOString().replace("Z", "000Z");
 

@@ -141,7 +141,14 @@ def test_rows_expose_only_public_fields_and_relation(client, me, make_user, sync
 
     rows = {row["username"]: row for row in _data(_search(client, me, "ann"))["rows"]}
 
-    assert set(rows["friend"]) == {"id", "username", "displayName", "relation", "pendingRequestId"}
+    assert set(rows["friend"]) == {
+        "id",
+        "username",
+        "displayName",
+        "avatarUrl",
+        "relation",
+        "pendingRequestId",
+    }
     assert {name: row["relation"] for name, row in rows.items()} == {
         "friend": "friend",
         "sent": "request_sent",

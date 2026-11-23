@@ -120,6 +120,8 @@ def _clean_database(request):
         return
     engine = request.getfixturevalue("sync_engine")
     with engine.begin() as conn:
+        # users 与 files 互相引用（头像、上传者）：先断开头像引用，再按顺序删除。
+        conn.execute(text("UPDATE users SET avatar_file_id = NULL"))
         for table in TABLES_IN_DELETE_ORDER:
             conn.execute(text(f"DELETE FROM {table}"))
     with redis.Redis.from_url(os.environ["REDIS_URL"]) as sync_redis:

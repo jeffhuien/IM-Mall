@@ -31,6 +31,7 @@ function maskEmail(email: string | null | undefined): string {
 </script>
 
 <script setup lang="ts">
+import { createUpload, type ProfileInput, uploadToStorage } from "@im-mall/api-client";
 import type { FormInstance, FormItemRule, FormRules } from "element-plus";
 
 const route = useRoute();
@@ -41,7 +42,7 @@ const { updateProfile } = authStore;
 
 // ---------- 应用外壳：显示尺寸、我的状态、发送快捷键（共享，见 stores/shell.ts） ----------
 const shell = useShellStore();
-const { winSize, sendMode, myAvatar, me } = storeToRefs(shell);
+const { winSize, sendMode, me } = storeToRefs(shell);
 const sizes = WINDOW_SIZES;
 const onMeCommand = useMeCommand();
 function logout() {
@@ -78,7 +79,7 @@ watch(
 
 // ---------- 个人资料 ----------
 type ProfileForm = LocalProfile & { nickname: string; avatar: string };
-const profile = reactive<ProfileForm>({ nickname: user.value?.displayName ?? "", ...localProfile, avatar: myAvatar.value });
+const profile = reactive<ProfileForm>({ nickname: user.value?.displayName ?? "", ...localProfile, avatar: user.value?.avatarUrl ?? "" });
 const draft = reactive<ProfileForm>({ ...profile });
 const dirty = computed(() => (Object.keys(profile) as (keyof ProfileForm)[]).some(k => (profile[k] || "") !== (draft[k] || "")));
 watch(
@@ -95,16 +96,56 @@ const profileFormRef = ref<FormInstance>();
 const profileRules: FormRules = { nickname: [{ required: true, whitespace: true, message: "请输入昵称", trigger: "blur" }] };
 const saving = ref(false);
 const avatarInput = ref<HTMLInputElement>();
-function onPickAvatar(e: Event) {
+// 头像（docs/design/P2-01 4.2 节）：选中后在本地裁成正方形并压缩，保存时上传并设置。
+const AVATAR_SIDE = 512;
+const AVATAR_SOURCE_TYPES = ["image/jpeg", "image/png", "image/webp"];
+/** 新选的头像（已裁剪压缩），保存时上传；draft.avatar 是它的本地预览。 */
+const avatarFile = ref<File | null>(null);
+function releaseAvatarPreview() {
+  if (draft.avatar.startsWith("blob:")) URL.revokeObjectURL(draft.avatar);
+}
+/** 居中裁成正方形，边长不超过 512px，优先 WebP（浏览器不支持时 toBlob 会退回 PNG）。 */
+async function toAvatarFile(file: File): Promise<File> {
+  const bitmap = await createImageBitmap(file);
+  const side = Math.min(bitmap.width, bitmap.height);
+  const size = Math.min(AVATAR_SIDE, side);
+  const canvas = document.createElement("canvas");
+  canvas.width = size;
+  canvas.height = size;
+  canvas.getContext("2d")!.drawImage(bitmap, (bitmap.width - side) / 2, (bitmap.height - side) / 2, side, side, 0, 0, size, size);
+  bitmap.close();
+  const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, "image/webp", 0.9));
+  if (!blob) throw new Error("头像处理失败");
+  return new File([blob], "avatar." + blob.type.split("/")[1], { type: blob.type });
+}
+async function onPickAvatar(e: Event) {
   const input = e.target as HTMLInputElement;
   const file = input.files?.[0];
   input.value = "";
   if (!file) return;
-  if (!file.type.startsWith("image/")) {
-    toast("请选择图片文件", "warning");
+  if (!AVATAR_SOURCE_TYPES.includes(file.type)) {
+    toast("头像只支持 JPEG、PNG、WebP 图片", "warning");
     return;
   }
-  draft.avatar = URL.createObjectURL(file);
+  try {
+    const avatar = await toAvatarFile(file);
+    releaseAvatarPreview();
+    avatarFile.value = avatar;
+    draft.avatar = URL.createObjectURL(avatar);
+  } catch {
+    toast("无法识别这张图片", "warning");
+  }
+}
+function removeAvatar() {
+  releaseAvatarPreview();
+  avatarFile.value = null;
+  draft.avatar = "";
+}
+/** 申请上传并直传 MinIO，返回 fileId。 */
+async function uploadAvatar(file: File): Promise<string> {
+  const ticket = await createUpload({ purpose: "avatar", fileName: file.name, contentType: file.type, size: file.size });
+  await uploadToStorage(ticket.upload, file);
+  return ticket.fileId;
 }
 async function saveProfile() {
   const ok = await profileFormRef.value?.validate().catch(() => false);
@@ -112,11 +153,16 @@ async function saveProfile() {
   saving.value = true;
   draft.nickname = draft.nickname.trim();
   try {
-    // 昵称保存到服务端；其余资料暂无接口，只更新本地
-    if (draft.nickname !== profile.nickname) await updateProfile({ displayName: draft.nickname });
+    // 昵称、头像保存到服务端（一次请求）；其余资料暂无接口，只更新本地
+    const input: ProfileInput = {};
+    if (draft.nickname !== profile.nickname) input.displayName = draft.nickname;
+    if (draft.avatar !== profile.avatar) input.avatarFileId = avatarFile.value ? await uploadAvatar(avatarFile.value) : null;
+    if (Object.keys(input).length) await updateProfile(input);
+    releaseAvatarPreview();
+    avatarFile.value = null;
+    draft.avatar = user.value?.avatarUrl ?? "";
     Object.assign(profile, draft);
     Object.assign(localProfile, { sign: draft.sign, gender: draft.gender, birthday: draft.birthday, region: draft.region });
-    myAvatar.value = draft.avatar;
     toast("个人资料已保存", "success");
   } catch (error) {
     toast(describeError(error), "error");
@@ -125,9 +171,12 @@ async function saveProfile() {
   }
 }
 function resetProfile() {
+  releaseAvatarPreview();
+  avatarFile.value = null;
   Object.assign(draft, profile);
   profileFormRef.value?.clearValidate();
 }
+onBeforeUnmount(releaseAvatarPreview);
 const maskedEmail = computed(() => maskEmail(user.value?.email));
 function copy(text: string) {
   if (navigator.clipboard)
@@ -289,10 +338,10 @@ function clearPrefs() {
                 <p class="text-sm text-muted">支持 JPG、PNG，建议 400 × 400 以上</p>
                 <div class="flex gap-2">
                   <el-button @click="avatarInput?.click()" :icon="icons.Upload">{{ draft.avatar ? '更换头像' : '上传头像' }}</el-button>
-                  <el-button v-if="draft.avatar" link type="danger" @click="draft.avatar = ''">移除</el-button>
+                  <el-button v-if="draft.avatar" link type="danger" @click="removeAvatar">移除</el-button>
                 </div>
               </div>
-              <input ref="avatarInput" type="file" accept="image/*" class="hidden" aria-hidden="true" tabindex="-1" @change="onPickAvatar">
+              <input ref="avatarInput" type="file" accept="image/jpeg,image/png,image/webp" class="hidden" aria-hidden="true" tabindex="-1" @change="onPickAvatar">
             </div>
 
             <div class="card p-6">

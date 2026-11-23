@@ -8,7 +8,7 @@ function byName(a: Friend, b: Friend): number {
 }
 
 function asFriend(user: UserBrief, friendSince: string): Friend {
-  return { id: user.id, username: user.username, displayName: user.displayName, friendSince, online: false };
+  return { id: user.id, username: user.username, displayName: user.displayName, avatarUrl: user.avatarUrl ?? null, friendSince, online: false };
 }
 
 /**

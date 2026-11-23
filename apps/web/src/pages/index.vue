@@ -25,6 +25,8 @@ type Row =
       name: string;
       avatarClass: string;
       initial: string;
+      /** 发送者的头像；没有时显示首字。 */
+      avatarUrl: string | null;
       type: MessageType;
       content: string;
       /** 图片、文件消息引用的文件（docs/design/P2-01 5.3 节）。 */
@@ -171,6 +173,8 @@ const listRows = computed(() => {
         group,
         avatarClass: (group ? "rounded-2xl " : "rounded-full ") + (group ? "bg-primary-600 text-white" : avatarClassOf(c.peer?.id ?? c.id)),
         avatarText: initialOfName(title),
+        // 私聊显示对方头像；群聊没有头像，显示群名首字。
+        avatarUrl: group ? null : (c.peer?.avatarUrl ?? null),
         time: formatListTime(c.lastMessageAt ?? c.createdAt),
         summary: summaryOf(c),
         draftText: c.id !== activeId.value ? drafts[c.id] : "",
@@ -192,15 +196,15 @@ watch(
 
 const activeView = computed(() => {
   const c = active.value;
-  if (!c) return { avatarClass: "", avatarText: "", title: "", subtitle: "", idLine: "" };
+  if (!c) return { avatarClass: "", avatarText: "", avatarUrl: null, title: "", subtitle: "", idLine: "" };
   const title = titleOf(c);
   if (c.type === "group") {
-    return { avatarClass: "rounded-2xl bg-primary-600 text-white", avatarText: initialOfName(title), title, subtitle: c.memberCount + " 名成员", idLine: "共 " + c.memberCount + " 人" };
+    return { avatarClass: "rounded-2xl bg-primary-600 text-white", avatarText: initialOfName(title), avatarUrl: null, title, subtitle: c.memberCount + " 名成员", idLine: "共 " + c.memberCount + " 人" };
   }
   const username = c.peer ? "@" + c.peer.username : "";
   // 只能看到好友的在线状态；canSend 为 false 表示已不是好友，不显示。
   const presence = c.canSend && c.peer ? (onlineIds.value.has(c.peer.id) ? " · 在线" : " · 离线") : "";
-  return { avatarClass: "rounded-full " + avatarClassOf(c.peer?.id ?? c.id), avatarText: initialOfName(title), title, subtitle: username + presence, idLine: username };
+  return { avatarClass: "rounded-full " + avatarClassOf(c.peer?.id ?? c.id), avatarText: initialOfName(title), avatarUrl: c.peer?.avatarUrl ?? null, title, subtitle: username + presence, idLine: username };
 });
 
 // ---------- 消息列表 ----------
@@ -227,6 +231,7 @@ const rows = computed<Row[]>(() => {
       name: m.sender.displayName,
       avatarClass: avatarClassOf(m.sender.id),
       initial: initialOfName(m.sender.displayName),
+      avatarUrl: m.sender.avatarUrl ?? null,
       type: m.type,
       content: m.content,
       file: m.file,
@@ -245,6 +250,7 @@ const rows = computed<Row[]>(() => {
       name: me?.displayName ?? "",
       avatarClass: avatarClassOf(myId.value),
       initial: initialOfName(me?.displayName ?? ""),
+      avatarUrl: me?.avatarUrl ?? null,
       type: p.attachment?.kind ?? "text",
       content: p.content,
       file: p.attachment ? pendingFile(p.clientMessageId, p.attachment) : null,
@@ -529,7 +535,7 @@ watch(focused, value => {
                   class="flex w-full items-center gap-3 px-3 py-3 text-left transition-colors"
                   :class="c.id === activeId ? '!bg-primary-50' : 'hover:bg-slate-100'">
             <span class="relative flex-none">
-              <span class="flex h-12 w-12 items-center justify-center text-base font-bold" :class="c.avatarClass" aria-hidden="true">{{ c.avatarText }}</span>
+              <span class="flex h-12 w-12 items-center justify-center overflow-hidden text-base font-bold" :class="c.avatarClass" aria-hidden="true"><img v-if="c.avatarUrl" :src="c.avatarUrl" alt="" class="h-full w-full object-cover" /><template v-else>{{ c.avatarText }}</template></span>
               <span v-if="c.online" class="absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-white bg-emerald-500" aria-hidden="true" data-test="online-dot"></span>
             </span>
             <span class="flex min-w-0 flex-1 flex-col gap-1">
@@ -633,7 +639,7 @@ watch(focused, value => {
 
               <!-- 消息：正文一律按纯文本显示，保留换行，不使用 v-html -->
               <div v-else class="msg-row flex items-start gap-2.5" :class="row.mine ? 'flex-row-reverse' : ''">
-                <span class="flex h-9 w-9 flex-none items-center justify-center rounded-full text-xs font-bold" :class="row.avatarClass" aria-hidden="true">{{ row.initial }}</span>
+                <span class="flex h-9 w-9 flex-none items-center justify-center overflow-hidden rounded-full text-xs font-bold" :class="row.avatarClass" aria-hidden="true"><img v-if="row.avatarUrl" :src="row.avatarUrl" alt="" class="h-full w-full object-cover" /><template v-else>{{ row.initial }}</template></span>
 
                 <div class="flex min-w-0 max-w-[78%] flex-col gap-1" :class="row.mine ? 'items-end' : 'items-start'">
                   <span v-if="!row.mine && active.type === 'group'" class="text-xs text-muted">{{ row.name }}</span>
@@ -763,7 +769,7 @@ watch(focused, value => {
             <!-- 会话详情 -->
             <div v-if="panel === 'info'" class="scroll-y flex flex-1 flex-col gap-3 p-3">
               <div class="flex items-center gap-3 rounded-2xl bg-white p-4">
-                <span class="flex h-14 w-14 flex-none items-center justify-center text-lg font-bold" :class="activeView.avatarClass" aria-hidden="true">{{ activeView.avatarText }}</span>
+                <span class="flex h-14 w-14 flex-none items-center justify-center overflow-hidden text-lg font-bold" :class="activeView.avatarClass" aria-hidden="true"><img v-if="activeView.avatarUrl" :src="activeView.avatarUrl" alt="" class="h-full w-full object-cover" /><template v-else>{{ activeView.avatarText }}</template></span>
                 <div class="flex min-w-0 flex-1 flex-col gap-1">
                   <span class="truncate text-base font-semibold">{{ activeView.title }}</span>
                   <span class="truncate text-xs text-subtle">{{ activeView.idLine }}</span>
@@ -779,7 +785,8 @@ watch(focused, value => {
                 <ul class="mt-3 grid grid-cols-5 gap-x-1 gap-y-3">
                   <li v-for="m in members.slice(0, 10)" :key="m.id" class="flex min-w-0 flex-col items-center gap-1">
                     <span class="relative flex h-11 w-11 items-center justify-center rounded-full text-sm font-bold" :class="avatarClassOf(m.id)" aria-hidden="true">
-                      {{ initialOfName(m.displayName) }}
+                      <img v-if="m.avatarUrl" :src="m.avatarUrl" alt="" class="h-full w-full rounded-full object-cover" />
+                      <template v-else>{{ initialOfName(m.displayName) }}</template>
                       <span v-if="detail && m.id === detail.creatorId" class="absolute -bottom-0.5 -right-0.5 flex h-4 w-4 items-center justify-center rounded-full border-2 border-white bg-amber-400 text-[8px] text-white">★</span>
                     </span>
                     <span class="w-full truncate text-center text-xs text-muted">{{ m.displayName }}</span>
@@ -797,7 +804,7 @@ watch(focused, value => {
               <el-input v-model="memberKeyword" placeholder="搜索群成员" :prefix-icon="icons.Search" clearable aria-label="搜索群成员"></el-input>
               <ul class="scroll-y flex-1 rounded-2xl bg-white p-1.5">
                 <li v-for="m in memberList" :key="m.id" class="flex items-center gap-3 rounded-xl px-2.5 py-2">
-                  <span class="flex h-10 w-10 flex-none items-center justify-center rounded-full text-sm font-bold" :class="avatarClassOf(m.id)" aria-hidden="true">{{ initialOfName(m.displayName) }}</span>
+                  <span class="flex h-10 w-10 flex-none items-center justify-center overflow-hidden rounded-full text-sm font-bold" :class="avatarClassOf(m.id)" aria-hidden="true"><img v-if="m.avatarUrl" :src="m.avatarUrl" alt="" class="h-full w-full object-cover" /><template v-else>{{ initialOfName(m.displayName) }}</template></span>
                   <span class="flex min-w-0 flex-1 flex-col">
                     <span class="truncate text-sm font-medium">{{ m.displayName }}<span v-if="m.id === myId" class="ml-1 text-xs font-normal text-subtle">（我）</span></span>
                     <span class="text-xs text-subtle">@{{ m.username }}</span>

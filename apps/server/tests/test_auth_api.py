@@ -241,6 +241,7 @@ def test_me_returns_camel_case_current_user(client, alice):
         "username": "alice",
         "displayName": "Alice",
         "email": None,
+        "avatarUrl": None,
     }
 
 

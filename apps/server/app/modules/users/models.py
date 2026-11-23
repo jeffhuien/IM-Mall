@@ -4,7 +4,7 @@ import uuid
 from datetime import UTC, datetime
 from enum import StrEnum
 
-from sqlalchemy import String, text
+from sqlalchemy import ForeignKey, String, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
@@ -44,6 +44,13 @@ class User(Base):
         str_enum(UserStatus),
         server_default=text("'active'"),
         comment="账号状态：active 正常；disabled 停用（不能登录，已签发的 access token 立即失效）",
+    )
+    # 头像对象在公开读前缀 avatars/{id} 下，地址由它拼出，不存 URL（docs/design/P2-01 3.3 节）。
+    # use_alter：files.owner_id 也引用 users，两张表互相引用，外键在建表之后再加。
+    avatar_file_id: Mapped[uuid.UUID | None] = mapped_column(
+        UuidStr,
+        ForeignKey("files.id", use_alter=True),
+        comment="当前头像；NULL 时显示首字母头像",
     )
     created_at: Mapped[datetime] = mapped_column(
         UtcDateTime, server_default=text("CURRENT_TIMESTAMP(6)"), comment="创建时间（UTC）"

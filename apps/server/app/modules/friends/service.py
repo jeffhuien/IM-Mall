@@ -50,7 +50,12 @@ Direction = Literal["received", "sent"]
 
 
 def _brief(user: User) -> UserBrief:
-    return UserBrief(id=user.id, username=user.username, display_name=user.display_name)
+    return UserBrief(
+        id=user.id,
+        username=user.username,
+        display_name=user.display_name,
+        avatar_file_id=user.avatar_file_id,
+    )
 
 
 def _friend(user: User, since: datetime, *, online: bool = False) -> Friend:
@@ -58,6 +63,7 @@ def _friend(user: User, since: datetime, *, online: bool = False) -> Friend:
         id=user.id,
         username=user.username,
         display_name=user.display_name,
+        avatar_file_id=user.avatar_file_id,
         friend_since=since,
         online=online,
     )

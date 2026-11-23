@@ -72,14 +72,12 @@ export const useShellStore = defineStore("shell", () => {
     sendMode.value = DEFAULT_SEND_MODE;
   }
 
-  /** 头像只在本地预览（尚无上传接口），导航栏与个人资料页共用。 */
-  const myAvatar = ref("");
-
+  /** 导航栏与个人资料页共用；头像来自服务端的 avatarUrl（docs/design/P2-01 5.5 节），没有时为空字符串。 */
   const me = computed(() => ({
     nickname: authStore.user?.displayName ?? "",
     username: authStore.user?.username ?? "",
-    avatar: myAvatar.value,
+    avatar: authStore.user?.avatarUrl ?? "",
   }));
 
-  return { winSize, windowed, winStyle, sendMode, resetPreferences, myAvatar, me };
+  return { winSize, windowed, winStyle, sendMode, resetPreferences, me };
 });

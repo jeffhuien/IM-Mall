@@ -32,10 +32,11 @@ from app.modules.integrations.mksaas.service import mark_dirty
 from app.modules.users.models import User, UserStatus
 from app.modules.users.schemas import DisplayName
 
-_username = TypeAdapter(Username)
-_email = TypeAdapter(Email)
-_password = TypeAdapter(NewPassword)
-_display_name = TypeAdapter(DisplayName)
+# Annotated 别名传给 TypeAdapter：pydantic 的 TypeForm 标注与 pyright 不兼容，运行时没有问题。
+_username = TypeAdapter(Username)  # pyright: ignore[reportArgumentType]
+_email = TypeAdapter(Email)  # pyright: ignore[reportArgumentType]
+_password = TypeAdapter(NewPassword)  # pyright: ignore[reportArgumentType]
+_display_name = TypeAdapter(DisplayName)  # pyright: ignore[reportArgumentType]
 # Pydantic 自带的长度错误是英文；格式和强度规则的错误本身就是中文。
 _LENGTH_MESSAGES = {
     "string_too_short": "至少 5 个字符",

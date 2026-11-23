@@ -2,9 +2,10 @@ import unicodedata
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from pydantic import AfterValidator, BeforeValidator, Field
+from pydantic import AfterValidator, BeforeValidator, Field, computed_field
 from pydantic_core import PydanticCustomError
 
+from app.core.config import get_settings
 from app.core.schemas import ApiModel
 
 DISPLAY_NAME_MAX = 32
@@ -46,7 +47,29 @@ UserId = Annotated[UUID, BeforeValidator(_parse_user_id)]
 Relation = Literal["none", "friend", "request_sent", "request_received"]
 
 
-class CurrentUser(ApiModel):
+def avatar_url(file_id: UUID | None) -> str | None:
+    """头像在公开读前缀 avatars/ 下，地址直接拼出，不需要签名（docs/design/P2-01 第 2、3.3 节）。
+
+    对象名是随机的文件 ID，换头像会生成新地址，浏览器可以长期缓存。存储未开启时返回 None。
+    """
+    settings = get_settings()
+    if file_id is None or not settings.storage_enabled or settings.storage_public_url is None:
+        return None
+    return f"{settings.storage_public_url}/{settings.storage_bucket}/avatars/{file_id}"
+
+
+class AvatarMixin(ApiModel):
+    """带头像的用户结构：从 users.avatar_file_id 读入，响应里只出现拼好的 avatarUrl。"""
+
+    avatar_file_id: UUID | None = Field(default=None, exclude=True)
+
+    @computed_field(description="头像地址；未设置头像时为 null，显示首字母头像")
+    @property
+    def avatar_url(self) -> str | None:
+        return avatar_url(self.avatar_file_id)
+
+
+class CurrentUser(AvatarMixin):
     id: UUID
     username: str
     display_name: str
@@ -54,7 +77,7 @@ class CurrentUser(ApiModel):
     email: str | None
 
 
-class UserBrief(ApiModel):
+class UserBrief(AvatarMixin):
     """展示其他用户时的公开字段：不含邮箱、状态和注册时间。"""
 
     id: UUID
@@ -69,4 +92,12 @@ class UserSearchResult(UserBrief):
 
 
 class UpdateProfileRequest(ApiModel):
-    display_name: DisplayName = Field(description="去除首尾空白后 1～32 个字符，可以重名")
+    """只修改传入的字段；至少传一个。"""
+
+    display_name: DisplayName | None = Field(
+        default=None, description="去除首尾空白后 1～32 个字符，可以重名"
+    )
+    avatar_file_id: UUID | None = Field(
+        default=None,
+        description="头像：POST /uploads（purpose 为 avatar）申请并已上传的文件 ID；null 删除头像",
+    )

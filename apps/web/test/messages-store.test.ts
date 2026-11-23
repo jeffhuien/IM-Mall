@@ -15,7 +15,7 @@ vi.mock("@im-mall/api-client", async importOriginal => ({
   listConversations: async () => [],
 }));
 
-const BOB = { id: "u-bob", username: "bob", displayName: "Bob" };
+const BOB = { id: "u-bob", username: "bob", displayName: "Bob", avatarUrl: null };
 
 function message(seq: number, clientMessageId = "cm" + seq): Message {
   return { id: "m" + seq, conversationId: "c1", seq, sender: BOB, clientMessageId, type: "text", content: "消息 " + seq, file: null, createdAt: new Date(2026, 0, 1, 0, seq).toISOString() };

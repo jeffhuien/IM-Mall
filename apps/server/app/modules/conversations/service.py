@@ -59,7 +59,12 @@ def _not_found() -> AppError:
 
 
 def _brief(user: User) -> UserBrief:
-    return UserBrief(id=user.id, username=user.username, display_name=user.display_name)
+    return UserBrief(
+        id=user.id,
+        username=user.username,
+        display_name=user.display_name,
+        avatar_file_id=user.avatar_file_id,
+    )
 
 
 # ---- 成员 ----
@@ -394,13 +399,15 @@ async def get_conversation(db: AsyncSession, me: UUID, conversation_id: UUID) ->
     conversation = row[0]
     [summary] = await _summaries(db, me, [tuple(row)])
 
-    members = (
-        await db.execute(
-            select(User, ConversationMember.joined_at)
-            .join(ConversationMember, ConversationMember.user_id == User.id)
-            .where(ConversationMember.conversation_id == conversation_id)
-        )
-    ).all()
+    members = list(
+        (
+            await db.execute(
+                select(User, ConversationMember.joined_at)
+                .join(ConversationMember, ConversationMember.user_id == User.id)
+                .where(ConversationMember.conversation_id == conversation_id)
+            )
+        ).all()
+    )
     creator = conversation.creator_id
     members.sort(key=lambda item: (item[0].id != creator, item[1], item[0].id))
     return ConversationDetail(

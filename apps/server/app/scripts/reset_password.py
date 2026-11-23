@@ -33,7 +33,8 @@ from app.modules.auth.revocation import revoke_access
 from app.modules.auth.schemas import NewPassword
 from app.modules.users.models import User
 
-_new_password = TypeAdapter(NewPassword)
+# Annotated 别名传给 TypeAdapter：pydantic 的 TypeForm 标注与 pyright 不兼容，运行时没有问题。
+_new_password = TypeAdapter(NewPassword)  # pyright: ignore[reportArgumentType]
 # Pydantic 自带的长度错误是英文；强度规则的错误本身就是中文。
 _LENGTH_MESSAGES = {"string_too_short": "至少 5 个字符", "string_too_long": "最多 20 个字符"}
 

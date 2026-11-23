@@ -3,7 +3,7 @@ from typing import Annotated
 from fastapi import APIRouter, Query
 from pydantic import StringConstraints
 
-from app.api.deps import AUTH_ERRORS, CurrentUserDep, SessionDep, SettingsDep
+from app.api.deps import AUTH_ERRORS, CurrentUserDep, OptionalStorageDep, SessionDep, SettingsDep
 from app.core.error_codes import ErrorCode
 from app.core.responses import ApiResponse, PageData, error_responses
 from app.modules.users import service
@@ -31,10 +31,28 @@ async def me(user: CurrentUserDep) -> ApiResponse[CurrentUser]:
     return ApiResponse.ok(CurrentUser.model_validate(user))
 
 
-@router.patch("/me", responses=error_responses(*AUTH_ERRORS, ErrorCode.VALIDATION_FAILED))
+@router.patch(
+    "/me",
+    responses=error_responses(
+        *AUTH_ERRORS,
+        ErrorCode.VALIDATION_FAILED,
+        ErrorCode.NOT_FOUND,
+        ErrorCode.FILE_NOT_UPLOADED,
+        ErrorCode.SERVICE_UNAVAILABLE,
+    ),
+)
 async def update_me(
-    body: UpdateProfileRequest, user: CurrentUserDep, db: SessionDep, settings: SettingsDep
+    body: UpdateProfileRequest,
+    user: CurrentUserDep,
+    db: SessionDep,
+    settings: SettingsDep,
+    storage: OptionalStorageDep,
 ) -> ApiResponse[CurrentUser]:
-    """修改昵称，返回更新后的当前用户。"""
-    updated = await service.update_display_name(db, user, body.display_name, settings)
+    """修改昵称和/或头像，返回更新后的当前用户；只修改传入的字段。
+
+    头像：先 `POST /uploads`（purpose 为 avatar）申请并直传 MinIO，再传 `avatarFileId`；
+    传 null 删除头像。文件不存在、不是自己的或已用过返回 404000；对象未上传、大小或格式不符
+    返回 409700（docs/design/P2-01 4.2、5.5 节）。
+    """
+    updated = await service.update_profile(db, user, body, settings, storage)
     return ApiResponse.ok(CurrentUser.model_validate(updated))
