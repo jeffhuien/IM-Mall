@@ -5,20 +5,21 @@ import { useConversationsStore } from "../src/stores/conversations";
 import { useMessagesStore } from "../src/stores/messages";
 import { useSocketStore } from "../src/stores/socket";
 
-const { listMessages, createUpload, uploadToStorage } = vi.hoisted(() => ({ listMessages: vi.fn(), createUpload: vi.fn(), uploadToStorage: vi.fn() }));
+const { listMessages, createUpload, uploadToStorage, recallMessage } = vi.hoisted(() => ({ listMessages: vi.fn(), createUpload: vi.fn(), uploadToStorage: vi.fn(), recallMessage: vi.fn() }));
 
 vi.mock("@im-mall/api-client", async importOriginal => ({
   ...(await importOriginal<typeof import("@im-mall/api-client")>()),
   listMessages,
   createUpload,
   uploadToStorage,
+  recallMessage,
   listConversations: async () => [],
 }));
 
 const BOB = { id: "u-bob", username: "bob", displayName: "Bob", avatarUrl: null };
 
 function message(seq: number, clientMessageId = "cm" + seq): Message {
-  return { id: "m" + seq, conversationId: "c1", seq, sender: BOB, clientMessageId, type: "text", content: "消息 " + seq, file: null, createdAt: new Date(2026, 0, 1, 0, seq).toISOString() };
+  return { id: "m" + seq, conversationId: "c1", seq, sender: BOB, clientMessageId, type: "text", content: "消息 " + seq, file: null, createdAt: new Date(2026, 0, 1, 0, seq).toISOString(), recall: null };
 }
 
 function page(seqs: number[], hasMore = false): MessagePage {
@@ -40,6 +41,7 @@ afterEach(() => {
   listMessages.mockReset();
   createUpload.mockReset();
   uploadToStorage.mockReset();
+  recallMessage.mockReset();
 });
 
 describe("收到消息", () => {
@@ -221,5 +223,49 @@ describe("发送图片、文件", () => {
 
     expect(send).not.toHaveBeenCalled();
     expect(store.stateOf("c1").pending[0]).toMatchObject({ state: "failed", error: "请求参数不正确" });
+  });
+});
+
+describe("撤回（docs/design/P2-04）", () => {
+  const ALICE = { id: "u-alice", username: "alice", displayName: "Alice", avatarUrl: null };
+  const recalled = (seq: number): Message => ({ ...message(seq), content: "", recall: { by: ALICE, at: new Date(2026, 0, 1, 1).toISOString() } });
+
+  it("message.recalled：已加载的同 id 消息整条替换；没加载到的不处理", async () => {
+    const store = await openWith12();
+    store.applyRecall(recalled(2));
+    expect(store.stateOf("c1").messages[1]).toMatchObject({ seq: 2, content: "", recall: { by: { id: "u-alice" } } });
+    store.applyRecall({ ...recalled(9), conversationId: "c9" });
+    expect(store.stateOf("c9").messages).toEqual([]);
+  });
+
+  it("撤回成功：替换本地消息并更新会话摘要；409000 时取回最新状态", async () => {
+    const store = await openWith12();
+    const conversations = useConversationsStore();
+    const summaryRecall = vi.spyOn(conversations, "applyRecall");
+    recallMessage.mockResolvedValueOnce(recalled(1));
+    await store.recall("c1", message(1));
+    expect(store.stateOf("c1").messages[0]!.recall).not.toBeNull();
+    expect(summaryRecall).toHaveBeenCalledWith(recalled(1));
+
+    recallMessage.mockRejectedValueOnce(new ApiError(409, ErrorCode.CONFLICT, "消息已撤回"));
+    listMessages.mockReset().mockResolvedValueOnce({ rows: [recalled(2)], hasMore: true, nextCursor: "2" });
+    await store.recall("c1", message(2));
+    expect(listMessages).toHaveBeenCalledWith("c1", { after: 1, limit: 1 });
+    expect(store.stateOf("c1").messages[1]!.recall).not.toBeNull();
+
+    recallMessage.mockRejectedValueOnce(new ApiError(403, ErrorCode.FORBIDDEN, "只能撤回 2 分钟内发送的消息"));
+    await expect(store.recall("c1", message(1))).rejects.toThrow("只能撤回 2 分钟内发送的消息");
+  });
+
+  it("重连后：当前打开的会话补齐，其他会话丢掉缓存，下次打开时重新加载", async () => {
+    const store = await openWith12();
+    listMessages.mockResolvedValueOnce(page([5])).mockResolvedValueOnce(page([]));
+    await store.open("c2");
+    listMessages.mockReset().mockResolvedValue(page([]));
+
+    await store.catchUpAll("c2");
+    expect(store.stateOf("c1").status).toBe("idle");
+    expect(store.stateOf("c2").messages.map(m => m.seq)).toEqual([5]);
+    expect(listMessages).toHaveBeenCalledWith("c2", { after: 5, limit: 100 });
   });
 });

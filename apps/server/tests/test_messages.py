@@ -395,6 +395,7 @@ async def test_history_pages(client, users, sixty):
         "content",
         "file",
         "createdAt",
+        "recall",
     }
     assert latest["rows"][0]["type"] == "text" and latest["rows"][0]["file"] is None
 

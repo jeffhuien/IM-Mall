@@ -23,7 +23,7 @@ function onConnected() {
   useFriendsStore()
     .refresh()
     .catch(() => {});
-  void useMessagesStore().catchUpAll();
+  void useMessagesStore().catchUpAll(useConversationsStore().lastOpenedId);
 }
 
 /**
@@ -106,6 +106,10 @@ export const useSocketStore = defineStore("socket", () => {
     current.on("message.created", message => {
       useMessagesStore().receive(message);
       useConversationsStore().receive(message);
+    });
+    current.on("message.recalled", message => {
+      useMessagesStore().applyRecall(message);
+      useConversationsStore().applyRecall(message);
     });
     current.on("conversation.created", summary => useConversationsStore().added(summary));
     current.on("conversation.read", state => useConversationsStore().readElsewhere(state));

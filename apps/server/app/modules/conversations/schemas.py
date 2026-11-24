@@ -49,9 +49,12 @@ class MessagePreview(ApiModel):
     sender_id: UUID
     sender_name: str
     type: MessageType
-    # 文字消息为正文前 60 个字符，换行替换为空格；图片为“[图片]”，文件为“[文件]”。
+    # 文字消息为正文前 60 个字符，换行替换为空格；图片为“[图片]”，文件为“[文件]”；已撤回为空字符串。
     content: str
     created_at: UtcDatetime
+    # 已撤回时为撤回者及其昵称，客户端据此显示“某某撤回了一条消息”（docs/design/P2-04 4.1 节）。
+    recalled_by: UUID | None
+    recalled_by_name: str | None
 
 
 class ConversationSummary(ApiModel):

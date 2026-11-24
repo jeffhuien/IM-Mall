@@ -17,10 +17,14 @@ class GroupAction(StrEnum):
     # 设置与取消管理员。
     SET_ADMIN = "set_admin"
     TRANSFER = "transfer"
+    # 撤回别人的消息，不受 2 分钟限制（docs/design/P2-04 1.2 节）。
+    RECALL = "recall"
 
 
 def can(actor: MemberRole, action: GroupAction, target: MemberRole | None = None) -> bool:
     """actor 能否对 target（被操作成员当前的角色）执行 action；RENAME、INVITE 没有 target。
+
+    RECALL 的 target 是消息发送者当前的角色（已不是成员时按 member）。
 
     SET_ADMIN、TRANSFER 的“不能对自己”由调用方判断：target 为 owner 时就是群主自己。
     """
@@ -33,5 +37,9 @@ def can(actor: MemberRole, action: GroupAction, target: MemberRole | None = None
             return target is not None and _LEVEL[actor] > _LEVEL[target]
         case GroupAction.MUTE:
             return actor in _MANAGERS and target == MemberRole.MEMBER
+        case GroupAction.RECALL:
+            return actor == MemberRole.OWNER or (
+                actor == MemberRole.ADMIN and target == MemberRole.MEMBER
+            )
         case GroupAction.SET_ADMIN | GroupAction.TRANSFER:
             return actor == MemberRole.OWNER and target is not None and target != MemberRole.OWNER

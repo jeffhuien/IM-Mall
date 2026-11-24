@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { avatarClassOf, dayKeyOf, formatClock, formatDayLabel, formatListTime, initialOfName, messageLength } from "../src/composables/chat";
+import { avatarClassOf, canRecall, dayKeyOf, formatClock, formatDayLabel, formatListTime, initialOfName, messageLength, RECALL_WINDOW_MS, type RecallCheck, recallText } from "../src/composables/chat";
 
 // 固定“现在”为本地时间 2026-11-11 12:00，避免依赖运行时的时区与日期。
 const NOW = new Date(2026, 10, 11, 12, 0, 0);
@@ -43,5 +43,47 @@ describe("messageLength", () => {
     expect(messageLength("😀😀")).toBe(2);
     expect(messageLength("a\r\nb")).toBe(3);
     expect(messageLength(" \n ")).toBe(0);
+  });
+});
+
+describe("canRecall（docs/design/P2-04 1.1 节）", () => {
+  const sent = Date.parse("2026-11-24T08:00:00Z");
+  const base: RecallCheck = { conversationType: "group", myId: "me", myRole: "member", muted: false, senderId: "me", senderRole: "member", createdAt: new Date(sent).toISOString(), now: sent };
+  const late = sent + RECALL_WINDOW_MS + 1;
+
+  it("自己的消息 2 分钟内可以撤回，超时后不行；私聊相同", () => {
+    expect(canRecall(base)).toBe(true);
+    expect(canRecall({ ...base, now: sent + RECALL_WINDOW_MS })).toBe(true);
+    expect(canRecall({ ...base, now: late })).toBe(false);
+    expect(canRecall({ ...base, conversationType: "direct", now: late })).toBe(false);
+    expect(canRecall({ ...base, conversationType: "direct", senderId: "peer", myRole: "member" })).toBe(false);
+  });
+
+  it("群主撤回任何消息，管理员只能撤回普通成员的消息，不限时间", () => {
+    const other = { ...base, senderId: "x", now: late };
+    expect(canRecall({ ...other, myRole: "owner", senderRole: "admin" })).toBe(true);
+    expect(canRecall({ ...base, myRole: "owner", now: late })).toBe(true);
+    expect(canRecall({ ...other, myRole: "admin", senderRole: "member" })).toBe(true);
+    expect(canRecall({ ...other, myRole: "admin", senderRole: undefined })).toBe(true); // 已退群按普通成员
+    expect(canRecall({ ...other, myRole: "admin", senderRole: "owner" })).toBe(false);
+    expect(canRecall({ ...base, myRole: "admin", senderRole: "admin", now: late })).toBe(false);
+    expect(canRecall({ ...other, myRole: "member" })).toBe(false);
+  });
+
+  it("群聊中被禁言时不能撤回，包括自己 2 分钟内的消息", () => {
+    expect(canRecall({ ...base, muted: true })).toBe(false);
+  });
+});
+
+describe("recallText", () => {
+  const me = { id: "me", name: "我" };
+  const bob = { id: "bob", name: "Bob" };
+  const carol = { id: "carol", name: "Carol" };
+  it("按撤回者与发送者生成提示", () => {
+    expect(recallText("me", me, me)).toBe("你撤回了一条消息");
+    expect(recallText("me", bob, me)).toBe("你撤回了 Bob 的一条消息");
+    expect(recallText("me", bob, bob)).toBe("Bob 撤回了一条消息");
+    expect(recallText("me", carol, bob)).toBe("Bob 撤回了 Carol 的一条消息");
+    expect(recallText("me", me, bob)).toBe("Bob 撤回了你的一条消息");
   });
 });

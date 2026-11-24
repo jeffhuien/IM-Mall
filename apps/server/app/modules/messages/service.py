@@ -17,6 +17,7 @@ from uuid import UUID
 from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from app.core.error_codes import ErrorCode
 from app.core.errors import AppError
@@ -30,7 +31,7 @@ from app.modules.files.schemas import FileOut
 from app.modules.files.service import file_out, mark_attached, prepare_attach
 from app.modules.friends.service import are_friends
 from app.modules.messages.models import UQ_SENDER_CLIENT_MESSAGE_ID, Message, MessageType
-from app.modules.messages.schemas import MessageOut
+from app.modules.messages.schemas import MessageOut, MessageRecall
 from app.modules.users.models import User
 from app.modules.users.schemas import UserBrief
 
@@ -67,7 +68,18 @@ class Attachment:
 UQ_MESSAGE_FILE_ID = "uq_messages_file_id"
 
 
-def _out(message: Message, sender: UserBrief, file: FileOut | None = None) -> MessageOut:
+def message_out(
+    message: Message,
+    sender: UserBrief,
+    file: FileOut | None = None,
+    recaller: UserBrief | None = None,
+) -> MessageOut:
+    """消息的返回形态。已撤回的消息（docs/design/P2-04 2.1 节）不返回正文与文件，带上撤回信息；
+    调用方对已撤回的消息不必计算 file（不签发地址），传了也会被丢掉。"""
+    recall = None
+    if message.recalled_at is not None:
+        assert recaller is not None, "已撤回的消息必须带上撤回者"
+        recall = MessageRecall(by=recaller, at=message.recalled_at)
     return MessageOut(
         id=message.id,
         conversation_id=message.conversation_id,
@@ -75,10 +87,24 @@ def _out(message: Message, sender: UserBrief, file: FileOut | None = None) -> Me
         sender=sender,
         client_message_id=message.client_message_id,
         type=message.type,
-        content=message.content,
-        file=file,
+        content="" if recall else message.content,
+        file=None if recall else file,
         created_at=message.created_at,
+        recall=recall,
     )
+
+
+async def message_out_of(
+    db: AsyncSession, message: Message, sender: UserBrief, storage: Storage | None, now: datetime
+) -> MessageOut:
+    """单条消息的返回形态：按需读取文件（签发地址）或撤回者。"""
+    if message.recalled_at is not None:
+        assert message.recalled_by is not None
+        recaller = await db.get(User, message.recalled_by)
+        assert recaller is not None
+        return message_out(message, sender, recaller=UserBrief.model_validate(recaller))
+    file = await db.get(File, message.file_id) if message.file_id is not None else None
+    return message_out(message, sender, file_out(file, storage, now) if file is not None else None)
 
 
 def _file_used(conversation_id: UUID, sender_id: UUID) -> AppError:
@@ -127,8 +153,7 @@ async def _existing(
         found.seq,
         sender.id,
     )
-    file = await db.get(File, found.file_id) if found.file_id is not None else None
-    out = _out(found, sender, file_out(file, storage, now) if file is not None else None)
+    out = await message_out_of(db, found, sender, storage, now)
     return SendResult(message=out, created=False, member_ids=[])
 
 
@@ -302,7 +327,7 @@ async def send_message(
         await storage.remove_quietly(file.tmp_key)
         out_file = file_out(file, storage, now)
     return SendResult(
-        message=_out(message, sender_brief, out_file), created=True, member_ids=members
+        message=message_out(message, sender_brief, out_file), created=True, member_ids=members
     )
 
 
@@ -323,10 +348,12 @@ async def list_messages(
     都不传：最新一页。nextCursor 原样作为下一次的 before 或 after。
     """
     await require_member(db, conversation_id, me)
+    recaller = aliased(User)
     query = (
-        select(Message, User, File)
+        select(Message, User, File, recaller)
         .join(User, User.id == Message.sender_id)
         .outerjoin(File, File.id == Message.file_id)
+        .outerjoin(recaller, recaller.id == Message.recalled_by)
         .where(Message.conversation_id == conversation_id)
         .limit(limit + 1)
     )
@@ -345,12 +372,16 @@ async def list_messages(
 
     signed_at = now or datetime.now(UTC)
     messages = [
-        _out(
+        message_out(
             message,
             UserBrief.model_validate(user),
-            file_out(file, storage, signed_at) if file is not None else None,
+            # 已撤回的不签发地址（P2-04 2.1 节）。
+            file_out(file, storage, signed_at)
+            if file is not None and message.recalled_at is None
+            else None,
+            UserBrief.model_validate(by) if by is not None else None,
         )
-        for message, user, file in rows
+        for message, user, file, by in rows
     ]
     next_cursor = None
     if has_more:

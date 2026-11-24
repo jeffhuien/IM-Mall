@@ -1,7 +1,7 @@
 // 会话与历史消息接口（docs/design/P1-04 第 6 节）。发送消息走 Socket.IO，不在这里。
 import { del, get, patch, post } from "../http";
 import type { components } from "../schema";
-import type { ConversationDetail, ConversationMember, MemberUpdate, MessagePage, ReadState } from "../types";
+import type { ConversationDetail, ConversationMember, MemberUpdate, Message, MessagePage, ReadState } from "../types";
 
 type Schemas = components["schemas"];
 
@@ -22,6 +22,13 @@ export const markRead = (conversationId: string, seq: number) => post<ReadState>
 /** rows 按 seq 升序。before：向上翻页；after：补齐；都不传：最新一页。 */
 export const listMessages = (conversationId: string, params?: { before?: number; after?: number; limit?: number }) =>
   get<MessagePage>("/v1/conversations/" + encodeURIComponent(conversationId) + "/messages", { params });
+
+/**
+ * 撤回消息（docs/design/P2-04），返回撤回后的形态。发送者 2 分钟内可撤回；群主、管理员按角色撤回。
+ * 超时或无权限、被禁言 403000；已撤回 409000。
+ */
+export const recallMessage = (conversationId: string, messageId: string) =>
+  post<Message>("/v1/conversations/" + encodeURIComponent(conversationId) + "/messages/" + encodeURIComponent(messageId) + "/recall");
 
 // ---- 群管理（docs/design/P2-03 4.2 节） ----
 

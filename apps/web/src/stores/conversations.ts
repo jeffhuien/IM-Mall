@@ -101,8 +101,17 @@ export const useConversationsStore = defineStore("conversations", () => {
         // 与服务端的摘要一致（docs/design/P2-01 5.3 节）：图片、文件显示占位文字。
         content: message.type === "image" ? "[图片]" : message.type === "file" ? "[文件]" : [...message.content].slice(0, PREVIEW_LENGTH).join("").replaceAll("\n", " "),
         createdAt: message.createdAt,
+        recalledBy: null,
+        recalledByName: null,
       },
     });
+  }
+
+  /** 消息被撤回（docs/design/P2-04 第 5 节）：是最近一条时把摘要改为撤回形态，未读数不变。 */
+  function applyRecall(message: Message) {
+    const current = conversations.value.find(item => item.id === message.conversationId);
+    if (!current?.lastMessage || current.lastMessage.seq !== message.seq || !message.recall) return;
+    upsert({ ...current, lastMessage: { ...current.lastMessage, content: "", recalledBy: message.recall.by.id, recalledByName: message.recall.by.displayName } });
   }
 
   /** 标为已读到最新一条。先清掉本地的未读；请求失败时不提示，下次刷新列表会恢复成服务端的值。 */
@@ -233,5 +242,6 @@ export const useConversationsStore = defineStore("conversations", () => {
     updateMember,
     removeMember,
     leaveGroup,
+    applyRecall,
   };
 });

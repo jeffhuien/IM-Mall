@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { PendingAttachment } from "~/stores/messages";
-import { ApiError, type ConversationDetail, type ConversationMember, type ConversationSummary, ErrorCode, type FriendRequest, getConversation, getFileUrl, type MemberUpdate, type MessageFile, type MessageType } from "@im-mall/api-client";
+import { ApiError, type ConversationDetail, type ConversationMember, type ConversationSummary, ErrorCode, type FriendRequest, getConversation, getFileUrl, type MemberUpdate, type Message, type MessageFile, type MessageType } from "@im-mall/api-client";
 import { ElMessageBox, type InputInstance } from "element-plus";
 
 // 由 ui-design/pages/chat.html 移植：布局与样式类与原型一致，会话、消息与发送接真实接口（docs/design/P1-04 7.4 节）。
@@ -17,6 +17,8 @@ const sendModes = [
 type PanelView = "info" | "members";
 type Row =
   | { kind: "day"; key: string; label: string }
+  /** 已撤回的消息：只显示一行提示（docs/design/P2-04 6.1 节）。 */
+  | { kind: "recalled"; key: string; text: string }
   | {
       kind: "msg";
       key: string;
@@ -34,6 +36,8 @@ type Row =
       meta: string;
       /** 只有发送中或失败的消息有：用于重试与删除。 */
       clientMessageId: string | null;
+      /** 只有已确认的消息有：用于撤回。 */
+      message: Message | null;
     };
 
 const route = useRoute();
@@ -159,6 +163,7 @@ const titleOf = (c: ConversationSummary) => (c.type === "group" ? (c.title ?? "�
 function summaryOf(c: ConversationSummary): string {
   const last = c.lastMessage;
   if (!last) return c.type === "group" ? "群聊已创建，打个招呼吧" : "";
+  if (last.recalledBy) return recallText(myId.value, { id: last.senderId, name: last.senderName }, { id: last.recalledBy, name: last.recalledByName ?? "" });
   const who = last.senderId === myId.value ? "你：" : c.type === "group" ? last.senderName + "：" : "";
   return who + last.content;
 }
@@ -225,6 +230,10 @@ const rows = computed<Row[]>(() => {
   const me = user.value;
   for (const m of thread.value.messages) {
     markDay(m.createdAt, m.id);
+    if (m.recall) {
+      out.push({ kind: "recalled", key: m.id, text: recallText(myId.value, { id: m.sender.id, name: m.sender.displayName }, { id: m.recall.by.id, name: m.recall.by.displayName }) });
+      continue;
+    }
     const mine = m.sender.id === myId.value;
     out.push({
       kind: "msg",
@@ -240,6 +249,7 @@ const rows = computed<Row[]>(() => {
       file: m.file,
       meta: formatClock(m.createdAt),
       clientMessageId: null,
+      message: m,
     });
   }
   // 尚未确认的消息按发送顺序显示在末尾
@@ -259,6 +269,7 @@ const rows = computed<Row[]>(() => {
       file: p.attachment ? pendingFile(p.clientMessageId, p.attachment) : null,
       meta: p.state === "failed" ? (p.error ?? "发送失败") : p.attachment && !p.attachment.fileId ? `上传中 ${p.attachment.progress}%` : "发送中…",
       clientMessageId: p.clientMessageId,
+      message: null,
     });
   }
   return out;
@@ -580,6 +591,35 @@ const memberList = computed(() => {
   return members.value.filter(m => !k || m.displayName.toLowerCase().includes(k) || m.username.includes(k));
 });
 
+// ---------- 消息撤回（docs/design/P2-04） ----------
+/** 每 15 秒更新一次：自己的消息超过 2 分钟后不再显示“撤回”。 */
+const now = ref(Date.now());
+useIntervalFn(() => (now.value = Date.now()), 15_000);
+
+function canRecallMessage(m: Message): boolean {
+  const c = active.value;
+  if (!c || kicked.value || m.recall) return false;
+  return canRecall({
+    conversationType: c.type,
+    myId: myId.value,
+    myRole: c.myRole,
+    // 群聊的 canSend 为 false 只有被禁言一种情况（被移出的已由 kicked 排除）。
+    muted: c.type === "group" && !c.canSend,
+    senderId: m.sender.id,
+    senderRole: members.value.find(item => item.id === m.sender.id)?.role,
+    createdAt: m.createdAt,
+    now: now.value,
+  });
+}
+
+async function recallMessage(m: Message) {
+  try {
+    await messagesStore.recall(m.conversationId, m);
+  } catch (error) {
+    toast(describeError(error), "error");
+  }
+}
+
 // ---------- 群管理（docs/design/P2-03） ----------
 const ROLE_LABELS = { owner: "群主", admin: "管理员", member: "" } as const;
 /** 当前会话是本页面内被移出的群聊：只读。 */
@@ -860,6 +900,11 @@ watch(focused, value => {
                 <span class="rounded-full bg-slate-200/70 px-2.5 py-0.5 text-xs text-muted">{{ row.label }}</span>
               </div>
 
+              <!-- 已撤回 -->
+              <div v-else-if="row.kind === 'recalled'" class="flex justify-center" role="note">
+                <span class="text-xs text-subtle">{{ row.text }}</span>
+              </div>
+
               <!-- 消息：正文一律按纯文本显示，保留换行，不使用 v-html -->
               <div v-else class="msg-row flex items-start gap-2.5" :class="row.mine ? 'flex-row-reverse' : ''">
                 <span class="flex h-9 w-9 flex-none items-center justify-center overflow-hidden rounded-full text-xs font-bold" :class="row.avatarClass" aria-hidden="true"><img v-if="row.avatarUrl" :src="row.avatarUrl" alt="" class="h-full w-full object-cover" /><template v-else>{{ row.initial }}</template></span>
@@ -888,6 +933,17 @@ watch(focused, value => {
                     <button v-if="row.status === 'failed'" type="button" class="flex h-8 w-8 flex-none items-center justify-center rounded-full text-danger hover:bg-red-50" aria-label="发送失败，点击重试" title="重新发送" @click="retry(row)">
                       <el-icon :size="20"><warning-filled></warning-filled></el-icon>
                     </button>
+                    <!-- 悬停显示的操作菜单（docs/design/P2-04 6.2 节） -->
+                    <el-dropdown v-if="row.message && canRecallMessage(row.message)" class="msg-actions flex-none" trigger="click" :placement="row.mine ? 'bottom-end' : 'bottom-start'" @command="recallMessage(row.message)">
+                      <button type="button" class="flex h-7 w-7 items-center justify-center rounded-full text-subtle hover:bg-slate-200/70" aria-label="消息操作" title="更多">
+                        <el-icon :size="16"><more-filled></more-filled></el-icon>
+                      </button>
+                      <template #dropdown>
+                        <el-dropdown-menu>
+                          <el-dropdown-item command="recall">撤回</el-dropdown-item>
+                        </el-dropdown-menu>
+                      </template>
+                    </el-dropdown>
                   </div>
 
                   <span class="flex items-center gap-2 text-[11px]" :class="row.status === 'failed' ? 'text-danger' : 'text-subtle'">

@@ -64,6 +64,12 @@ _EXPECTED = {
         for a in MemberRole
         for t in MemberRole
     },
+    # 撤回别人的消息（docs/design/P2-04 1.1 节）：群主任何人，管理员只能撤回普通成员。
+    **{
+        (a, GroupAction.RECALL, t): a == OWNER or (a == ADMIN and t == MEMBER)
+        for a in MemberRole
+        for t in MemberRole
+    },
 }
 
 
