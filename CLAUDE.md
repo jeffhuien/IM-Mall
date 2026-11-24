@@ -17,7 +17,7 @@ IM + MKSaas 演示项目：FastAPI 主站（MySQL）+ Vue Web + 独立商城 MKS
 
 - 已完成：项目基座、演示登录与认证（P1-01）、邮箱注册（P1-02）、好友（P1-03）、会话/消息/Socket.IO 实时通信（P1-04）、MKSaas 用户表同步（P1-05）、商城入口与 iframe SSO（P1-06）。
 - P1 已完成：部署（P1-07）已上线，IP + HTTPS，域名待定。服务器仓库在 `/root/IM-Mall`（root）；内存只有 1.6GB，商城与 PostgreSQL 放在 compose 的 `mall` profile 里，暂不运行（见 P1-07 第 6.3 节）。发版：推 `main` 后打 `v年.月.日` tag 并推送 → GitHub Actions 构建镜像到 GHCR（私有）→ 服务器 `bash /root/IM-Mall/infra/prod/deploy.sh <tag>`，API 滚动替换（P1-07 第 9 节）；普通提交不构建；迁移必须向前兼容（第 9.5 节）。
-- 当前阶段 P2，范围与验收以 [P2 PRD](docs/PRD/P2-水平扩展与在线体验.md) 为准（3.1、3.2 文件与头像已验收；3.3 已读与正在输入暂缓；3.4 群管理已验收，见 [P2-03](docs/design/P2-03-群管理.md)；3.5 消息撤回已实现，待手动验收，分支 `feat/p2-04-recall`，见 [P2-04](docs/design/P2-04-消息撤回.md)）。MinIO 与图片/文件消息由 P3 提前到 P2，并加入用户头像上传（见 [阶段路线](docs/PRD/01-阶段路线与中间件选型.md) P2 节），缩略图仍在 P3；MinIO 的基础设施已就绪：本地与生产 compose 的 `minio`/`minio-init`（[infra/minio/init.sh](infra/minio/init.sh)）、Caddy 与 Vite 的 `/im-mall-files/` 转发、`STORAGE_*` 配置；业务代码（`app/modules/files` 等）由用户自己实现。服务器上手工部署的旧 MinIO 容器要换成 compose 里的 `minio`。
+- 当前阶段 P2，范围与验收以 [P2 PRD](docs/PRD/P2-水平扩展与在线体验.md) 为准（3.1、3.2 文件与头像已验收；3.3 已读与正在输入暂缓；3.4 群管理已验收，见 [P2-03](docs/design/P2-03-群管理.md)；3.5 消息撤回已验收，见 [P2-04](docs/design/P2-04-消息撤回.md)）。MinIO 与图片/文件消息由 P3 提前到 P2，并加入用户头像上传（见 [阶段路线](docs/PRD/01-阶段路线与中间件选型.md) P2 节），缩略图仍在 P3；MinIO 的基础设施已就绪：本地与生产 compose 的 `minio`/`minio-init`（[infra/minio/init.sh](infra/minio/init.sh)）、Caddy 与 Vite 的 `/im-mall-files/` 转发、`STORAGE_*` 配置；业务代码（`app/modules/files` 等）由用户自己实现。服务器上手工部署的旧 MinIO 容器要换成 compose 里的 `minio`。
 - 商城入口与 SSO：登录后 `/mall` 用 iframe 嵌入商城，一次性签名票据经 postMessage 交给商城握手页，兑换 Better Auth 会话；票据不进 URL/存储/日志。主站退出不联动商城（按需求决定）。
 - 商城自助注册已关闭（`IM_MALL_ALLOW_SELF_SIGNUP=false`）；不要为了让商城能注册而打开它，除非明确要单独运行商城。
 
