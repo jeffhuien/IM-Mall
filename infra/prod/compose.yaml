@@ -2,7 +2,7 @@
 # 使用：在 infra/prod 下准备 .env，然后 bash deploy.sh <tag>（拉取 CI 构建的镜像并滚动替换 API，见 P1-07 第 9 节）。
 # api、caddy 镜像在推送 v* tag 时由 GitHub Actions 构建并推送到 GHCR；IMAGE_TAG 由 deploy.sh 写入 .env，等于 git tag。
 # build 段保留给 deploy.sh --build：CI 不可用时在服务器上本地构建。
-# 数据库、Redis 和 MinIO 只在 Compose 网络内可达；只有 Caddy 发布宿主机端口。
+# 数据库、Redis 和 MinIO 不对公网开放：只有 Caddy 发布公网端口；MySQL 只绑 127.0.0.1:3306 供 SSH 隧道，MinIO 控制台只绑 127.0.0.1:9001。
 name: im-mall-prod
 
 x-logging: &logging
@@ -152,6 +152,10 @@ services:
       MYSQL_USER: im_mall
       MYSQL_PASSWORD: ${MYSQL_PASSWORD}
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+    # 只绑服务器本机，供 SSH 隧道连库（隧道目标填 127.0.0.1:3306）；公网不可达。
+    # 不要用容器 IP 连：容器重建后 IP 会变。
+    ports:
+      - "127.0.0.1:3306:3306"
     volumes:
       - mysql_data:/var/lib/mysql
     healthcheck:
