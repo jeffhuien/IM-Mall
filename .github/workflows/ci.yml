@@ -68,6 +68,9 @@ jobs:
       - run: pnpm lint
       - run: pnpm typecheck:api-client
       - run: pnpm test:api-client
+      # src/auto-imports.d.ts 不提交，由 vite 生成（.gitignore）；vitest 只生成用到的部分，用 build 生成完整的，
+      # 否则 vue-tsc 找不到 ref、canRecall 等自动导入的名字。顺带检查前端能构建。
+      - run: pnpm build:web
       - run: pnpm typecheck:web
       - run: pnpm test:web
 
