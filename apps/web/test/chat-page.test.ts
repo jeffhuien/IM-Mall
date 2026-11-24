@@ -481,6 +481,11 @@ describe("聊天页：群管理", () => {
     buttonOf(document.body, "群聊成员查看 3 名群成员")!.click();
     await flushPromises();
     expect(document.querySelector('button[aria-label^="管理 "]')).toBeNull();
+
+    // 成员列表页也有邀请入口，打开邀请弹窗
+    buttonOf(document.querySelector('aside[aria-label="群聊成员"]')!, "邀请")!.click();
+    await flushPromises();
+    expect(document.querySelector('[role="dialog"][aria-labelledby="invite-title"]')).not.toBeNull();
   });
 
   it("被禁言时输入框换成提示", async () => {

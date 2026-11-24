@@ -1087,7 +1087,11 @@ watch(focused, value => {
 
             <!-- 群成员 -->
             <div v-else class="flex min-h-0 flex-1 flex-col gap-3 p-3">
-              <el-input v-model="memberKeyword" placeholder="搜索群成员" :prefix-icon="icons.Search" clearable aria-label="搜索群成员"></el-input>
+              <div class="flex items-center gap-2">
+                <el-input v-model="memberKeyword" placeholder="搜索群成员" :prefix-icon="icons.Search" clearable aria-label="搜索群成员"></el-input>
+                <!-- 任何成员都可以邀请自己的好友（docs/design/P2-03 2.2 节） -->
+                <el-button v-if="!kicked" type="primary" plain :icon="icons.Plus" @click="inviting = true">邀请</el-button>
+              </div>
               <ul class="scroll-y flex-1 rounded-2xl bg-white p-1.5">
                 <li v-for="m in memberList" :key="m.id" class="flex items-center gap-3 rounded-xl px-2.5 py-2">
                   <span class="flex h-10 w-10 flex-none items-center justify-center overflow-hidden rounded-full text-sm font-bold" :class="avatarClassOf(m.id)" aria-hidden="true"><img v-if="m.avatarUrl" :src="m.avatarUrl" alt="" class="h-full w-full object-cover" /><template v-else>{{ initialOfName(m.displayName) }}</template></span>
