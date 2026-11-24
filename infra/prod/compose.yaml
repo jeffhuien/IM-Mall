@@ -50,7 +50,8 @@ services:
       - caddy_data:/data
       - caddy_config:/config
       # Caddyfile 用挂载而不是重新构建镜像；证书复用宿主机上现有的 Let's Encrypt 目录。
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # 挂载目录而不是单个文件：git checkout/pull 替换文件后，单文件挂载仍指向旧文件，热重载读不到新内容。
+      - ./caddy:/etc/caddy:ro
       - /etc/letsencrypt:/etc/letsencrypt:ro
     depends_on:
       api:

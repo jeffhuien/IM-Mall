@@ -25,6 +25,6 @@ RUN pnpm --filter @im-mall/web build
 FROM caddy:2-alpine
 
 COPY --from=web /repo/apps/web/dist /srv/web
-COPY infra/prod/Caddyfile /etc/caddy/Caddyfile
+COPY infra/prod/caddy/Caddyfile /etc/caddy/Caddyfile
 
 EXPOSE 80 443 8080

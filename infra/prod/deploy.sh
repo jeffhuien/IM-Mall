@@ -144,14 +144,9 @@ else
 fi
 
 log "Caddy"
-running=$(docker inspect -f '{{.Image}}' "$caddy_id" 2>/dev/null || true)
-wanted=$(docker image inspect -f '{{.Id}}' "$(dc config --images | grep '/im-mall-caddy:' | head -1)" 2>/dev/null || true)
-if [ -n "$running" ] && [ "$running" = "$wanted" ]; then
-  echo "Caddy 镜像没有变化，上面已热重载配置。"
-else
-  # 镜像变了（前端有更新）：重建容器，约 1～2 秒不可用，WebSocket 会断开后自动重连。
-  dc up -d --no-deps caddy
-fi
+# 镜像或 compose 里的 caddy 配置没变时这一步什么都不做（上面已热重载 Caddyfile）；
+# 变了（例如前端有更新）才重建容器，约 1～2 秒不可用，WebSocket 会断开后自动重连。
+dc up -d --no-deps caddy
 
 dc ps
 echo
