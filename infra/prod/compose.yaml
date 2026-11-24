@@ -52,8 +52,10 @@ services:
     depends_on:
       api:
         condition: service_healthy
+      # 商城在 mall profile 里，未启用时 Caddy 照常启动，商城站点返回 502。
       mksaas:
         condition: service_started
+        required: false
     logging: *logging
 
   api:
@@ -214,8 +216,11 @@ services:
     restart: "no"
     logging: *logging
 
+  # 商城三件套（mksaas、mksaas-migrate、postgres）在 mall profile 里：服务器内存不足时默认不构建、不启动。
+  # 启用：在 .env 里加 COMPOSE_PROFILES=mall，再 bash deploy.sh。
   mksaas:
     <<: *mksaas-build
+    profiles: ["mall"]
     restart: unless-stopped
     env_file:
       - path: .env
@@ -237,6 +242,7 @@ services:
 
   mksaas-migrate:
     image: im-mall-mksaas:${IMAGE_TAG:-latest}
+    profiles: ["mall"]
     env_file:
       - path: .env
         required: false
@@ -261,11 +267,13 @@ services:
     depends_on:
       mksaas-migrate:
         condition: service_completed_successfully
+        required: false
     restart: "no"
     logging: *logging
 
   postgres:
     image: postgres:17-alpine
+    profiles: ["mall"]
     restart: unless-stopped
     environment:
       POSTGRES_DB: im_mall
