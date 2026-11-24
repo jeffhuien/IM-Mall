@@ -307,15 +307,17 @@ async def announce_new_members(
 
 # ---- 读取 ----
 
-_Row = tuple[Conversation, Message | None, User | None, ConversationMember]
+# 会话、最近一条消息、它的发送者、我的成员行、它的撤回者（未撤回为 None）。
+_Row = tuple[Conversation, Message | None, User | None, ConversationMember, User | None]
 
 
 def _my_conversations(me: UUID) -> Select:
     """我所属的会话，连同最近一条消息与其发送者（按 (conversation_id, seq) 唯一索引查找），
-    以及我的成员行（已读位置、角色、禁言）。"""
+    以及我的成员行（已读位置、角色、禁言）、最近一条消息的撤回者（docs/design/P2-04 4.1 节）。"""
     sender = aliased(User)
+    recaller = aliased(User)
     return (
-        select(Conversation, Message, sender, ConversationMember)
+        select(Conversation, Message, sender, ConversationMember, recaller)
         .join(
             ConversationMember,
             and_(
@@ -328,6 +330,7 @@ def _my_conversations(me: UUID) -> Select:
             and_(Message.conversation_id == Conversation.id, Message.seq == Conversation.last_seq),
         )
         .outerjoin(sender, sender.id == Message.sender_id)
+        .outerjoin(recaller, recaller.id == Message.recalled_by)
     )
 
 
@@ -335,10 +338,15 @@ def _my_conversations(me: UUID) -> Select:
 _PREVIEW_PLACEHOLDERS = {MessageType.IMAGE: "[图片]", MessageType.FILE: "[文件]"}
 
 
-def _preview(message: Message, sender: User) -> MessagePreview:
-    content = _PREVIEW_PLACEHOLDERS.get(message.type) or message.content[:PREVIEW_LENGTH].replace(
-        "\n", " "
-    )
+def _preview(message: Message, sender: User, recaller: User | None) -> MessagePreview:
+    if message.recalled_at is not None:
+        # 已撤回：不返回正文，客户端按撤回者显示提示（P2-04 2.1 节）。
+        assert recaller is not None
+        content = ""
+    else:
+        content = _PREVIEW_PLACEHOLDERS.get(message.type) or message.content[
+            :PREVIEW_LENGTH
+        ].replace("\n", " ")
     return MessagePreview(
         seq=message.seq,
         sender_id=message.sender_id,
@@ -346,13 +354,15 @@ def _preview(message: Message, sender: User) -> MessagePreview:
         type=message.type,
         content=content,
         created_at=message.created_at,
+        recalled_by=recaller.id if recaller else None,
+        recalled_by_name=recaller.display_name if recaller else None,
     )
 
 
 async def _summaries(db: AsyncSession, me: UUID, rows: Sequence[_Row]) -> list[ConversationSummary]:
     """补全私聊对方、群成员数与 canSend。查询次数固定，不随会话数增加（2.6 节）。"""
-    direct_ids = [c.id for c, _, _, _ in rows if c.type == ConversationType.DIRECT]
-    group_ids = [c.id for c, _, _, _ in rows if c.type == ConversationType.GROUP]
+    direct_ids = [c.id for c, *_ in rows if c.type == ConversationType.DIRECT]
+    group_ids = [c.id for c, *_ in rows if c.type == ConversationType.GROUP]
 
     peers: dict[UUID, User] = {}
     if direct_ids:
@@ -387,7 +397,7 @@ async def _summaries(db: AsyncSession, me: UUID, rows: Sequence[_Row]) -> list[C
         )
 
     summaries = []
-    for conversation, message, sender, mine in rows:
+    for conversation, message, sender, mine, recaller in rows:
         is_direct = conversation.type == ConversationType.DIRECT
         peer = peers.get(conversation.id) if is_direct else None
         summaries.append(
@@ -398,7 +408,7 @@ async def _summaries(db: AsyncSession, me: UUID, rows: Sequence[_Row]) -> list[C
                 peer=_brief(peer) if peer else None,
                 member_count=2 if is_direct else counts.get(conversation.id, 0),
                 last_seq=conversation.last_seq,
-                last_message=_preview(message, sender) if message and sender else None,
+                last_message=_preview(message, sender, recaller) if message and sender else None,
                 last_message_at=conversation.last_message_at,
                 created_at=conversation.created_at,
                 can_send=(peer is not None and peer.id in friends) if is_direct else not mine.muted,

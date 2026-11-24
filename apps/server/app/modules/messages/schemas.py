@@ -46,6 +46,14 @@ MessageContent = Annotated[str, AfterValidator(_check_content)]
 ClientMessageId = Annotated[str, AfterValidator(_check_client_message_id)]
 
 
+class MessageRecall(ApiModel):
+    """消息的撤回信息（docs/design/P2-04 4.1 节）。"""
+
+    # 撤回者：发送者本人，或群主、管理员。
+    by: UserBrief
+    at: UtcDatetime
+
+
 class MessageOut(ApiModel):
     """一条消息。历史接口返回它，message.send 的 ack 与 message.created 事件也使用同一结构。"""
 
@@ -56,8 +64,10 @@ class MessageOut(ApiModel):
     sender: UserBrief
     client_message_id: str
     type: MessageType
-    # 文字消息的正文；图片、文件消息为空字符串。
+    # 文字消息的正文；图片、文件消息与已撤回的消息为空字符串。
     content: str
-    # 图片、文件消息引用的文件（docs/design/P2-01 5.3 节）；文字消息为 null。
+    # 图片、文件消息引用的文件（docs/design/P2-01 5.3 节）；文字消息与已撤回的消息为 null。
     file: FileOut | None
     created_at: UtcDatetime
+    # 已撤回时有值（docs/design/P2-04）；type 保持原值。
+    recall: MessageRecall | None

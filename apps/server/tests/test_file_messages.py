@@ -5,7 +5,7 @@
 """
 
 import os
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from urllib.parse import urlsplit
 from uuid import UUID
 
@@ -24,6 +24,8 @@ from app.modules.conversations.models import ConversationType
 from app.modules.files.models import File, FileStatus
 from app.modules.messages import service
 from app.modules.messages.models import Message, MessageType
+from app.modules.messages.recall import recall_message
+from app.modules.realtime.publisher import NoopPublisher
 from app.modules.realtime.schemas import SendMessageEvent
 from app.modules.users.models import User
 from tests.helpers import bearer
@@ -339,6 +341,41 @@ async def test_history_preview_and_url(client, send, upload, users, chats, minio
     pending = upload(alice, chats["direct"])
     assert client.get(f"/api/v1/files/{pending}/url", headers=bearer(alice)).status_code == 404
     minio_client.remove_object(BUCKET, f"messages/{chats['direct']}/{file_id}")
+
+
+async def test_recalled_file_is_not_signed(
+    client, send, upload, users, chats, minio_client, session_factory
+):
+    """撤回后（docs/design/P2-04 2.1 节）：历史不带文件，重新获取地址 404；对象保留（Q1）。"""
+    alice, bob = users["alice"], users["bob"]
+    file_id = upload(alice, chats["direct"])
+    sent = await send(alice, chats["direct"], file_id)
+    async with session_factory() as db:
+        out = await recall_message(
+            db,
+            NoopPublisher(),
+            alice.id,
+            chats["direct"],
+            sent.message.id,
+            T0 + timedelta(seconds=30),
+        )
+    assert out.type == MessageType.IMAGE and out.file is None and out.recall is not None
+
+    row = client.get(
+        f"/api/v1/conversations/{chats['direct']}/messages", headers=bearer(bob)
+    ).json()["data"]["rows"][-1]
+    assert row["file"] is None and row["recall"]["by"]["id"] == str(alice.id)
+    preview = next(
+        item
+        for item in client.get("/api/v1/conversations", headers=bearer(bob)).json()["data"]["rows"]
+        if item["id"] == str(chats["direct"])
+    )["lastMessage"]
+    assert preview["content"] == "" and preview["recalledBy"] == str(alice.id)
+    for user in (alice, bob):
+        assert client.get(f"/api/v1/files/{file_id}/url", headers=bearer(user)).status_code == 404
+    key = f"messages/{chats['direct']}/{file_id}"
+    assert object_exists(minio_client, key)
+    minio_client.remove_object(BUCKET, key)
 
 
 # ---- message.send 载荷 ----

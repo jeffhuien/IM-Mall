@@ -38,6 +38,8 @@ class Message(Base):
         UniqueConstraint("file_id"),
         CheckConstraint("(type = 'text') = (file_id IS NULL)", name="type_file"),
         CheckConstraint("(type = 'text') = (content <> '')", name="type_content"),
+        # 撤回时间与撤回者同时有值或同时为空（docs/design/P2-04 第 3 节）。
+        CheckConstraint("(recalled_at IS NULL) = (recalled_by IS NULL)", name="recalled"),
         {"comment": "消息：每条消息在所属会话内有连续的 seq"},
     )
 
@@ -74,6 +76,16 @@ class Message(Base):
         String(45),
         comment="发送者的客户端 IP（建立 Socket.IO 连接时取得，经 Caddy 的 X-Forwarded-For）；"
         "加字段之前的历史消息为 NULL",
+    )
+    # 撤回（docs/design/P2-04）：只修改原消息行，不改 seq；正文与文件保留，但不再返回给客户端。
+    recalled_at: Mapped[datetime | None] = mapped_column(
+        UtcDateTime,
+        comment="撤回时间（UTC）；未撤回为 NULL。撤回后正文与文件保留，但不再返回给客户端",
+    )
+    recalled_by: Mapped[uuid.UUID | None] = mapped_column(
+        UuidStr,
+        ForeignKey("users.id"),
+        comment="撤回操作者：发送者本人，或群主、管理员；未撤回为 NULL",
     )
     created_at: Mapped[datetime] = mapped_column(
         UtcDateTime,

@@ -8,7 +8,7 @@ import logging
 from datetime import datetime, timedelta
 from uuid import UUID
 
-from sqlalchemy import select, update
+from sqlalchemy import exists, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.error_codes import ErrorCode
@@ -27,6 +27,7 @@ from app.modules.files.schemas import (
     UploadForm,
 )
 from app.modules.friends.service import are_friends
+from app.modules.messages.models import Message
 from app.modules.users.models import User
 
 logger = logging.getLogger("im_mall.files")
@@ -283,12 +284,16 @@ def file_out(file: File, storage: Storage | None, now: datetime) -> FileOut:
 async def get_download_url(
     db: AsyncSession, storage: Storage, user_id: UUID, file_id: UUID, now: datetime
 ) -> FileUrl:
-    """重新获取消息文件的下载地址（5.4 节）：只给已发送的图片/文件，且当前用户是所属会话的成员。"""
+    """重新获取消息文件的下载地址（5.4 节）：只给已发送的图片/文件，且当前用户是所属会话的成员。
+
+    引用它的消息已撤回时同样返回 404000（docs/design/P2-04 2.1 节）。
+    """
     file = await db.scalar(
         select(File).where(
             File.id == file_id,
             File.status == FileStatus.ATTACHED,
             File.purpose.in_((FilePurpose.IMAGE, FilePurpose.FILE)),
+            exists().where(Message.file_id == File.id, Message.recalled_at.is_(None)),
         )
     )
     if file is None or file.conversation_id is None:
