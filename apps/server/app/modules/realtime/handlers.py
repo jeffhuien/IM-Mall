@@ -34,6 +34,7 @@ EVENT_PRESENCE_CHANGED = "presence.changed"
 
 
 def _client_ip(environ: dict[str, Any]) -> str:
+    # uvicorn 按 FORWARDED_ALLOW_IPS 已把 scope 的 client 换成 X-Forwarded-For 里的真实 IP。
     client = environ.get("asgi.scope", {}).get("client")
     return client[0] if client else environ.get("REMOTE_ADDR", "-")
 
@@ -66,6 +67,8 @@ def register(server: RealtimeServer) -> None:
                 "user_id": str(user.id),
                 "session_id": str(claims.session_id),
                 "expires_at": claims.expires_at,
+                # 发消息时记入 messages.sender_ip。
+                "client_ip": None if client_ip == "-" else client_ip,
             },
         )
         await sio.enter_room(sid, user_room(user.id))
@@ -216,6 +219,7 @@ async def _send(
             datetime.now(UTC),
             attachment=attachment,
             storage=state.storage,
+            sender_ip=session.get("client_ip"),
         )
 
     data = result.message.model_dump(mode="json", by_alias=True)

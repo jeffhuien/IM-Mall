@@ -142,8 +142,11 @@ async def send_message(
     *,
     attachment: Attachment | None = None,
     storage: Storage | None = None,
+    sender_ip: str | None = None,
 ) -> SendResult:
     """写入一条消息，不负责广播。content 与 client_message_id 已由载荷校验处理过。
+
+    sender_ip 是发送连接的客户端 IP，只存库，不出现在返回的消息里。
 
     重复的 clientMessageId 返回首次写入的消息（created=False），不分配新的 seq。
     attachment 不为 None 时是图片/文件消息，content 为空字符串：在获取会话行锁之前核对对象并
@@ -248,6 +251,7 @@ async def send_message(
         type=attachment.type if attachment else MessageType.TEXT,
         file_id=file.id if file else None,
         content=content,
+        sender_ip=sender_ip,
         created_at=now,
     )
     db.add(message)

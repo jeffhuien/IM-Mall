@@ -69,6 +69,12 @@ class Message(Base):
         String(2000),
         comment="文字消息正文：去除首尾空白后 1～2000 个字符，换行统一为 \\n；图片/文件消息为空",
     )
+    # 只用于审计与排查，不出现在接口响应里：群成员之间不能看到彼此的 IP。
+    sender_ip: Mapped[str | None] = mapped_column(
+        String(45),
+        comment="发送者的客户端 IP（建立 Socket.IO 连接时取得，经 Caddy 的 X-Forwarded-For）；"
+        "加字段之前的历史消息为 NULL",
+    )
     created_at: Mapped[datetime] = mapped_column(
         UtcDateTime,
         server_default=text("CURRENT_TIMESTAMP(6)"),

@@ -78,12 +78,18 @@ class Client:
         async def connect_error(data: Any) -> None:
             self.refused = data
 
-    async def connect(self, url: str | None = None, transports: list[str] | None = None) -> Client:
+    async def connect(
+        self,
+        url: str | None = None,
+        transports: list[str] | None = None,
+        headers: dict[str, str] | None = None,
+    ) -> Client:
         await self.sio.connect(
             url or self.server.url,
             socketio_path="api/socket.io",
             transports=transports or ["websocket"],
             auth=self.auth,
+            headers=headers or {},
             wait_timeout=WAIT,
         )
         return self
@@ -196,6 +202,32 @@ async def test_long_polling_is_rejected(live_server):
 
 
 # ---- message.send ----
+
+
+async def test_send_records_sender_ip(live_server, clients, users, sync_db):
+    """messages.sender_ip 记录发送连接的客户端 IP；经代理时取 X-Forwarded-For；不出现在消息里。"""
+    alice, bob = users["alice"], users["bob"]
+    group = make_conversation(sync_db, ConversationType.GROUP, alice, bob)
+    direct = await clients(live_server, token_for(alice)).connect()
+    # 测试服务从 127.0.0.1 收到连接，在 uvicorn 默认信任的代理地址内，等同生产环境经 Caddy 转发。
+    proxied = await clients(live_server, token_for(bob)).connect(
+        headers={"X-Forwarded-For": "203.0.113.7"}
+    )
+
+    first = await direct.send(payload(group, "直连", "ip-1"))
+    second = await proxied.send(payload(group, "经代理", "ip-2"))
+
+    assert first["code"] == 0 and second["code"] == 0
+    assert "senderIp" not in first["data"] and "sender_ip" not in first["data"]
+    with sync_db() as db:
+        ips = dict(
+            db.execute(
+                select(Message.client_message_id, Message.sender_ip).where(
+                    Message.conversation_id == group
+                )
+            ).all()
+        )
+    assert ips == {"ip-1": "127.0.0.1", "ip-2": "203.0.113.7"}
 
 
 async def test_send_ack_and_broadcast(live_server, clients, users, sync_db):
