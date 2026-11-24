@@ -74,6 +74,11 @@ services:
     environment:
       APP_ENV: production
       LOG_FORMAT: json
+      # 请求都经 Caddy 转发，连接的对端是 Caddy 容器；信任来自 Docker 私有网段的 X-Forwarded-For，
+      # uvicorn 才会把 request.client（限流、验证码 request_ip、日志、Socket.IO）换成用户真实 IP。
+      # Caddy 默认丢弃客户端自带的 X-Forwarded-For，只写入它看到的对端 IP，用户无法伪造。
+      # API 没有发布宿主机端口，只有同网络的容器能直连。
+      FORWARDED_ALLOW_IPS: "172.16.0.0/12,192.168.0.0/16,10.0.0.0/8"
       DATABASE_URL: mysql+aiomysql://im_mall:${MYSQL_PASSWORD}@mysql:3306/im_mall?charset=utf8mb4
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
       # 主站到商城的用户同步走内部网络，不绕公网和 Caddy。
