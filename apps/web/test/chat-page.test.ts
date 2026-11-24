@@ -439,6 +439,37 @@ describe("聊天页：群管理", () => {
     expect(mocks.api.getConversation).toHaveBeenCalledTimes(2);
   });
 
+  it("管理员：可以改群名；对普通成员可以禁言、移出，对群主没有操作", async () => {
+    setup([{ ...GROUP, myRole: "admin" }]);
+    mocks.api.getConversation.mockImplementation(async () => ({ ...GROUP, myRole: "admin", creatorId: BOB.id, members: [member(BOB, "owner"), member(ALICE, "admin"), member(CAROL)] }) as ConversationDetail);
+    await mountPage("?c=c1");
+    document.querySelector<HTMLButtonElement>('button[aria-label="会话详情"]')!.click();
+    await flushPromises();
+    expect(document.querySelector('button[aria-label="修改群名"]')).not.toBeNull();
+
+    buttonOf(document.body, "群聊成员查看 3 名群成员")!.click();
+    await flushPromises();
+    const list = document.querySelector('aside[aria-label="群聊成员"]')!;
+    expect(list.querySelector('button[aria-label="管理 Bob"]')).toBeNull();
+    list.querySelector<HTMLButtonElement>('button[aria-label="管理 Carol"]')!.click();
+    await new Promise(resolve => setTimeout(resolve, 50));
+    await flushPromises();
+    expect(menuItems().map(item => item.textContent!.trim())).toEqual(["禁言", "移出群聊"]);
+  });
+
+  it("被设为管理员后（conversation.updated）面板立即出现管理入口", async () => {
+    setup([GROUP]);
+    await mountPage("?c=c1");
+    document.querySelector<HTMLButtonElement>('button[aria-label="会话详情"]')!.click();
+    await flushPromises();
+    expect(document.querySelector('button[aria-label="修改群名"]')).toBeNull();
+
+    mocks.api.getConversation.mockResolvedValue({ ...GROUP, myRole: "admin", creatorId: ALICE.id, members: [member(BOB, "owner"), member(ALICE, "admin"), member(CAROL)] });
+    useConversationsStore().updated("c1");
+    await flushPromises();
+    expect(document.querySelector('button[aria-label="修改群名"]')).not.toBeNull();
+  });
+
   it("普通成员：没有改群名按钮和成员操作菜单，可以邀请", async () => {
     setup([GROUP]);
     await mountPage("?c=c1");
