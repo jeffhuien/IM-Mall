@@ -125,11 +125,14 @@ jobs:
 
   deploy:
     name: 部署到服务器
-    # 配置了 secret DEPLOY_SSH_KEY 才部署（job 级 if 读不到 secret，在步骤里判断）；删掉它即可停用（P1-07 9.6 节）。
+    # environment DEPLOY 里配置了 secret DEPLOY_SSH_KEY 才部署（job 级 if 读不到 secret，在步骤里判断）；删掉它即可停用（P1-07 9.6 节）。
     if: github.ref_type == 'tag' && startsWith(github.ref_name, 'v')
     needs: images
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # secrets 与 variables 配在 GitHub 的 environment “DEPLOY” 里（Settings → Environments），只有声明了它的 job 能读到；
+    # 检查与构建镜像的 job 拿不到部署私钥。也可以在这个 environment 上加审批或限定只允许 v* tag 部署。
+    environment: DEPLOY
     # 同一时间只部署一个版本；后来的排队，不取消正在进行的部署。
     concurrency:
       group: deploy-production
