@@ -82,7 +82,8 @@ const DIRECT = summary({
 });
 
 function setup(rows: ConversationSummary[] = [GROUP, DIRECT]) {
-  mocks.api.listConversations.mockResolvedValue(rows);
+  // 每次返回副本：store 会就地修改会话（如 canSend），不能改到这里的常量。
+  mocks.api.listConversations.mockImplementation(async () => rows.map(row => ({ ...row })));
   mocks.api.getConversation.mockImplementation(async (id: string) => ({ ...rows.find(r => r.id === id)!, creatorId: ALICE.id, members: [member(ALICE, "owner"), member(BOB), member(CAROL)] }) as ConversationDetail);
   mocks.api.listMessages.mockResolvedValue({ rows: [message(1), message(2)], hasMore: false, nextCursor: null });
 }
@@ -471,17 +472,63 @@ describe("聊天页：群管理", () => {
     expect(document.body.textContent).toContain("你已被禁言");
   });
 
-  it("conversation.removed：正打开的群聊关闭并提示；自己退出时不提示", async () => {
+  it("被移出群聊：提示并保持打开，已加载的消息可以继续看，不能发言、不再请求服务端", async () => {
     setup([GROUP, DIRECT]);
     await mountPage("?c=c1");
+    mocks.api.listMessages.mockClear();
 
     useConversationsStore().removed("c1");
     await flushPromises();
 
-    expect(itemOf("Carol")).toBeTruthy();
+    expect(document.body.textContent).toContain("你已被移出群聊“周末爬山”");
+    expect(document.querySelector("h2")!.textContent).toContain("周末爬山");
+    const list = document.querySelector('[aria-label="消息列表"]')!;
+    expect(list.textContent).toContain("消息 2");
+    expect(document.body.textContent).toContain("你已被移出该群聊");
+    expect(document.querySelector("#composer")).toBeNull();
+
+    // 刷新会话列表（服务端已不返回它）：本页面内仍保留；补齐不再请求。
+    mocks.api.listConversations.mockResolvedValue([DIRECT]);
+    await useConversationsStore().refresh();
+    await useMessagesStore().catchUpAll();
+    await flushPromises();
+    expect(itemOf("周末爬山")).toBeTruthy();
+    expect(mocks.api.listMessages).not.toHaveBeenCalled();
+
+    // 切走再切回：直接显示已加载的消息，不请求详情。
+    mocks.api.getConversation.mockClear();
+    itemOf("Carol").querySelector("button")!.click();
+    await flushPromises();
+    itemOf("周末爬山").querySelector("button")!.click();
+    await flushPromises();
+    expect(mocks.api.getConversation).not.toHaveBeenCalledWith("c1");
+    expect(document.querySelector('[aria-label="消息列表"]')!.textContent).toContain("消息 2");
+  });
+
+  it("被移出后重新被邀请：恢复正常，重新加载消息", async () => {
+    setup([GROUP]);
+    await mountPage("?c=c1");
+    const conversations = useConversationsStore();
+    conversations.removed("c1");
+    await flushPromises();
+
+    conversations.added({ ...GROUP, lastSeq: 3 });
+    await flushPromises();
+
+    expect(conversations.kickedIds.has("c1")).toBe(false);
+    expect(useMessagesStore().stateOf("c1").readOnly).toBeFalsy();
+  });
+
+  it("自己退出群聊：关闭会话、从列表中去掉，不提示被移出", async () => {
+    setup([GROUP, DIRECT]);
+    await mountPage("?c=c1");
+    mocks.api.removeGroupMember.mockResolvedValue(null);
+
+    await useConversationsStore().leaveGroup("c1");
+    await flushPromises();
+
     expect(document.querySelector('ul[aria-label="会话列表"]')!.textContent).not.toContain("周末爬山");
-    expect(document.querySelector("h2")?.textContent ?? "").not.toContain("周末爬山");
-    expect(document.body.textContent).toContain("你已不在该群聊中");
+    expect(document.body.textContent).not.toContain("你已被移出");
   });
 });
 

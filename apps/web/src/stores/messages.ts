@@ -40,6 +40,8 @@ export interface ConversationMessages {
   pending: PendingMessage[];
   hasMoreBefore: boolean;
   loadingBefore: boolean;
+  /** 被移出群聊后只读（docs/design/P2-03 第 5 节）：保留已加载的消息，不再向服务端请求（会返回 404）。 */
+  readOnly?: boolean;
 }
 
 const PAGE_SIZE = 50;
@@ -139,6 +141,7 @@ export const useMessagesStore = defineStore("messages", () => {
   /** 打开会话：第一次加载最新一页，之后再打开时补齐。 */
   async function open(conversationId: string) {
     const conv = entryOf(conversationId);
+    if (conv.readOnly) return;
     if (conv.status === "ready") return catchUp(conversationId);
     if (conv.status === "loading") return;
     conv.status = "loading";
@@ -160,7 +163,7 @@ export const useMessagesStore = defineStore("messages", () => {
   async function loadOlder(conversationId: string) {
     const conv = byConversation.value[conversationId];
     const first = conv?.messages[0];
-    if (!conv || !first || conv.status !== "ready" || conv.loadingBefore || !conv.hasMoreBefore) return;
+    if (!conv || !first || conv.status !== "ready" || conv.readOnly || conv.loadingBefore || !conv.hasMoreBefore) return;
     conv.loadingBefore = true;
     try {
       const page = await api.listMessages(conversationId, { before: first.seq, limit: PAGE_SIZE });
@@ -174,7 +177,7 @@ export const useMessagesStore = defineStore("messages", () => {
   /** 补齐：按 after=末尾 seq 一页页拉取，直到没有更多。 */
   function catchUp(conversationId: string): Promise<void> {
     const conv = byConversation.value[conversationId];
-    if (!conv || conv.status !== "ready") return Promise.resolve();
+    if (!conv || conv.status !== "ready" || conv.readOnly) return Promise.resolve();
     const running = catchingUp.get(conversationId);
     if (running) {
       catchUpAgain.add(conversationId);
@@ -298,5 +301,19 @@ export const useMessagesStore = defineStore("messages", () => {
     }
   }
 
-  return { byConversation, stateOf, open, loadOlder, catchUp, catchUpAll, receive, send, sendAttachment, retry, discard };
+  /** 被移出群聊：已加载的消息保留可看，不能再翻页、补齐（docs/design/P2-03 第 5 节）。 */
+  function freeze(conversationId: string) {
+    const conv = byConversation.value[conversationId];
+    if (!conv) return;
+    conv.readOnly = true;
+    conv.hasMoreBefore = false;
+  }
+
+  /** 重新被邀请回群：丢掉只读的旧状态，下次打开时重新加载。 */
+  function forget(conversationId: string) {
+    for (const item of byConversation.value[conversationId]?.pending ?? []) releasePreview(item);
+    delete byConversation.value[conversationId];
+  }
+
+  return { byConversation, stateOf, open, loadOlder, catchUp, catchUpAll, receive, send, sendAttachment, retry, discard, freeze, forget };
 });

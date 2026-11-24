@@ -22,8 +22,13 @@ export const useConversationsStore = defineStore("conversations", () => {
   const lastOpenedId = ref<string | null>(null);
   /** 最近一次拉取到的会话详情（群管理操作或 conversation.updated 之后）：聊天页据此刷新详情面板与输入框。 */
   const freshDetail = shallowRef<ConversationDetail | null>(null);
-  /** 最近一次被移出（或自己退出）的群聊；left 为 true 表示是自己退出的，聊天页不提示。 */
-  const lastRemoved = shallowRef<{ id: string; left: boolean } | null>(null);
+  /** 最近一次被移出（或自己退出）的群聊；left 为 true 表示是自己退出的。title 用于提示。 */
+  const lastRemoved = shallowRef<{ id: string; left: boolean; title: string | null } | null>(null);
+  /**
+   * 本页面内被移出的群聊（docs/design/P2-03 第 5 节）：留在列表中只读，已加载的消息可以继续看，
+   * 不能发言；服务端已不返回它，刷新页面后消失。重新被邀请后恢复。
+   */
+  const kickedIds = reactive(new Set<string>());
   /** 正在退出的群聊：退出请求返回之前，conversation.removed 事件可能先到，据此判断不是被移出。 */
   const leaving = new Set<string>();
 
@@ -40,7 +45,11 @@ export const useConversationsStore = defineStore("conversations", () => {
     refreshing ??= (async () => {
       if (status.value !== "ready") status.value = "loading";
       try {
-        conversations.value = (await api.listConversations()).toSorted(newestFirst);
+        const rows = await api.listConversations();
+        // 服务端又返回了的（重新被邀请）不再只读；其余被移出的群聊在本页面内保留。
+        for (const row of rows) restoreKicked(row.id);
+        const kept = conversations.value.filter(item => kickedIds.has(item.id));
+        conversations.value = [...rows, ...kept].toSorted(newestFirst);
         status.value = "ready";
       } catch (error) {
         if (status.value !== "ready") status.value = "error";
@@ -99,7 +108,7 @@ export const useConversationsStore = defineStore("conversations", () => {
   /** 标为已读到最新一条。先清掉本地的未读；请求失败时不提示，下次刷新列表会恢复成服务端的值。 */
   function markRead(conversationId: string) {
     const current = conversations.value.find(item => item.id === conversationId);
-    if (!current?.unreadCount) return;
+    if (!current?.unreadCount || kickedIds.has(conversationId)) return;
     current.unreadCount = 0;
     api.markRead(conversationId, current.lastSeq).catch(() => {});
   }
@@ -111,9 +120,15 @@ export const useConversationsStore = defineStore("conversations", () => {
     if (current) current.unreadCount = Math.max(0, current.lastSeq - state.lastReadSeq);
   }
 
-  /** 被拉进新群聊（实时事件 conversation.created）。 */
+  /** 被拉进新群聊（实时事件 conversation.created），也可能是被移出后重新被邀请。 */
   function added(summary: ConversationSummary) {
+    restoreKicked(summary.id);
     upsert(summary);
+  }
+
+  function restoreKicked(conversationId: string) {
+    if (!kickedIds.delete(conversationId)) return;
+    useMessagesStore().forget(conversationId);
   }
 
   // ---- 群管理（docs/design/P2-03 6.2 节） ----
@@ -122,6 +137,7 @@ export const useConversationsStore = defineStore("conversations", () => {
   async function reload(conversationId: string) {
     try {
       const detail = await api.getConversation(conversationId);
+      restoreKicked(conversationId);
       if (detail.type === "group" || detail.lastSeq > 0) upsert(summaryOf(detail));
       freshDetail.value = detail;
       return detail;
@@ -136,11 +152,23 @@ export const useConversationsStore = defineStore("conversations", () => {
     reload(conversationId).catch(() => {});
   }
 
-  /** 被移出或退出了群聊（实时事件 conversation.removed，或自己退出成功）。 */
+  /**
+   * 被移出或退出了群聊（实时事件 conversation.removed，或自己退出成功）。
+   * 自己退出：从列表中去掉。被移出：留在列表中只读（kickedIds），已加载的消息不再请求服务端。
+   */
   function removed(conversationId: string) {
-    conversations.value = conversations.value.filter(item => item.id !== conversationId);
-    if (lastOpenedId.value === conversationId) lastOpenedId.value = null;
-    lastRemoved.value = { id: conversationId, left: leaving.has(conversationId) };
+    const left = leaving.has(conversationId);
+    const current = conversations.value.find(item => item.id === conversationId);
+    if (left) {
+      conversations.value = conversations.value.filter(item => item.id !== conversationId);
+      if (lastOpenedId.value === conversationId) lastOpenedId.value = null;
+    } else {
+      if (kickedIds.has(conversationId)) return;
+      kickedIds.add(conversationId);
+      if (current) Object.assign(current, { canSend: false, unreadCount: 0 });
+      useMessagesStore().freeze(conversationId);
+    }
+    lastRemoved.value = { id: conversationId, left, title: current?.title ?? null };
   }
 
   async function renameGroup(conversationId: string, title: string) {
@@ -187,6 +215,7 @@ export const useConversationsStore = defineStore("conversations", () => {
     lastOpenedId,
     freshDetail,
     lastRemoved,
+    kickedIds,
     totalUnread,
     refresh,
     openDirect,

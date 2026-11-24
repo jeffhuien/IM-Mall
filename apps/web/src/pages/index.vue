@@ -101,6 +101,8 @@ async function enter(id: string) {
   detail.value = null;
   noAccess.value = false;
   loadFailed.value = false;
+  // 被移出的群聊只读：服务端已返回 404，只显示本页面已加载的消息（docs/design/P2-03 第 5 节）。
+  if (conversationsStore.kickedIds.has(id)) return;
   try {
     // 详情用于成员列表与没有消息的私聊（不在会话列表中）；消息加载最新一页，已加载过则补齐。
     const [loaded] = await Promise.all([getConversation(id), messagesStore.open(id)]);
@@ -580,7 +582,9 @@ const memberList = computed(() => {
 
 // ---------- 群管理（docs/design/P2-03） ----------
 const ROLE_LABELS = { owner: "群主", admin: "管理员", member: "" } as const;
-const myRole = computed(() => (detail.value?.id === activeId.value ? detail.value.myRole : null));
+/** 当前会话是本页面内被移出的群聊：只读。 */
+const kicked = computed(() => !!activeId.value && conversationsStore.kickedIds.has(activeId.value));
+const myRole = computed(() => (!kicked.value && detail.value?.id === activeId.value ? detail.value.myRole : null));
 const isManager = computed(() => myRole.value === "owner" || myRole.value === "admin");
 const renaming = ref(false);
 const inviting = ref(false);
@@ -653,14 +657,19 @@ watch(
     if (fresh && fresh.id === activeId.value) detail.value = fresh;
   },
 );
-// 被移出群聊（或自己退出）：正打开这个会话时关闭；被移出时提示。
+// 自己退出：正打开这个会话时关闭。被移出：提示，会话保持打开，已加载的消息可以继续看。
 watch(
   () => conversationsStore.lastRemoved,
   removed => {
-    if (!removed || removed.id !== activeId.value) return;
-    panel.value = null;
-    activeId.value = null;
-    if (!removed.left) toast("你已不在该群聊中", "warning");
+    if (!removed) return;
+    if (removed.left) {
+      if (removed.id !== activeId.value) return;
+      panel.value = null;
+      activeId.value = null;
+      return;
+    }
+    toast(removed.title ? "你已被移出群聊“" + removed.title + "”" : "你已被移出群聊", "warning");
+    if (removed.id === activeId.value && panel.value === "members") panel.value = "info";
   },
 );
 
@@ -898,7 +907,10 @@ watch(focused, value => {
 
         <!-- ===== 输入区 ===== -->
         <footer class="flex-none border-t bg-white">
-          <div v-if="!canSend && active.type === 'group'" class="flex items-center justify-center px-4 py-6 text-center" role="status">
+          <div v-if="kicked" class="flex items-center justify-center px-4 py-6 text-center" role="status">
+            <span class="text-sm text-muted">你已被移出该群聊，无法发送消息，已加载的历史消息仍可查看。</span>
+          </div>
+          <div v-else-if="!canSend && active.type === 'group'" class="flex items-center justify-center px-4 py-6 text-center" role="status">
             <span class="text-sm text-muted">你已被禁言，暂时不能发言，历史消息仍可查看。</span>
           </div>
           <div v-else-if="!canSend" class="flex flex-col items-center gap-2 px-4 py-6 text-center sm:flex-row sm:justify-center">
@@ -1013,37 +1025,40 @@ watch(focused, value => {
                 </button>
               </div>
 
-              <!-- 群成员 -->
-              <div v-if="active.type === 'group'" class="rounded-2xl bg-white p-4">
-                <button type="button" class="flex w-full items-center justify-between rounded-lg text-left" @click="panel = 'members'">
-                  <span class="text-[15px] font-semibold">群聊成员</span>
-                  <span class="flex items-center gap-0.5 text-[13px] text-subtle">查看 {{ active.memberCount }} 名群成员<el-icon><arrow-right></arrow-right></el-icon></span>
-                </button>
-                <ul class="mt-3 grid grid-cols-5 gap-x-1 gap-y-3">
-                  <li class="flex min-w-0 flex-col items-center gap-1">
-                    <button type="button" class="flex h-11 w-11 items-center justify-center rounded-full border border-dashed border-slate-300 text-subtle hover:border-primary-400 hover:text-primary-600" aria-label="邀请好友入群" @click="inviting = true">
-                      <el-icon :size="18"><plus></plus></el-icon>
-                    </button>
-                    <span class="w-full truncate text-center text-xs text-muted">邀请</span>
-                  </li>
-                  <li v-for="m in members.slice(0, 9)" :key="m.id" class="flex min-w-0 flex-col items-center gap-1">
-                    <span class="relative flex h-11 w-11 items-center justify-center rounded-full text-sm font-bold" :class="avatarClassOf(m.id)" aria-hidden="true">
-                      <img v-if="m.avatarUrl" :src="m.avatarUrl" alt="" class="h-full w-full rounded-full object-cover" />
-                      <template v-else>{{ initialOfName(m.displayName) }}</template>
-                      <span v-if="m.role === 'owner'" class="absolute -bottom-0.5 -right-0.5 flex h-4 w-4 items-center justify-center rounded-full border-2 border-white bg-amber-400 text-[8px] text-white" title="群主">★</span>
-                    </span>
-                    <span class="w-full truncate text-center text-xs text-muted">{{ m.displayName }}</span>
-                  </li>
-                </ul>
-              </div>
-              <div v-if="active.type === 'group'" class="overflow-hidden rounded-2xl bg-white">
-                <el-popconfirm v-if="myRole !== 'owner'" title="退出后将不再收到这个群的消息，确定退出？" confirm-button-text="退出" cancel-button-text="取消" confirm-button-type="danger" width="260" @confirm="leaveGroup">
-                  <template #reference>
-                    <button type="button" class="info-row w-full text-left text-danger hover:bg-slate-50" :disabled="leavingGroup">退出群聊</button>
-                  </template>
-                </el-popconfirm>
-                <button v-else type="button" class="info-row w-full text-left text-danger hover:bg-slate-50" @click="leaveGroup">退出群聊</button>
-              </div>
+              <!-- 群聊：成员与退出；被移出后只读，不显示 -->
+              <template v-if="active.type === 'group'">
+                <p v-if="kicked" class="rounded-2xl bg-white p-4 text-[13px] text-muted">你已被移出该群聊，看不到群成员和之后的消息。</p>
+                <div v-else class="rounded-2xl bg-white p-4">
+                  <button type="button" class="flex w-full items-center justify-between rounded-lg text-left" @click="panel = 'members'">
+                    <span class="text-[15px] font-semibold">群聊成员</span>
+                    <span class="flex items-center gap-0.5 text-[13px] text-subtle">查看 {{ active.memberCount }} 名群成员<el-icon><arrow-right></arrow-right></el-icon></span>
+                  </button>
+                  <ul class="mt-3 grid grid-cols-5 gap-x-1 gap-y-3">
+                    <li class="flex min-w-0 flex-col items-center gap-1">
+                      <button type="button" class="flex h-11 w-11 items-center justify-center rounded-full border border-dashed border-slate-300 text-subtle hover:border-primary-400 hover:text-primary-600" aria-label="邀请好友入群" @click="inviting = true">
+                        <el-icon :size="18"><plus></plus></el-icon>
+                      </button>
+                      <span class="w-full truncate text-center text-xs text-muted">邀请</span>
+                    </li>
+                    <li v-for="m in members.slice(0, 9)" :key="m.id" class="flex min-w-0 flex-col items-center gap-1">
+                      <span class="relative flex h-11 w-11 items-center justify-center rounded-full text-sm font-bold" :class="avatarClassOf(m.id)" aria-hidden="true">
+                        <img v-if="m.avatarUrl" :src="m.avatarUrl" alt="" class="h-full w-full rounded-full object-cover" />
+                        <template v-else>{{ initialOfName(m.displayName) }}</template>
+                        <span v-if="m.role === 'owner'" class="absolute -bottom-0.5 -right-0.5 flex h-4 w-4 items-center justify-center rounded-full border-2 border-white bg-amber-400 text-[8px] text-white" title="群主">★</span>
+                      </span>
+                      <span class="w-full truncate text-center text-xs text-muted">{{ m.displayName }}</span>
+                    </li>
+                  </ul>
+                </div>
+                <div v-if="!kicked" class="overflow-hidden rounded-2xl bg-white">
+                  <el-popconfirm v-if="myRole !== 'owner'" title="退出后将不再收到这个群的消息，确定退出？" confirm-button-text="退出" cancel-button-text="取消" confirm-button-type="danger" width="260" @confirm="leaveGroup">
+                    <template #reference>
+                      <button type="button" class="info-row w-full text-left text-danger hover:bg-slate-50" :disabled="leavingGroup">退出群聊</button>
+                    </template>
+                  </el-popconfirm>
+                  <button v-else type="button" class="info-row w-full text-left text-danger hover:bg-slate-50" @click="leaveGroup">退出群聊</button>
+                </div>
+              </template>
 
               <!-- 私聊：对方的好友信息 -->
               <template v-else-if="active.peer">
