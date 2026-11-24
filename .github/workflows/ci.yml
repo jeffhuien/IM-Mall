@@ -2,7 +2,7 @@
 #
 #   推送 main、提 PR：只跑检查（server、web 两个 job）。
 #   推送 v* tag：检查全部通过后才构建镜像推送到 GHCR（镜像标签等于 git tag）；
-#                仓库变量 AUTO_DEPLOY 为 true 时，再 SSH 到服务器部署这个 tag（第 9.6 节）。
+#                配置了 secret DEPLOY_SSH_KEY 时，再 SSH 到服务器部署这个 tag（第 9.6 节）。
 #     git tag v26.1124.04 && git push origin v26.1124.04
 # 手动部署、回滚仍然是在服务器上 bash infra/prod/deploy.sh <tag>。
 # 重建某个已有 tag：Actions 页面 Run workflow，"Use workflow from" 选这个 tag。
@@ -125,7 +125,8 @@ jobs:
 
   deploy:
     name: 部署到服务器
-    if: github.ref_type == 'tag' && startsWith(github.ref_name, 'v') && vars.AUTO_DEPLOY == 'true'
+    # 配置了 secret DEPLOY_SSH_KEY 才部署（job 级 if 读不到 secret，在步骤里判断）；删掉它即可停用（P1-07 9.6 节）。
+    if: github.ref_type == 'tag' && startsWith(github.ref_name, 'v')
     needs: images
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -134,17 +135,26 @@ jobs:
       group: deploy-production
       cancel-in-progress: false
     steps:
-      # 私钥只能触发服务器上的 im-mall-deploy-ci（forced command），命令行里只传 tag（P1-07 9.6 节）。
+      # 私钥只能触发服务器上的 im-mall-deploy-ci（forced command），命令行里只传 tag。
       - name: SSH 部署 ${{ github.ref_name }}
         env:
-          DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
+          DEPLOY_HOST: ${{ vars.DEPLOY_HOST || '153.75.245.12' }}
           DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
           DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
           TAG: ${{ github.ref_name }}
         run: |
+          if [ -z "$DEPLOY_SSH_KEY" ]; then
+            echo "::notice::没有配置 secret DEPLOY_SSH_KEY，跳过自动部署；在服务器上手动执行 deploy.sh $TAG。"
+            exit 0
+          fi
+          if [ -z "$DEPLOY_KNOWN_HOSTS" ]; then
+            echo "::error::缺少 secret DEPLOY_KNOWN_HOSTS（服务器公钥），不校验主机就不部署。"
+            exit 1
+          fi
           install -d -m 700 ~/.ssh
           printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
           printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
           chmod 600 ~/.ssh/deploy_key ~/.ssh/known_hosts
+          echo "部署 $TAG 到 $DEPLOY_HOST"
           ssh -i ~/.ssh/deploy_key -o BatchMode=yes -o StrictHostKeyChecking=yes \
             -o ServerAliveInterval=30 "root@$DEPLOY_HOST" "$TAG"
