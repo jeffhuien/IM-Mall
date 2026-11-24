@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # 发版：切到 tag、拉取 CI 构建的镜像、备份、迁移、滚动替换 API、更新 Caddy（docs/design/P1-07-部署.md 第 9 节）。
 #
-#   bash deploy.sh v2026.11.24           部署/回滚到这个 tag（GitHub Actions 已为它构建镜像）
-#   bash deploy.sh --build v2026.11.24   CI 不可用时：在服务器上构建这个 tag（占用 CPU/内存，线上会变慢）
+#   bash deploy.sh v26.1124.01           部署/回滚到这个 tag（GitHub Actions 已为它构建镜像）
+#   bash deploy.sh --build v26.1124.01   CI 不可用时：在服务器上构建这个 tag（占用 CPU/内存，线上会变慢）
 #
 # 脚本先把仓库切到 tag（detached HEAD），compose、Caddyfile 和脚本本身都与镜像同一版本；回滚时它们一起回滚。
 # API 不停机：先起一个新容器，健康后再优雅停掉旧容器；新容器起不来时自动删掉它，旧版本继续服务。

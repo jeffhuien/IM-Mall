@@ -1,0 +1,147 @@
+# CI 与发版（docs/design/P1-07-部署.md 第 9 节）。
+#
+#   推送 main、提 PR：只跑检查（server、web 两个 job）。
+#   推送 v* tag：检查全部通过后才构建镜像推送到 GHCR（镜像标签等于 git tag）；
+#                仓库变量 AUTO_DEPLOY 为 true 时，再 SSH 到服务器部署这个 tag（第 9.6 节）。
+#     git tag v26.1124.04 && git push origin v26.1124.04
+# 手动部署、回滚仍然是在服务器上 bash infra/prod/deploy.sh <tag>。
+# 重建某个已有 tag：Actions 页面 Run workflow，"Use workflow from" 选这个 tag。
+name: ci
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  # 分支上的新提交取消旧的检查；tag 的发版流程不中途取消。
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+
+jobs:
+  server:
+    name: server（ruff、pytest）
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: apps/server
+    steps:
+      - uses: actions/checkout@v4
+
+      # 与本地开发相同的 MySQL、Redis、MinIO（含测试库 im_mall_test 与测试桶），conftest 的默认连接直接可用。
+      - name: 启动 MySQL、Redis、MinIO
+        working-directory: .
+        run: |
+          docker compose -f infra/local/compose.yaml up -d --wait mysql redis minio
+          docker compose -f infra/local/compose.yaml run --rm minio-init
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: apps/server/uv.lock
+
+      - run: uv sync --frozen
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run pytest -q
+
+  web:
+    name: web（oxlint、类型检查、vitest）
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: pnpm
+
+      # 只装根目录（oxlint）与 web 及其依赖（api-client），不装商城。
+      - run: pnpm install --frozen-lockfile --filter im-mall-platform --filter "@im-mall/web..."
+      - run: pnpm lint
+      - run: pnpm typecheck:api-client
+      - run: pnpm test:api-client
+      - run: pnpm typecheck:web
+      - run: pnpm test:web
+
+  images:
+    name: 镜像 ${{ matrix.name }}
+    if: github.ref_type == 'tag' && startsWith(github.ref_name, 'v')
+    needs: [server, web]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: im-mall-api
+            dockerfile: infra/prod/api.Dockerfile
+          - name: im-mall-caddy
+            dockerfile: infra/prod/web-caddy.Dockerfile
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/${{ matrix.name }}
+          # 镜像标签就是 git tag。
+          tags: |
+            type=raw,value=${{ github.ref_name }}
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          # Web 的商城地址是构建时变量；改了服务器的 MALL_PUBLIC_URL，要同步改仓库变量 MALL_PUBLIC_URL。
+          build-args: |
+            VITE_MALL_URL=${{ vars.MALL_PUBLIC_URL || 'https://153.75.245.12:8081' }}
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
+
+  deploy:
+    name: 部署到服务器
+    if: github.ref_type == 'tag' && startsWith(github.ref_name, 'v') && vars.AUTO_DEPLOY == 'true'
+    needs: images
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # 同一时间只部署一个版本；后来的排队，不取消正在进行的部署。
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    steps:
+      # 私钥只能触发服务器上的 im-mall-deploy-ci（forced command），命令行里只传 tag（P1-07 9.6 节）。
+      - name: SSH 部署 ${{ github.ref_name }}
+        env:
+          DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/deploy_key ~/.ssh/known_hosts
+          ssh -i ~/.ssh/deploy_key -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            -o ServerAliveInterval=30 "root@$DEPLOY_HOST" "$TAG"
