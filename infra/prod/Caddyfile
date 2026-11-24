@@ -1,6 +1,15 @@
 # 用 IP 访问时客户端不带 SNI；指定默认 SNI，才能选到 153.75.245.12 的证书。
 {
 	default_sni 153.75.245.12
+
+	# 8088/8081 只有 HTTPS；有人用 http:// 访问同一端口时，识别出明文 HTTP 并 308 重定向到 https://，
+	# 而不是返回 400 "Client sent an HTTP request to an HTTPS server"。http_redirect 必须在 tls 之前。
+	servers {
+		listener_wrappers {
+			http_redirect
+			tls
+		}
+	}
 }
 
 # 主站：Vue 静态文件 + /api 反向代理（含 Socket.IO 的 WebSocket 升级）
