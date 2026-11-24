@@ -1,49 +1,83 @@
 #!/usr/bin/env bash
-# 发版：拉取 CI 构建的镜像、执行迁移、滚动替换 API、更新 Caddy（docs/design/P1-07-部署.md 第 9 节）。
+# 发版：切到 tag、拉取 CI 构建的镜像、备份、迁移、滚动替换 API、更新 Caddy（docs/design/P1-07-部署.md 第 9 节）。
 #
-#   bash deploy.sh             部署当前提交（git pull 之后用）：镜像标签 sha-<HEAD 的 7 位提交号>
-#   bash deploy.sh <提交号>     部署/回滚到指定提交的镜像（7 位以上提交号或 sha-xxxxxxx）
-#   bash deploy.sh --build     CI 不可用时：在服务器上构建当前代码（占用 CPU/内存，线上会变慢）
+#   bash deploy.sh v2026.11.24           部署/回滚到这个 tag（GitHub Actions 已为它构建镜像）
+#   bash deploy.sh --build v2026.11.24   CI 不可用时：在服务器上构建这个 tag（占用 CPU/内存，线上会变慢）
 #
+# 脚本先把仓库切到 tag（detached HEAD），compose、Caddyfile 和脚本本身都与镜像同一版本；回滚时它们一起回滚。
 # API 不停机：先起一个新容器，健康后再优雅停掉旧容器；新容器起不来时自动删掉它，旧版本继续服务。
 # 迁移在新旧代码同时运行时执行，必须向前兼容（先加后删，见 P1-07 第 9.5 节）。
 set -euo pipefail
 
-cd "$(dirname "$0")"
+SCRIPT="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
+
+dc() { docker compose --env-file .env -f compose.yaml "$@"; }
+log() { printf '\n==> %s\n' "$*"; }
+
+usage() {
+  echo "用法：bash deploy.sh [--build] <tag>" >&2
+  echo "最近的 tag：" >&2
+  git tag --list 'v*' --sort=-creatordate | head -5 | sed 's/^/  /' >&2
+}
+
+# 整个流程放在函数里：bash 会先读完函数再执行，脚本中途 git checkout 改写自身文件也不受影响。
+main() {
+cd "$(dirname "$SCRIPT")"
 
 if [ ! -f .env ]; then
   echo "缺少 infra/prod/.env，请先复制 .env.example 并填写。" >&2
   exit 1
 fi
 
-dc() { docker compose --env-file .env -f compose.yaml "$@"; }
-log() { printf '\n==> %s\n' "$*"; }
-
+local build_flag=""
 BUILD_LOCAL=false
-case "${1:-}" in
-  --build) BUILD_LOCAL=true; TAG="local-$(git rev-parse --short=7 HEAD)" ;;
-  "") TAG="sha-$(git rev-parse --short=7 HEAD)" ;;
-  sha-*) TAG="$1" ;;
-  *) TAG="sha-$(git rev-parse --short=7 "$1")" ;;
-esac
-export IMAGE_TAG="$TAG"
+if [ "${1:-}" = --build ]; then
+  BUILD_LOCAL=true
+  build_flag=--build
+  shift
+fi
+TAG="${1:-}"
 
-# 把标签写进 .env：之后手工执行的 docker compose 命令（logs、seed、exec）都用同一个版本。
-if grep -q '^IMAGE_TAG=' .env; then
-  sed -i "s/^IMAGE_TAG=.*/IMAGE_TAG=$TAG/" .env
-else
-  printf '\nIMAGE_TAG=%s\n' "$TAG" >> .env
+git fetch -q --tags origin
+if [ -z "$TAG" ]; then
+  usage
+  exit 1
+fi
+if ! [[ "$TAG" =~ ^v[A-Za-z0-9_.-]{1,127}$ ]] || ! git rev-parse -q --verify "refs/tags/$TAG^{commit}" >/dev/null; then
+  echo "没有这个 tag：$TAG（需要 v 开头，并已 git push origin <tag>）。" >&2
+  usage
+  exit 1
 fi
 
+# 切到 tag 后重新执行新版本的脚本。
+if [ "$(git rev-parse HEAD)" != "$(git rev-parse "$TAG^{commit}")" ]; then
+  if ! git diff --quiet HEAD; then
+    echo "服务器仓库有未提交的改动，先处理再部署：" >&2
+    git status --short >&2
+    exit 1
+  fi
+  log "切换到 $TAG"
+  git -c advice.detachedHead=false checkout -q "$TAG"
+  exec bash "$SCRIPT" $build_flag "$TAG"
+fi
+
+export IMAGE_TAG="$TAG"
 if $BUILD_LOCAL; then
   log "本地构建 $TAG"
   dc build api caddy
 else
   log "拉取镜像 $TAG"
   if ! dc pull api caddy; then
-    echo "拉取失败：确认 GitHub Actions 已为这个提交构建完镜像，且服务器已 docker login ghcr.io。" >&2
+    echo "拉取失败：确认 GitHub Actions 已为 $TAG 构建完镜像，且服务器已 docker login ghcr.io。" >&2
     exit 1
   fi
+fi
+
+# 拉取成功后才把标签写进 .env：之后手工执行的 docker compose 命令（logs、seed、exec）都用这个版本。
+if grep -q '^IMAGE_TAG=' .env; then
+  sed -i "s/^IMAGE_TAG=.*/IMAGE_TAG=$TAG/" .env
+else
+  printf '\nIMAGE_TAG=%s\n' "$TAG" >> .env
 fi
 
 log "基础服务"
@@ -65,7 +99,7 @@ if dc config --services | grep -qx mksaas; then
   dc up -d --wait mksaas
 fi
 
-# 先让运行中的 Caddy 加载新的 Caddyfile（git pull 带来的改动，例如 API 切换时的重试配置）。
+# 先让运行中的 Caddy 加载这个 tag 的 Caddyfile（例如 API 切换时的重试配置）。
 caddy_id=$(dc ps -q caddy)
 if [ -n "$caddy_id" ]; then
   log "Caddy 热重载配置"
@@ -122,3 +156,6 @@ fi
 dc ps
 echo
 echo "已部署 $TAG"
+}
+
+main "$@"

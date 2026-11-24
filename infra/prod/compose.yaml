@@ -1,6 +1,6 @@
 # P1 生产部署：单机 Docker Compose + Caddy（docs/design/P1-07-部署.md）。
-# 使用：在 infra/prod 下准备 .env，然后 bash deploy.sh（拉取 CI 构建的镜像并滚动替换 API，见 P1-07 第 9 节）。
-# api、caddy 镜像由 GitHub Actions 构建并推送到 GHCR；标签 IMAGE_TAG 由 deploy.sh 设置为 sha-<7 位提交号>。
+# 使用：在 infra/prod 下准备 .env，然后 bash deploy.sh <tag>（拉取 CI 构建的镜像并滚动替换 API，见 P1-07 第 9 节）。
+# api、caddy 镜像在推送 v* tag 时由 GitHub Actions 构建并推送到 GHCR；IMAGE_TAG 由 deploy.sh 写入 .env，等于 git tag。
 # build 段保留给 deploy.sh --build：CI 不可用时在服务器上本地构建。
 # 数据库、Redis 和 MinIO 只在 Compose 网络内可达；只有 Caddy 发布宿主机端口。
 name: im-mall-prod
@@ -15,7 +15,7 @@ x-api-build: &api-build
   build:
     context: ../..
     dockerfile: infra/prod/api.Dockerfile
-  image: &api-image ${IMAGE_REGISTRY:-ghcr.io/jeffhuien}/im-mall-api:${IMAGE_TAG:-main}
+  image: &api-image ${IMAGE_REGISTRY:-ghcr.io/jeffhuien}/im-mall-api:${IMAGE_TAG:?先用 deploy.sh 部署一个版本}
 
 x-mksaas-build: &mksaas-build
   build:
@@ -34,7 +34,7 @@ services:
       dockerfile: infra/prod/web-caddy.Dockerfile
       args:
         VITE_MALL_URL: ${MALL_PUBLIC_URL}
-    image: ${IMAGE_REGISTRY:-ghcr.io/jeffhuien}/im-mall-caddy:${IMAGE_TAG:-main}
+    image: ${IMAGE_REGISTRY:-ghcr.io/jeffhuien}/im-mall-caddy:${IMAGE_TAG:?先用 deploy.sh 部署一个版本}
     restart: unless-stopped
     environment:
       MAIN_ADDRESS: ${MAIN_ADDRESS}
