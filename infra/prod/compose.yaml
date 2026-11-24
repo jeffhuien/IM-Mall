@@ -1,5 +1,7 @@
 # P1 生产部署：单机 Docker Compose + Caddy（docs/design/P1-07-部署.md）。
-# 使用：在 infra/prod 下准备 .env，然后 ./deploy.sh。
+# 使用：在 infra/prod 下准备 .env，然后 bash deploy.sh（拉取 CI 构建的镜像并滚动替换 API，见 P1-07 第 9 节）。
+# api、caddy 镜像由 GitHub Actions 构建并推送到 GHCR；标签 IMAGE_TAG 由 deploy.sh 设置为 sha-<7 位提交号>。
+# build 段保留给 deploy.sh --build：CI 不可用时在服务器上本地构建。
 # 数据库、Redis 和 MinIO 只在 Compose 网络内可达；只有 Caddy 发布宿主机端口。
 name: im-mall-prod
 
@@ -13,7 +15,7 @@ x-api-build: &api-build
   build:
     context: ../..
     dockerfile: infra/prod/api.Dockerfile
-  image: im-mall-api:${IMAGE_TAG:-latest}
+  image: &api-image ${IMAGE_REGISTRY:-ghcr.io/jeffhuien}/im-mall-api:${IMAGE_TAG:-main}
 
 x-mksaas-build: &mksaas-build
   build:
@@ -22,7 +24,8 @@ x-mksaas-build: &mksaas-build
     args:
       NEXT_PUBLIC_BASE_URL: ${MALL_PUBLIC_URL}
       NEXT_PUBLIC_DEMO_WEBSITE: "false"
-  image: im-mall-mksaas:${IMAGE_TAG:-latest}
+  # 商城镜像不在 CI 里构建（mall profile 默认不启用），启用时 deploy.sh 在服务器上构建。
+  image: &mksaas-image im-mall-mksaas:${MKSAAS_IMAGE_TAG:-latest}
 
 services:
   caddy:
@@ -31,7 +34,7 @@ services:
       dockerfile: infra/prod/web-caddy.Dockerfile
       args:
         VITE_MALL_URL: ${MALL_PUBLIC_URL}
-    image: im-mall-caddy:${IMAGE_TAG:-latest}
+    image: ${IMAGE_REGISTRY:-ghcr.io/jeffhuien}/im-mall-caddy:${IMAGE_TAG:-main}
     restart: unless-stopped
     environment:
       MAIN_ADDRESS: ${MAIN_ADDRESS}
@@ -58,9 +61,12 @@ services:
         required: false
     logging: *logging
 
+  # 滚动替换（deploy.sh）时会短暂有两个 api 容器同时运行，所以不能设 container_name 或发布宿主机端口。
   api:
     <<: *api-build
     restart: unless-stopped
+    # 停止时先让 uvicorn 优雅退出（处理完进行中的请求、关闭 WebSocket），超时后才强杀。
+    stop_grace_period: 30s
     env_file:
       - path: .env
         required: false
@@ -93,7 +99,7 @@ services:
     logging: *logging
 
   api-migrate:
-    image: im-mall-api:${IMAGE_TAG:-latest}
+    image: *api-image
     env_file:
       - path: .env
         required: false
@@ -113,7 +119,7 @@ services:
     logging: *logging
 
   api-seed:
-    image: im-mall-api:${IMAGE_TAG:-latest}
+    image: *api-image
     profiles: ["seed"]
     env_file:
       - path: .env
@@ -241,7 +247,7 @@ services:
     logging: *logging
 
   mksaas-migrate:
-    image: im-mall-mksaas:${IMAGE_TAG:-latest}
+    image: *mksaas-image
     profiles: ["mall"]
     env_file:
       - path: .env
@@ -256,7 +262,7 @@ services:
     logging: *logging
 
   mksaas-seed:
-    image: im-mall-mksaas:${IMAGE_TAG:-latest}
+    image: *mksaas-image
     profiles: ["seed"]
     env_file:
       - path: .env

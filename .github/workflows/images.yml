@@ -1,0 +1,61 @@
+# 构建生产镜像并推送到 GHCR（docs/design/P1-07-部署.md 第 9 节）。
+# 服务器只拉镜像、不构建：git pull 后 bash infra/prod/deploy.sh 会按当前提交拉取 sha-<7 位提交号> 的镜像。
+# 每个 main 提交都构建（文档提交也构建，缓存命中很快），保证服务器的 HEAD 总有对应镜像。
+name: images
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: images-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: im-mall-api
+            dockerfile: infra/prod/api.Dockerfile
+          - name: im-mall-caddy
+            dockerfile: infra/prod/web-caddy.Dockerfile
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/${{ matrix.name }}
+          tags: |
+            type=sha,prefix=sha-,format=short
+            type=raw,value=main
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          # Web 的商城地址是构建时变量；改了服务器的 MALL_PUBLIC_URL，要同步改仓库变量 MALL_PUBLIC_URL。
+          build-args: |
+            VITE_MALL_URL=${{ vars.MALL_PUBLIC_URL || 'https://153.75.245.12:8081' }}
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
