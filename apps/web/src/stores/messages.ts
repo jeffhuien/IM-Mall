@@ -201,9 +201,40 @@ export const useMessagesStore = defineStore("messages", () => {
     return task;
   }
 
-  /** 重新连上 Socket 后，对所有打开过的会话补齐；一个会话失败不影响其他会话。 */
-  async function catchUpAll() {
+  /**
+   * 重新连上 Socket 后：对 keepId（当前打开的会话）补齐；其他已加载的会话丢掉缓存，下次打开时重新加载最新一页，
+   * 这样能看到断线期间的撤回（docs/design/P2-04 第 5 节，按 seq 补齐拿不到旧消息的变化）。
+   * 有未确认消息的、只读的会话保留并补齐。一个会话失败不影响其他会话。
+   */
+  async function catchUpAll(keepId: string | null = null) {
+    for (const [id, conv] of Object.entries(byConversation.value)) {
+      if (id !== keepId && conv.status === "ready" && !conv.readOnly && conv.pending.length === 0) delete byConversation.value[id];
+    }
     await Promise.allSettled(Object.keys(byConversation.value).map(id => catchUp(id)));
+  }
+
+  /** 消息被撤回（实时事件或自己撤回成功）：已加载的同 id 消息整条替换；没加载到的不处理。 */
+  function applyRecall(message: Message) {
+    const conv = byConversation.value[message.conversationId];
+    const index = conv ? conv.messages.findIndex(item => item.id === message.id) : -1;
+    if (conv && index >= 0) conv.messages[index] = message;
+  }
+
+  /**
+   * 撤回一条消息（docs/design/P2-04 6.2 节）。409000（已经撤回）时取回这条消息的最新状态，按成功处理；
+   * 其他错误抛给调用方显示。
+   */
+  async function recall(conversationId: string, message: Message) {
+    let updated: Message | undefined;
+    try {
+      updated = await api.recallMessage(conversationId, message.id);
+    } catch (error) {
+      if (!(error instanceof api.ApiError && error.code === api.ErrorCode.CONFLICT)) throw error;
+      updated = (await api.listMessages(conversationId, { after: message.seq - 1, limit: 1 })).rows.find(item => item.id === message.id);
+    }
+    if (!updated) return;
+    applyRecall(updated);
+    useConversationsStore().applyRecall(updated);
   }
 
   /** 新消息：实时事件和自己发送成功的消息都走这里。 */
@@ -315,5 +346,5 @@ export const useMessagesStore = defineStore("messages", () => {
     delete byConversation.value[conversationId];
   }
 
-  return { byConversation, stateOf, open, loadOlder, catchUp, catchUpAll, receive, send, sendAttachment, retry, discard, freeze, forget };
+  return { byConversation, stateOf, open, loadOlder, catchUp, catchUpAll, receive, applyRecall, recall, send, sendAttachment, retry, discard, freeze, forget };
 });

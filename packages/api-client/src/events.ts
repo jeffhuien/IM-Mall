@@ -58,6 +58,8 @@ export interface RealtimeErrorPayload {
 export interface ServerEventPayloads extends FriendEventPayloads, PresenceEventPayloads, ConversationEventPayloads {
   /** 会话中的新消息，投递给全部成员（发送连接除外，它从 ack 拿到这条消息）。 */
   "message.created": Message;
+  /** 消息被撤回（docs/design/P2-04 第 5 节），投递给全部成员（含撤回者）：撤回后的形态，content 为空、file 为 null。 */
+  "message.recalled": Message;
   error: RealtimeErrorPayload;
 }
 

@@ -66,3 +66,37 @@ export function dayKeyOf(iso: string): string {
 export function messageLength(text: string): number {
   return [...text.replace(/\r\n?/g, "\n").trim()].length;
 }
+
+// ---------- 消息撤回（docs/design/P2-04） ----------
+
+/** 发送者撤回自己消息的时限，与服务端相同。客户端只用它决定是否显示“撤回”，服务端是最终判断。 */
+export const RECALL_WINDOW_MS = 2 * 60 * 1000;
+
+export interface RecallCheck {
+  conversationType: "direct" | "group";
+  myId: string;
+  myRole: "owner" | "admin" | "member";
+  /** 自己在群里被禁言（被禁言时不能撤回，P2-04 第 10 节 Q2）。 */
+  muted: boolean;
+  senderId: string;
+  /** 发送者当前的角色；已不在群里时为 undefined，按普通成员处理。 */
+  senderRole: "owner" | "admin" | "member" | undefined;
+  createdAt: string;
+  now: number;
+}
+
+/** 是否显示“撤回”（P2-04 1.1 节，与后端 recall_denied 一致）。 */
+export function canRecall(c: RecallCheck): boolean {
+  const group = c.conversationType === "group";
+  if (group && c.muted) return false;
+  if (c.senderId === c.myId && c.now - Date.parse(c.createdAt) <= RECALL_WINDOW_MS) return true;
+  if (!group) return false;
+  return c.myRole === "owner" || (c.myRole === "admin" && (c.senderRole ?? "member") === "member");
+}
+
+/** 撤回提示（P2-04 6.1 节）：消息区与会话列表共用。 */
+export function recallText(myId: string, sender: { id: string; name: string }, recaller: { id: string; name: string }): string {
+  if (recaller.id === myId) return sender.id === myId ? "你撤回了一条消息" : `你撤回了 ${sender.name} 的一条消息`;
+  if (recaller.id === sender.id) return `${recaller.name} 撤回了一条消息`;
+  return `${recaller.name} 撤回了${sender.id === myId ? "你" : ` ${sender.name} `}的一条消息`;
+}

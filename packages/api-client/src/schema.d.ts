@@ -516,6 +516,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/conversations/{conversationId}/messages/{messageId}/recall": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Recall Message
+         * @description 撤回一条消息，返回撤回后的形态（content 为空，file 为 null，recall 有值）。
+         *
+         *     发送者可以撤回自己 2 分钟内的消息；群聊中群主可以撤回任何消息，管理员可以撤回普通成员的消息，
+         *     不受时间限制；被禁言时不能撤回。超时、无权限或被禁言 403000，已撤回 409000，
+         *     不是成员或消息不存在 404000。全部成员收到 message.recalled。
+         */
+        post: operations["recall_message_api_v1_conversations__conversationId__messages__messageId__recall_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/uploads": {
         parameters: {
             query?: never;
@@ -832,6 +856,22 @@ export interface components {
              */
             code: number;
             data?: components["schemas"]["MemberOut"] | null;
+            /**
+             * Msg
+             * @default ok
+             */
+            msg: string;
+            /** Requestid */
+            requestId: string;
+        };
+        /** ApiResponse[MessageOut] */
+        ApiResponse_MessageOut_: {
+            /**
+             * Code
+             * @default 0
+             */
+            code: number;
+            data?: components["schemas"]["MessageOut"] | null;
             /**
              * Msg
              * @default ok
@@ -1397,6 +1437,7 @@ export interface components {
             file: components["schemas"]["FileOut"] | null;
             /** Createdat */
             createdAt: string;
+            recall: components["schemas"]["MessageRecall"] | null;
         };
         /**
          * MessagePreview
@@ -1417,6 +1458,19 @@ export interface components {
             content: string;
             /** Createdat */
             createdAt: string;
+            /** Recalledby */
+            recalledBy: string | null;
+            /** Recalledbyname */
+            recalledByName: string | null;
+        };
+        /**
+         * MessageRecall
+         * @description 消息的撤回信息（docs/design/P2-04 4.1 节）。
+         */
+        MessageRecall: {
+            by: components["schemas"]["UserBrief"];
+            /** At */
+            at: string;
         };
         /**
          * MessageType
@@ -2931,6 +2985,74 @@ export interface operations {
             };
             /** @description 404000 资源不存在 */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 422000 请求参数不正确 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    recall_message_api_v1_conversations__conversationId__messages__messageId__recall_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                conversationId: string;
+                messageId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_MessageOut_"];
+                };
+            };
+            /** @description 401000 请先登录；401001 登录已过期；401002 登录凭证无效 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 403000 无权访问 */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 404000 资源不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 409000 资源状态冲突 */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

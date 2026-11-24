@@ -32,6 +32,8 @@ export type ConversationSummary = Schemas["ConversationSummary"];
 export type ConversationDetail = Schemas["ConversationDetail"];
 export type MessagePreview = Schemas["MessagePreview"];
 export type Message = Schemas["MessageOut"];
+/** 撤回者与撤回时间；消息已撤回时有值（docs/design/P2-04 4.1 节）。 */
+export type MessageRecall = Schemas["MessageRecall"];
 export type MessagePage = Schemas["CursorData_MessageOut_"];
 export type ReadState = Schemas["ReadState"];
 /** 会话成员：公开资料加上群角色与禁言状态（docs/design/P2-03 4.1 节）。 */
