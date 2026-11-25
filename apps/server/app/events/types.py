@@ -11,6 +11,7 @@ from uuid import UUID
 from pydantic import BaseModel
 
 from app.core.schemas import ApiModel, UtcDatetime
+from app.modules.conversations.models import MemberRole
 from app.modules.messages.models import MessageType
 
 
@@ -19,6 +20,10 @@ class EventType(StrEnum):
     OPS_PING = "ops.ping"
     # 新消息（P3-02）：所有类型都写；缩略图、提及（P3-03）、AI 机器人（P3-06）共用。
     MESSAGE_CREATED = "message.created"
+    # 群管理（P3-04）：生成通知。
+    GROUP_MEMBERS_ADDED = "group.members_added"
+    GROUP_MEMBER_REMOVED = "group.member_removed"
+    GROUP_MEMBER_UPDATED = "group.member_updated"
 
 
 class EventPayload(ApiModel):
@@ -39,9 +44,38 @@ class MessageCreated(EventPayload):
     type: MessageType
 
 
+class GroupMembersAdded(EventPayload):
+    """被拉进群：邀请，或建群时的初始成员（不含创建者）。"""
+
+    conversation_id: UUID
+    operator_id: UUID
+    user_ids: list[UUID]
+
+
+class GroupMemberRemoved(EventPayload):
+    """被他人移出群；自己退群不写。"""
+
+    conversation_id: UUID
+    operator_id: UUID
+    user_id: UUID
+
+
+class GroupMemberUpdated(EventPayload):
+    """角色或禁言有变化；没变的字段为 None。"""
+
+    conversation_id: UUID
+    operator_id: UUID
+    user_id: UUID
+    role: MemberRole | None = None
+    muted: bool | None = None
+
+
 PAYLOADS: dict[EventType, type[EventPayload]] = {
     EventType.OPS_PING: PingPayload,
     EventType.MESSAGE_CREATED: MessageCreated,
+    EventType.GROUP_MEMBERS_ADDED: GroupMembersAdded,
+    EventType.GROUP_MEMBER_REMOVED: GroupMemberRemoved,
+    EventType.GROUP_MEMBER_UPDATED: GroupMemberUpdated,
 }
 
 

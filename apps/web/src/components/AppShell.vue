@@ -20,6 +20,10 @@ const refreshFriends = () => friendsStore.refresh();
 const sizes = WINDOW_SIZES;
 
 const online = computed(() => !disconnected.value);
+// 通知中心（docs/design/P3-04）：功能开关与未读数在连接建立后由 socket store 刷新；这里再取一次，首屏就有角标。
+const notifications = useNotificationsStore();
+const { enabled: notificationsEnabled, unreadCount: notificationUnread, panelOpen: notificationsOpen } = storeToRefs(notifications);
+onMounted(() => void notifications.refresh());
 const onProfile = computed(() => route.path === "/profile");
 
 const nav = computed(() => [
@@ -72,6 +76,20 @@ watch(focused, value => {
         </div>
 
         <div class="flex flex-col items-center gap-3">
+          <button
+            v-if="notificationsEnabled"
+            type="button"
+            :aria-label="notificationUnread ? `通知，${notificationUnread} 条未读` : '通知'"
+            title="通知"
+            class="flex h-11 w-11 items-center justify-center rounded-xl transition-colors"
+            :class="notificationsOpen ? 'bg-white/15 text-white' : 'text-primary-200 hover:bg-white/10 hover:text-white'"
+            @click="notificationsOpen = !notificationsOpen"
+          >
+            <el-badge :value="notificationUnread" :max="99" :hidden="!notificationUnread">
+              <el-icon :size="22"><bell></bell></el-icon>
+            </el-badge>
+          </button>
+
           <el-popover placement="right-end" :width="300" trigger="click">
             <template #reference>
               <button type="button" aria-label="显示尺寸" title="显示尺寸" class="flex h-11 w-11 items-center justify-center rounded-xl text-primary-200 transition-colors hover:bg-white/10 hover:text-white">
@@ -136,6 +154,7 @@ watch(focused, value => {
       </nav>
 
       <slot></slot>
+      <notification-panel v-if="notificationsEnabled"></notification-panel>
     </div>
   </div>
 </template>

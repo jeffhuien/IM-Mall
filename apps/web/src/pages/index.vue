@@ -515,6 +515,39 @@ async function loadOlder() {
   box.scrollTop = box.scrollHeight - previousHeight;
 }
 
+// ---------- 从 @ 通知定位到消息（docs/design/P3-04 Q2） ----------
+const JUMP_MAX_PAGES = 20;
+const notificationsStore = useNotificationsStore();
+/** 刚定位到的消息：短暂高亮。 */
+const flashId = ref<string | null>(null);
+watch(
+  () => [notificationsStore.jumpTarget, activeId.value, thread.value.status] as const,
+  async ([target, id, status]) => {
+    if (!target || target.conversationId !== id || status !== "ready") return;
+    notificationsStore.jumpTarget = null;
+    // 消息还没加载时向上逐页加载，直到出现它；不改消息 store 的连续区间。
+    for (let page = 0; page < JUMP_MAX_PAGES && thread.value.hasMoreBefore && !thread.value.messages.some(m => m.id === target.messageId); page++) {
+      try {
+        await messagesStore.loadOlder(id);
+      } catch {
+        break;
+      }
+    }
+    await nextTick();
+    // 打开会话时会先滚到底部，等它完成再滚到目标消息。
+    requestAnimationFrame(() => {
+      const el = msgBox.value?.querySelector(`[data-message-id="${target.messageId}"]`);
+      if (!el) return;
+      el.scrollIntoView?.({ block: "center" });
+      flashId.value = target.messageId;
+      setTimeout(() => {
+        if (flashId.value === target.messageId) flashId.value = null;
+      }, 2000);
+    });
+  },
+  { flush: "post" },
+);
+
 function retry(row: Row) {
   if (row.kind === "msg" && row.clientMessageId && activeId.value) messagesStore.retry(activeId.value, row.clientMessageId);
 }
@@ -1013,7 +1046,7 @@ watch(focused, value => {
               </div>
 
               <!-- 消息：正文一律按纯文本显示，保留换行，不使用 v-html -->
-              <div v-else class="msg-row flex items-start gap-2.5" :class="row.mine ? 'flex-row-reverse' : ''">
+              <div v-else class="msg-row flex items-start gap-2.5 rounded-[14px] transition-shadow duration-500" :class="[row.mine ? 'flex-row-reverse' : '', row.message && flashId === row.message.id ? 'shadow-[0_0_0_3px_rgba(245,158,11,.45)]' : '']" :data-message-id="row.message?.id">
                 <span class="flex h-9 w-9 flex-none items-center justify-center overflow-hidden rounded-full text-xs font-bold" :class="row.avatarClass" aria-hidden="true"><img v-if="row.avatarUrl" :src="row.avatarUrl" alt="" class="h-full w-full object-cover" /><template v-else>{{ row.initial }}</template></span>
 
                 <div class="flex min-w-0 max-w-[78%] flex-col gap-1" :class="row.mine ? 'items-end' : 'items-start'">

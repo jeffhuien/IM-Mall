@@ -17,6 +17,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import Settings
 from app.core.error_codes import ErrorCode
 from app.core.errors import AppError
+from app.events.outbox import Outbox
+from app.events.types import (
+    EventType,
+    GroupMemberRemoved,
+    GroupMembersAdded,
+    GroupMemberUpdated,
+)
 from app.modules.conversations import service
 from app.modules.conversations.models import (
     Conversation,
@@ -143,6 +150,7 @@ async def add_members(
     conversation_id: UUID,
     requested_ids: Sequence[UUID],
     now: datetime,
+    outbox: Outbox | None = None,
 ) -> list[MemberOut]:
     """2.2 节：任何成员都可以邀请自己的好友。返回本次新加入的成员；自己和已在群里的人被忽略。"""
     action = GroupAction.INVITE
@@ -187,6 +195,15 @@ async def add_members(
         ConversationMember(conversation_id=conversation_id, user_id=uid, joined_at=now)
         for uid in first_index
     )
+    if outbox is not None:
+        outbox.add(
+            db,
+            EventType.GROUP_MEMBERS_ADDED,
+            GroupMembersAdded(
+                conversation_id=conversation_id, operator_id=me, user_ids=list(first_index)
+            ),
+            now=now,
+        )
     await db.commit()
     logger.info(
         "group_members_added conversation_id=%s operator_id=%s count=%s",
@@ -211,6 +228,7 @@ async def update_member(
     conversation_id: UUID,
     target_id: UUID,
     body: UpdateMember,
+    outbox: Outbox | None = None,
 ) -> MemberOut:
     """2.5 节：设置/取消管理员、转让群主、禁言/解除。任一权限不满足就整个请求拒绝，不做部分修改。"""
     action = "update_member"
@@ -235,7 +253,22 @@ async def update_member(
             raise await _reject(db, conversation_id, me, GroupAction.MUTE, "forbidden")
         new_muted = body.muted
 
-    changed = role_changed or new_muted != target.muted
+    muted_changed = new_muted != target.muted
+    changed = role_changed or muted_changed
+    # 通知被操作的人（docs/design/P3-04 第 2 节）；对自己的操作不通知。
+    if outbox is not None and changed and target_id != me:
+        outbox.add(
+            db,
+            EventType.GROUP_MEMBER_UPDATED,
+            GroupMemberUpdated(
+                conversation_id=conversation_id,
+                operator_id=me,
+                user_id=target_id,
+                role=new_role if role_changed else None,
+                # 升为管理员、群主时自动解除的禁言不单独通知；降为普通成员同时禁言则两条都发。
+                muted=new_muted if muted_changed and new_role == MemberRole.MEMBER else None,
+            ),
+        )
     if new_role == MemberRole.OWNER and role_changed:
         mine.role = MemberRole.MEMBER
     target.role = new_role
@@ -267,6 +300,7 @@ async def remove_member(
     me: UUID,
     conversation_id: UUID,
     target_id: UUID,
+    outbox: Outbox | None = None,
 ) -> None:
     """2.4 节：target 是自己时为退群（群主须先转让）；对方已不是成员时按幂等返回。"""
     leaving = target_id == me
@@ -289,6 +323,12 @@ async def remove_member(
             ConversationMember.user_id == target_id,
         )
     )
+    if outbox is not None and not leaving:
+        outbox.add(
+            db,
+            EventType.GROUP_MEMBER_REMOVED,
+            GroupMemberRemoved(conversation_id=conversation_id, operator_id=me, user_id=target_id),
+        )
     await db.commit()
     logger.info(
         "group_member_removed conversation_id=%s operator_id=%s user_id=%s left=%s",

@@ -7,6 +7,7 @@ type Friend = components["schemas"]["Friend"];
 type Message = components["schemas"]["MessageOut"];
 type ConversationSummary = components["schemas"]["ConversationSummary"];
 type ReadState = components["schemas"]["ReadState"];
+type Notification = components["schemas"]["NotificationOut"];
 
 // ---- 好友（P1-03） ----
 
@@ -60,6 +61,10 @@ export interface ServerEventPayloads extends FriendEventPayloads, PresenceEventP
   "message.created": Message;
   /** 消息被撤回（docs/design/P2-04 第 5 节），投递给全部成员（含撤回者）：撤回后的形态，content 为空、file 为 null。 */
   "message.recalled": Message;
+  /** 新通知（docs/design/P3-04 5.3 节），只发给接收者；unreadCount 为生成后的未读数。 */
+  "notification.created": { notification: Notification; unreadCount: number };
+  /** 自己在某处把通知标为已读：ids 为 null 表示全部已读。用于多标签页同步。 */
+  "notification.read": { ids: string[] | null; unreadCount: number };
   error: RealtimeErrorPayload;
 }
 

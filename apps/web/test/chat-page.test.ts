@@ -7,6 +7,7 @@ import { useAuthStore } from "../src/stores/auth";
 import { useConversationsStore } from "../src/stores/conversations";
 import { useFriendsStore } from "../src/stores/friends";
 import { useMessagesStore } from "../src/stores/messages";
+import { useNotificationsStore } from "../src/stores/notifications";
 import { useSocketStore } from "../src/stores/socket";
 
 const ALICE = { id: "019a6b0e-0000-7000-8000-000000000001", username: "alice", displayName: "Alice", avatarUrl: null };
@@ -833,5 +834,23 @@ describe("@提及（P3-03）", () => {
     await flushPromises();
     expect(mocks.api.getConversation).toHaveBeenLastCalledWith("c3");
     expect(c3().mentionedMe).toBe(false);
+  });
+});
+
+describe("从 @ 通知定位到消息（P3-04）", () => {
+  it("目标消息不在已加载的范围时向上加载历史，然后高亮它", async () => {
+    setup([GROUP]);
+    // 最新一页是 30、31；向上翻一页得到 5、6（目标）；补齐（after）没有更新的消息。
+    mocks.api.listMessages.mockImplementation(async (_id: string, params?: { before?: number; after?: number }) => {
+      if (params?.before) return { rows: [message(5, { content: "@Alice 目标" }), message(6)], hasMore: false, nextCursor: null };
+      if (params?.after) return { rows: [], hasMore: false, nextCursor: null };
+      return { rows: [message(30), message(31)], hasMore: true, nextCursor: "30" };
+    });
+    useNotificationsStore().jumpTarget = { conversationId: "c1", messageId: "m5", seq: 5 };
+    await mountPage("?c=c1");
+
+    await vi.waitFor(() => expect(document.querySelector('[data-message-id="m5"]')!.className).toContain("shadow-[0_0_0_3px"));
+    expect(mocks.api.listMessages).toHaveBeenCalledWith("c1", expect.objectContaining({ before: 30 }));
+    expect(useNotificationsStore().jumpTarget).toBeNull();
   });
 });

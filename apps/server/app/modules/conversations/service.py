@@ -8,7 +8,7 @@
 
 import logging
 from collections.abc import Sequence
-from datetime import datetime
+from datetime import UTC, datetime
 from uuid import UUID
 
 from sqlalchemy import Select, and_, func, or_, select, update
@@ -21,6 +21,8 @@ from app.core.error_codes import ErrorCode
 from app.core.errors import AppError
 from app.core.rate_limit import SlidingWindowLimiter
 from app.db.ids import new_id
+from app.events.outbox import Outbox
+from app.events.types import EventType, GroupMembersAdded
 from app.modules.conversations.models import (
     Conversation,
     ConversationMember,
@@ -39,6 +41,7 @@ from app.modules.conversations.schemas import (
 from app.modules.friends.models import Friendship
 from app.modules.friends.service import are_friends
 from app.modules.messages.models import Message, MessageMention, MessageType
+from app.modules.notifications import service as notifications
 from app.modules.realtime.publisher import RealtimePublisher, publish, publish_to_users
 from app.modules.users.models import User
 from app.modules.users.schemas import UserBrief
@@ -232,6 +235,7 @@ async def create_group(
     title: str,
     requested_ids: Sequence[UUID],
     now: datetime,
+    outbox: Outbox | None = None,
 ) -> ConversationDetail:
     """创建群聊（2.3 节），成员从自己的好友中选，可以一个都不选。创建后通知其他成员。"""
     me_id = me.id
@@ -274,6 +278,16 @@ async def create_group(
         ConversationMember(conversation_id=conversation.id, user_id=uid, joined_at=now)
         for uid in first_index
     )
+    # 初始成员同样算“被邀请进群”（docs/design/P3-04 Q3）。
+    if outbox is not None and first_index:
+        outbox.add(
+            db,
+            EventType.GROUP_MEMBERS_ADDED,
+            GroupMembersAdded(
+                conversation_id=conversation.id, operator_id=me_id, user_ids=list(first_index)
+            ),
+            now=now,
+        )
     await db.commit()
     _created_log(conversation.id, ConversationType.GROUP, len(first_index) + 1, existed=False)
 
@@ -549,6 +563,12 @@ async def mark_read(
         .values(last_read_seq=target)
     )
     changed = result.rowcount > 0  # type: ignore[attr-defined]
+    # 范围内的 @ 通知一并已读（docs/design/P3-04 5.2 节）：正在看群聊时被 @ 不会一直挂着未读。
+    read_mentions = (
+        await notifications.mark_mentions_read(db, me, conversation_id, target, datetime.now(UTC))
+        if changed
+        else []
+    )
     await db.commit()
 
     # 没有推进时（已经读过更后面的），以库里的值为准；提交后的新快照能读到别的请求写入的位置。
@@ -571,4 +591,5 @@ async def mark_read(
     if changed:
         payload = state.model_dump(mode="json", by_alias=True)
         await publish(realtime, me, EVENT_CONVERSATION_READ, payload)
+        await notifications.publish_mentions_read(db, realtime, me, read_mentions)
     return state

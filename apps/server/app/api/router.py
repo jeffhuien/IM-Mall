@@ -12,6 +12,7 @@ from app.modules.files.router import router as files_router
 from app.modules.friends.router import router as friends_router
 from app.modules.integrations.mksaas.router import router as mksaas_router
 from app.modules.messages.router import router as messages_router
+from app.modules.notifications.router import router as notifications_router
 from app.modules.operations.router import router as operations_router
 from app.modules.users.router import router as users_router
 
@@ -22,6 +23,7 @@ v1_router.include_router(friends_router)
 v1_router.include_router(conversations_router)
 v1_router.include_router(messages_router)
 v1_router.include_router(files_router)
+v1_router.include_router(notifications_router)
 v1_router.include_router(mksaas_router)
 
 api_router = APIRouter(prefix="/api")
