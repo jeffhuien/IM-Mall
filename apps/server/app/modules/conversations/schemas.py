@@ -75,6 +75,8 @@ class ConversationSummary(ApiModel):
     unread_count: int
     # 自己在群里的角色；私聊为 member（docs/design/P2-03 4.1 节）。
     my_role: MemberRole
+    # 有未读、未撤回的消息 @ 了我（docs/design/P3-03 3.2 节）；读到那条消息后为 false。
+    mentioned_me: bool
 
 
 class MemberOut(UserBrief):

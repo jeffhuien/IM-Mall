@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { avatarClassOf, canRecall, dayKeyOf, formatClock, formatDayLabel, formatListTime, initialOfName, messageLength, RECALL_WINDOW_MS, type RecallCheck, recallText } from "../src/composables/chat";
+import { avatarClassOf, canRecall, dayKeyOf, formatClock, formatDayLabel, formatListTime, initialOfName, mentionedIds, mentionQuery, mentionSegments, messageLength, RECALL_WINDOW_MS, type RecallCheck, recallText } from "../src/composables/chat";
 
 // 固定“现在”为本地时间 2026-11-11 12:00，避免依赖运行时的时区与日期。
 const NOW = new Date(2026, 10, 11, 12, 0, 0);
@@ -85,5 +85,41 @@ describe("recallText", () => {
     expect(recallText("me", bob, bob)).toBe("Bob 撤回了一条消息");
     expect(recallText("me", carol, bob)).toBe("Bob 撤回了 Carol 的一条消息");
     expect(recallText("me", me, bob)).toBe("Bob 撤回了你的一条消息");
+  });
+});
+
+describe("@提及（P3-03）", () => {
+  const BOB = { id: "b", name: "Bob" };
+  const BO = { id: "o", name: "Bo" };
+  const DOT = { id: "d", name: "A.B (测试)" };
+
+  it("mentionSegments：长名字优先，多个提及，没有对应成员的 @ 保持为文字", () => {
+    expect(mentionSegments("@Bob 和 @Bo 好，@Carol 呢", [BO, BOB])).toEqual([
+      { text: "@Bob", target: BOB },
+      { text: " 和 ", target: null },
+      { text: "@Bo", target: BO },
+      { text: " 好，@Carol 呢", target: null },
+    ]);
+    expect(mentionSegments("你好@A.B (测试)!", [DOT])).toEqual([
+      { text: "你好", target: null },
+      { text: "@A.B (测试)", target: DOT },
+      { text: "!", target: null },
+    ]);
+    expect(mentionSegments("没有提及", [BOB])).toEqual([{ text: "没有提及", target: null }]);
+    expect(mentionSegments("", [BOB])).toEqual([]);
+  });
+
+  it("mentionedIds：去重，最多 20 个，“@Bob” 不算提及 Bo", () => {
+    expect(mentionedIds("@Bob @Bob", [BO, BOB])).toEqual(["b"]);
+    const many = Array.from({ length: 25 }, (_, i) => ({ id: "u" + i, name: "U" + String(i).padStart(2, "0") }));
+    expect(mentionedIds(many.map(m => "@" + m.name).join(" "), many)).toHaveLength(20);
+  });
+
+  it("mentionQuery：光标前最近的 @ 到光标之间没有空白", () => {
+    expect(mentionQuery("你好 @Bo", 6)).toEqual({ start: 3, query: "Bo" });
+    expect(mentionQuery("@", 1)).toEqual({ start: 0, query: "" });
+    expect(mentionQuery("@Bob 你好", 8)).toBeNull();
+    expect(mentionQuery("没有", 2)).toBeNull();
+    expect(mentionQuery("@" + "x".repeat(21), 22)).toBeNull();
   });
 });

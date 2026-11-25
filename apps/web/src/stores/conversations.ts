@@ -88,9 +88,12 @@ export const useConversationsStore = defineStore("conversations", () => {
     if (message.seq <= current.lastSeq) return;
     // 自己发的消息：服务端已把自己的已读位置推进到这条，未读清零。
     const mine = message.sender.id === useAuthStore().user?.id;
+    const me = useAuthStore().user?.id;
     upsert({
       ...current,
       unreadCount: mine ? 0 : current.unreadCount + 1,
+      // 有人 @ 我（docs/design/P3-03 4.3 节）；自己发的消息把已读推进到最新，清除。
+      mentionedMe: mine ? false : current.mentionedMe || (!!me && message.mentions.includes(me)),
       lastSeq: message.seq,
       lastMessageAt: message.createdAt,
       lastMessage: {
@@ -107,18 +110,34 @@ export const useConversationsStore = defineStore("conversations", () => {
     });
   }
 
-  /** 消息被撤回（docs/design/P2-04 第 5 节）：是最近一条时把摘要改为撤回形态，未读数不变。 */
+  /**
+   * 消息被撤回（docs/design/P2-04 第 5 节）：是最近一条时把摘要改为撤回形态，未读数不变。
+   * 撤回的是未读消息、且正显示“[有人@我]”时，重新获取摘要：撤回的载荷不带 mentions，
+   * 不知道它原来是否提及了我（P3-03 4.3 节）。
+   */
   function applyRecall(message: Message) {
     const current = conversations.value.find(item => item.id === message.conversationId);
+    if (current?.mentionedMe && message.seq > current.lastSeq - current.unreadCount) refreshMentioned(current.id);
     if (!current?.lastMessage || current.lastMessage.seq !== message.seq || !message.recall) return;
     upsert({ ...current, lastMessage: { ...current.lastMessage, content: "", recalledBy: message.recall.by.id, recalledByName: message.recall.by.displayName } });
   }
 
-  /** 标为已读到最新一条。先清掉本地的未读；请求失败时不提示，下次刷新列表会恢复成服务端的值。 */
+  function refreshMentioned(conversationId: string) {
+    api
+      .getConversation(conversationId)
+      .then(detail => {
+        const current = conversations.value.find(item => item.id === conversationId);
+        if (current) current.mentionedMe = detail.mentionedMe;
+      })
+      .catch(() => {});
+  }
+
+  /** 标为已读到最新一条。先清掉本地的未读与“[有人@我]”；请求失败时不提示，下次刷新列表会恢复成服务端的值。 */
   function markRead(conversationId: string) {
     const current = conversations.value.find(item => item.id === conversationId);
     if (!current?.unreadCount || kickedIds.has(conversationId)) return;
     current.unreadCount = 0;
+    current.mentionedMe = false;
     api.markRead(conversationId, current.lastSeq).catch(() => {});
   }
 
@@ -126,7 +145,10 @@ export const useConversationsStore = defineStore("conversations", () => {
   function readElsewhere(state: ReadState) {
     const current = conversations.value.find(item => item.id === state.conversationId);
     // 按本地的 lastSeq 计算：事件发出之后可能又来了新消息。
-    if (current) current.unreadCount = Math.max(0, current.lastSeq - state.lastReadSeq);
+    if (!current) return;
+    current.unreadCount = Math.max(0, current.lastSeq - state.lastReadSeq);
+    // 读到了最新一条：其中的提及都已读过。没读完时保留，以服务端下次返回的为准。
+    if (current.unreadCount === 0) current.mentionedMe = false;
   }
 
   /** 被拉进新群聊（实时事件 conversation.created），也可能是被移出后重新被邀请。 */

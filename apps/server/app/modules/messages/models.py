@@ -8,7 +8,15 @@ import uuid
 from datetime import datetime
 from enum import StrEnum
 
-from sqlalchemy import BigInteger, CheckConstraint, ForeignKey, String, UniqueConstraint, text
+from sqlalchemy import (
+    BigInteger,
+    CheckConstraint,
+    ForeignKey,
+    Index,
+    String,
+    UniqueConstraint,
+    text,
+)
 from sqlalchemy.dialects.mysql import VARCHAR
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -92,3 +100,28 @@ class Message(Base):
         server_default=text("CURRENT_TIMESTAMP(6)"),
         comment="服务端写入时间（UTC），只用于显示，不用于排序",
     )
+
+
+class MessageMention(Base):
+    """@提及（docs/design/P3-03 第 1 节）：每个被提及的成员一行。
+
+    冗余会话与 seq：会话列表按 (user_id, conversation_id, seq > 已读位置) 走索引判断“有人@我”，
+    只回表检查这几行是否撤回。消息不删除，提及行也不删除；撤回不改这张表。
+    """
+
+    __tablename__ = "message_mentions"
+    __table_args__ = (
+        Index("ix_message_mentions_user_conversation_seq", "user_id", "conversation_id", "seq"),
+        {"comment": "消息中的 @提及：每个被提及的成员一行"},
+    )
+
+    message_id: Mapped[uuid.UUID] = mapped_column(
+        UuidStr, ForeignKey("messages.id"), primary_key=True, comment="提及所在的消息"
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UuidStr, ForeignKey("users.id"), primary_key=True, comment="被提及的成员"
+    )
+    conversation_id: Mapped[uuid.UUID] = mapped_column(
+        UuidStr, comment="冗余：消息所在会话，用于按会话查未读的提及"
+    )
+    seq: Mapped[int] = mapped_column(BigInteger, comment="冗余：消息的 seq，与已读位置比较")

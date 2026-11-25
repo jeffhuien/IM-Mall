@@ -1029,6 +1029,8 @@ export interface components {
             /** Unreadcount */
             unreadCount: number;
             myRole: components["schemas"]["MemberRole"];
+            /** Mentionedme */
+            mentionedMe: boolean;
             /**
              * Creatorid
              * Format: uuid
@@ -1062,6 +1064,8 @@ export interface components {
             /** Unreadcount */
             unreadCount: number;
             myRole: components["schemas"]["MemberRole"];
+            /** Mentionedme */
+            mentionedMe: boolean;
         };
         /**
          * ConversationType
@@ -1448,6 +1452,8 @@ export interface components {
             /** Createdat */
             createdAt: string;
             recall: components["schemas"]["MessageRecall"] | null;
+            /** Mentions */
+            mentions: string[];
         };
         /**
          * MessagePreview

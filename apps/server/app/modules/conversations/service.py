@@ -38,7 +38,7 @@ from app.modules.conversations.schemas import (
 )
 from app.modules.friends.models import Friendship
 from app.modules.friends.service import are_friends
-from app.modules.messages.models import Message, MessageType
+from app.modules.messages.models import Message, MessageMention, MessageType
 from app.modules.realtime.publisher import RealtimePublisher, publish, publish_to_users
 from app.modules.users.models import User
 from app.modules.users.schemas import UserBrief
@@ -288,14 +288,19 @@ async def announce_new_members(
 ) -> None:
     """向新加入的普通成员发 conversation.created（创建群聊、邀请）。
 
-    群聊摘要中只有 myRole、canSend、unreadCount 因人而异；新成员都是未禁言的普通成员，
-    未读数都是 last_seq（刚加入，last_read_seq 为 0），所以共用一份。
+    群聊摘要中只有 myRole、canSend、unreadCount、mentionedMe 因人而异；新成员都是未禁言的普通成员，
+    未读数都是 last_seq（刚加入，last_read_seq 为 0），入群前不可能被 @，所以共用一份。
     """
     if not user_ids:
         return
     summary = ConversationSummary.model_validate(
         detail.model_dump()
-        | {"my_role": MemberRole.MEMBER, "can_send": True, "unread_count": detail.last_seq}
+        | {
+            "my_role": MemberRole.MEMBER,
+            "can_send": True,
+            "unread_count": detail.last_seq,
+            "mentioned_me": False,
+        }
     )
     await publish_to_users(
         realtime,
@@ -396,6 +401,8 @@ async def _summaries(db: AsyncSession, me: UUID, rows: Sequence[_Row]) -> list[C
             )
         )
 
+    mentioned = await _mentioned_me(db, me, [c.id for c, *_ in rows])
+
     summaries = []
     for conversation, message, sender, mine, recaller in rows:
         is_direct = conversation.type == ConversationType.DIRECT
@@ -414,9 +421,38 @@ async def _summaries(db: AsyncSession, me: UUID, rows: Sequence[_Row]) -> list[C
                 can_send=(peer is not None and peer.id in friends) if is_direct else not mine.muted,
                 unread_count=max(0, conversation.last_seq - mine.last_read_seq),
                 my_role=mine.role,
+                mentioned_me=conversation.id in mentioned,
             )
         )
     return summaries
+
+
+async def _mentioned_me(db: AsyncSession, me: UUID, conversation_ids: Sequence[UUID]) -> set[UUID]:
+    """有未读、未撤回的消息 @ 了我的会话（docs/design/P3-03 3.2 节）。
+
+    一次查询：按 (user_id, conversation_id, seq) 索引取已读位置之后的提及，只回表查这几行是否撤回。
+    """
+    if not conversation_ids:
+        return set()
+    result = await db.scalars(
+        select(MessageMention.conversation_id)
+        .distinct()
+        .join(
+            ConversationMember,
+            and_(
+                ConversationMember.conversation_id == MessageMention.conversation_id,
+                ConversationMember.user_id == me,
+            ),
+        )
+        .join(Message, Message.id == MessageMention.message_id)
+        .where(
+            MessageMention.user_id == me,
+            MessageMention.conversation_id.in_(conversation_ids),
+            MessageMention.seq > ConversationMember.last_read_seq,
+            Message.recalled_at.is_(None),
+        )
+    )
+    return set(result)
 
 
 async def list_conversations(db: AsyncSession, me: UUID) -> list[ConversationSummary]:

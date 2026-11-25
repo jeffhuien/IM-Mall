@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { MentionSegment, MentionTarget } from "~/composables/chat";
 import type { PendingAttachment } from "~/stores/messages";
 import { ApiError, type ConversationDetail, type ConversationMember, type ConversationSummary, ErrorCode, type FriendRequest, getConversation, getFileUrl, type MemberUpdate, type Message, type MessageFile, type MessageType } from "@im-mall/api-client";
 import { ElMessageBox, type InputInstance } from "element-plus";
@@ -31,6 +32,10 @@ type Row =
       avatarUrl: string | null;
       type: MessageType;
       content: string;
+      /** 正文按“@昵称”切开的片段（docs/design/P3-03 4.2 节）。 */
+      segments: MentionSegment[];
+      /** 这条消息 @ 了我：整条加浅色底。 */
+      mentionsMe: boolean;
       /** 图片、文件消息引用的文件（docs/design/P2-01 5.3 节）。 */
       file: MessageFile | null;
       meta: string;
@@ -186,6 +191,7 @@ const listRows = computed(() => {
         time: formatListTime(c.lastMessageAt ?? c.createdAt),
         summary: summaryOf(c),
         draftText: c.id !== activeId.value ? drafts[c.id] : "",
+        mentionedMe: c.mentionedMe && c.id !== activeId.value,
         unread: c.unreadCount,
         online: !group && !!c.peer && onlineIds.value.has(c.peer.id),
       };
@@ -228,6 +234,9 @@ const rows = computed<Row[]>(() => {
     out.push({ kind: "day", key: "d-" + key, label: formatDayLabel(iso) });
   };
   const me = user.value;
+  // 被提及的成员按当前昵称匹配正文（P3-03 Q2）；已不在群里的成员没有昵称，不高亮。
+  const nameOf = new Map(members.value.map(m => [m.id, m.displayName]));
+  const targetsOf = (ids: readonly string[]) => ids.flatMap(id => (nameOf.has(id) ? [{ id, name: nameOf.get(id)! }] : []));
   for (const m of thread.value.messages) {
     markDay(m.createdAt, m.id);
     if (m.recall) {
@@ -246,6 +255,8 @@ const rows = computed<Row[]>(() => {
       avatarUrl: m.sender.avatarUrl ?? null,
       type: m.type,
       content: m.content,
+      segments: mentionSegments(m.content, targetsOf(m.mentions)),
+      mentionsMe: m.mentions.includes(myId.value),
       file: m.file,
       meta: formatClock(m.createdAt),
       clientMessageId: null,
@@ -266,6 +277,8 @@ const rows = computed<Row[]>(() => {
       avatarUrl: me?.avatarUrl ?? null,
       type: p.attachment?.kind ?? "text",
       content: p.content,
+      segments: mentionSegments(p.content, targetsOf(p.mentions)),
+      mentionsMe: false,
       file: p.attachment ? pendingFile(p.clientMessageId, p.attachment) : null,
       meta: p.state === "failed" ? (p.error ?? "发送失败") : p.attachment && !p.attachment.fileId ? `上传中 ${p.attachment.progress}%` : "发送中…",
       clientMessageId: p.clientMessageId,
@@ -521,8 +534,14 @@ function send() {
   for (const item of attachments) messagesStore.sendAttachment(id, { kind: item.kind, file: item.file, width: item.width, height: item.height });
   releaseStaged(attachments);
   stagedByConversation[id] = [];
-  if (length.value >= 1) messagesStore.send(id, draft.value.replace(/\r\n?/g, "\n").trim());
+  if (length.value >= 1) {
+    const content = draft.value.replace(/\r\n?/g, "\n").trim();
+    // 群聊：正文中出现“@昵称”的成员（docs/design/P3-03 4.1 节）；私聊不提供 @。
+    const mentions = active.value?.type === "group" ? mentionedIds(content, mentionTargets.value) : [];
+    messagesStore.send(id, content, mentions);
+  }
   draft.value = "";
+  closeMention();
   scrollToBottom();
 }
 
@@ -576,7 +595,9 @@ function setSendMode(value: string) {
 }
 // 输入法组字时的 Enter 只用于确认文字，不发送
 function onKeydown(e: Event | KeyboardEvent) {
-  if (!(e instanceof KeyboardEvent) || e.key !== "Enter" || e.altKey) return;
+  if (!(e instanceof KeyboardEvent)) return;
+  if (mentionKeydown(e)) return;
+  if (e.key !== "Enter" || e.altKey) return;
   const mod = e.ctrlKey || e.metaKey;
   const wantsSend = sendMode.value === "enter" ? !e.shiftKey && !mod : mod;
   if (!wantsSend) return;
@@ -595,6 +616,76 @@ function insertText(text: string) {
     el.focus();
     el.selectionStart = el.selectionEnd = start + text.length;
   });
+}
+
+// ---------- @提及（docs/design/P3-03 4.1 节） ----------
+/** 可以 @ 的成员：当前群聊中除自己以外的成员。 */
+const mentionTargets = computed<MentionTarget[]>(() => members.value.filter(m => m.id !== myId.value).map(m => ({ id: m.id, name: m.displayName })));
+/** 正在输入的“@关键词”；null 表示没有弹出成员列表。 */
+const mentionPick = ref<{ start: number; query: string } | null>(null);
+const mentionIndex = ref(0);
+/** 按 Esc 关掉的那个“@”：继续输入不再弹出，直到输入新的“@”。 */
+let mentionDismissedAt = -1;
+const mentionCandidates = computed(() => {
+  const pick = mentionPick.value;
+  if (!pick) return [];
+  const q = pick.query.toLowerCase();
+  return members.value
+    .filter(m => m.id !== myId.value && (!q || m.displayName.toLowerCase().includes(q) || m.username.toLowerCase().includes(q)))
+    .toSorted((a, b) => a.displayName.localeCompare(b.displayName, "zh-CN"));
+});
+const mentionOpen = computed(() => mentionCandidates.value.length > 0);
+
+function updateMention() {
+  const el = composerRef.value?.textarea;
+  if (active.value?.type !== "group" || !canSend.value || !el) return closeMention();
+  const pick = mentionQuery(draft.value, el.selectionStart);
+  if (!pick || pick.start === mentionDismissedAt) return closeMention();
+  if (pick.start !== mentionPick.value?.start || pick.query !== mentionPick.value.query) mentionIndex.value = 0;
+  mentionPick.value = pick;
+}
+function closeMention() {
+  mentionPick.value = null;
+  mentionIndex.value = 0;
+}
+// 输入后光标位置才更新，等 DOM 更新后再读。
+watch(draft, () => void nextTick(updateMention));
+watch(activeId, () => {
+  mentionDismissedAt = -1;
+  closeMention();
+});
+
+/** 选中一个成员：把“@关键词”替换为“@昵称 ”，光标移到空格之后。 */
+function pickMention(member: { displayName: string }) {
+  const pick = mentionPick.value;
+  const el = composerRef.value?.textarea;
+  if (!pick || !el) return;
+  const text = "@" + member.displayName + " ";
+  const end = el.selectionStart;
+  draft.value = draft.value.slice(0, pick.start) + text + draft.value.slice(end);
+  closeMention();
+  void nextTick(() => {
+    el.focus();
+    el.selectionStart = el.selectionEnd = pick.start + text.length;
+  });
+}
+
+/** 成员列表打开时接管上下键、回车、Tab 与 Esc；返回 true 表示已处理。 */
+function mentionKeydown(e: KeyboardEvent): boolean {
+  if (!mentionOpen.value || e.isComposing || e.keyCode === 229) return false;
+  const count = mentionCandidates.value.length;
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    mentionIndex.value = (mentionIndex.value + (e.key === "ArrowDown" ? 1 : count - 1)) % count;
+  } else if (e.key === "Enter" || e.key === "Tab") {
+    pickMention(mentionCandidates.value[mentionIndex.value]!);
+  } else if (e.key === "Escape") {
+    mentionDismissedAt = mentionPick.value?.start ?? -1;
+    closeMention();
+  } else {
+    return false;
+  }
+  e.preventDefault();
+  return true;
 }
 
 // ---------- 侧边面板 ----------
@@ -817,7 +908,7 @@ watch(focused, value => {
               </span>
               <span class="flex items-center gap-1.5">
                 <span class="min-w-0 flex-1 truncate text-[13px] text-subtle">
-                  <span v-if="c.draftText" class="text-danger">[草稿] </span>{{ c.draftText || c.summary }}
+                  <span v-if="c.draftText" class="text-danger">[草稿] </span><span v-else-if="c.mentionedMe" class="text-danger">[有人@我] </span>{{ c.draftText || c.summary }}
                 </span>
                 <span v-if="c.unread" class="flex h-[18px] min-w-[18px] flex-none items-center justify-center rounded-full bg-danger px-1.5 text-[11px] font-semibold text-white"
                       :aria-label="c.unread + ' 条未读'">{{ c.unread > 99 ? '99+' : c.unread }}</span>
@@ -942,7 +1033,7 @@ watch(focused, value => {
                       </span>
                     </a>
                     <div v-else class="min-w-0 whitespace-pre-wrap break-words px-3.5 py-2.5 text-[15px] leading-relaxed"
-                         :class="row.mine ? (row.status === 'failed' ? 'rounded-[14px_4px_14px_14px] bg-primary-200 text-primary-900' : 'rounded-[14px_4px_14px_14px] bg-primary-600 text-white') : 'rounded-[4px_14px_14px_14px] bg-white shadow-[0_1px_2px_rgba(15,23,42,.06)]'">{{ row.content }}</div>
+                         :class="row.mine ? (row.status === 'failed' ? 'rounded-[14px_4px_14px_14px] bg-primary-200 text-primary-900' : 'rounded-[14px_4px_14px_14px] bg-primary-600 text-white') : row.mentionsMe ? 'rounded-[4px_14px_14px_14px] bg-amber-50 shadow-[0_0_0_1px_rgba(245,158,11,.35)]' : 'rounded-[4px_14px_14px_14px] bg-white shadow-[0_1px_2px_rgba(15,23,42,.06)]'"><template v-for="(seg, i) in row.segments" :key="i"><span v-if="seg.target" class="mention" :class="row.mine ? 'font-semibold' : seg.target.id === myId ? 'font-semibold text-primary-700' : 'text-primary-600'">{{ seg.text }}</span><template v-else>{{ seg.text }}</template></template></div>
 
                     <!-- 发送状态 -->
                     <el-icon v-if="row.status === 'sending'" class="is-loading flex-none text-subtle" aria-label="发送中"><loading></loading></el-icon>
@@ -1035,10 +1126,21 @@ watch(focused, value => {
             </ul>
 
             <!-- 输入框：字数按服务端规则按码点计，不用 maxlength（它按 UTF-16 计，表情符号算 2 个） -->
-            <div class="min-h-0 flex-1 px-1.5">
+            <div class="relative min-h-0 flex-1 px-1.5">
               <label for="composer" class="sr-only">输入消息</label>
               <el-input id="composer" ref="composerRef" v-model="draft" type="textarea" resize="none"
-                        placeholder="输入消息…（可粘贴或拖入图片、文件，点发送后发出）" @keydown="onKeydown" @paste="onPaste"></el-input>
+                        placeholder="输入消息…（可粘贴或拖入图片、文件，点发送后发出）" @keydown="onKeydown" @keyup="updateMention" @click="updateMention" @blur="closeMention" @paste="onPaste"></el-input>
+              <!-- 输入“@”时选择要提及的群成员（docs/design/P3-03 4.1 节） -->
+              <ul v-if="mentionOpen" role="listbox" aria-label="选择要 @ 的成员"
+                  class="absolute bottom-full left-1.5 z-20 mb-1 max-h-60 w-56 overflow-y-auto rounded-lg border bg-white py-1 shadow-lg">
+                <li v-for="(m, i) in mentionCandidates" :key="m.id" role="option" :aria-selected="i === mentionIndex"
+                    class="flex cursor-pointer items-center gap-2 px-3 py-1.5 text-sm" :class="i === mentionIndex ? 'bg-primary-50 text-primary-800' : 'text-ink hover:bg-slate-50'"
+                    @mousedown.prevent="pickMention(m)" @mouseenter="mentionIndex = i">
+                  <span class="flex h-6 w-6 flex-none items-center justify-center rounded-full text-xs" :class="avatarClassOf(m.id)">{{ initialOfName(m.displayName) }}</span>
+                  <span class="truncate">{{ m.displayName }}</span>
+                  <span class="ml-auto truncate text-xs text-subtle">{{ m.username }}</span>
+                </li>
+              </ul>
             </div>
 
             <!-- 底部：快捷键提示 + 发送 -->

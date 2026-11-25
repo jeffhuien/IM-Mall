@@ -17,6 +17,8 @@ from app.modules.users.schemas import UserBrief
 __all__ = ["ConversationId"]
 
 CONTENT_MAX = 2000
+# 一条消息最多 @ 的成员数（docs/design/P3-03 2.1 节）。
+MENTIONS_MAX = 20
 _CLIENT_MESSAGE_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
 # 正文允许换行和制表符，其他控制字符（Unicode 类别 Cc）不允许。
 _ALLOWED_CONTROL = frozenset("\n\t")
@@ -71,3 +73,5 @@ class MessageOut(ApiModel):
     created_at: UtcDatetime
     # 已撤回时有值（docs/design/P2-04）；type 保持原值。
     recall: MessageRecall | None
+    # 被 @ 的成员 ID，按发送时的顺序（docs/design/P3-03 3.1 节）；没有提及、已撤回时为 []。
+    mentions: list[UUID]

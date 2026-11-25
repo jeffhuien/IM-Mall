@@ -12,7 +12,12 @@ from pydantic_core import PydanticCustomError
 from app.core.error_codes import ErrorCode
 from app.core.schemas import ApiModel
 from app.modules.messages.models import MessageType
-from app.modules.messages.schemas import ClientMessageId, ConversationId, MessageContent
+from app.modules.messages.schemas import (
+    MENTIONS_MAX,
+    ClientMessageId,
+    ConversationId,
+    MessageContent,
+)
 
 # 图片宽高只用于排版，范围放宽到常见相机与长截图。
 IMAGE_DIMENSION_MAX = 20_000
@@ -45,6 +50,8 @@ class SendMessageEvent(ApiModel):
     file_id: FileId | None = None
     width: Dimension | None = None
     height: Dimension | None = None
+    # 被 @ 的成员（docs/design/P3-03 2.1 节）：只用于文字消息，最多 20 个；服务端按当时的成员过滤。
+    mentions: list[UUID] | None = Field(default=None, max_length=MENTIONS_MAX)
 
     def field_errors(self) -> list[dict[str, str]]:
         """按 type 检查字段组合，返回接口规范 5.3 节的 data.fields；没有错误时为空列表。"""
@@ -53,6 +60,8 @@ class SendMessageEvent(ApiModel):
         def error(field: str, msg: str) -> None:
             errors.append({"field": field, "msg": msg})
 
+        if self.mentions and self.type != MessageType.TEXT:
+            error("mentions", "只有文字消息可以 @成员")
         if self.type == MessageType.TEXT:
             if self.content is None:
                 error("content", "消息不能为空")

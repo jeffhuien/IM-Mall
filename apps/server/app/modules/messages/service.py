@@ -10,6 +10,7 @@ seq 分配：锁定会话行后 last_seq + 1，在同一事务中插入消息。
 """
 
 import logging
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from uuid import UUID
@@ -32,7 +33,12 @@ from app.modules.files.models import File, FilePurpose
 from app.modules.files.schemas import FileOut
 from app.modules.files.service import file_out, mark_attached, prepare_attach
 from app.modules.friends.service import are_friends
-from app.modules.messages.models import UQ_SENDER_CLIENT_MESSAGE_ID, Message, MessageType
+from app.modules.messages.models import (
+    UQ_SENDER_CLIENT_MESSAGE_ID,
+    Message,
+    MessageMention,
+    MessageType,
+)
 from app.modules.messages.schemas import MessageOut, MessageRecall
 from app.modules.users.models import User
 from app.modules.users.schemas import UserBrief
@@ -75,6 +81,7 @@ def message_out(
     sender: UserBrief,
     file: FileOut | None = None,
     recaller: UserBrief | None = None,
+    mentions: Sequence[UUID] = (),
 ) -> MessageOut:
     """消息的返回形态。已撤回的消息（docs/design/P2-04 2.1 节）不返回正文与文件，带上撤回信息；
     调用方对已撤回的消息不必计算 file（不签发地址），传了也会被丢掉。"""
@@ -93,6 +100,8 @@ def message_out(
         file=None if recall else file,
         created_at=message.created_at,
         recall=recall,
+        # 撤回后与正文一起隐藏（docs/design/P3-03 Q3）。
+        mentions=[] if recall else list(mentions),
     )
 
 
@@ -106,7 +115,25 @@ async def message_out_of(
         assert recaller is not None
         return message_out(message, sender, recaller=UserBrief.model_validate(recaller))
     file = await db.get(File, message.file_id) if message.file_id is not None else None
-    return message_out(message, sender, file_out(file, storage, now) if file is not None else None)
+    mentions = (await mentions_of(db, [message.id])).get(message.id, [])
+    return message_out(
+        message, sender, file_out(file, storage, now) if file is not None else None, None, mentions
+    )
+
+
+async def mentions_of(db: AsyncSession, message_ids: Sequence[UUID]) -> dict[UUID, list[UUID]]:
+    """一批消息各自 @ 的成员（docs/design/P3-03 3.1 节），按用户 ID 排序；没有提及的不在结果中。"""
+    if not message_ids:
+        return {}
+    rows = await db.execute(
+        select(MessageMention.message_id, MessageMention.user_id)
+        .where(MessageMention.message_id.in_(message_ids))
+        .order_by(MessageMention.message_id, MessageMention.user_id)
+    )
+    result: dict[UUID, list[UUID]] = {}
+    for message_id, user_id in rows:
+        result.setdefault(message_id, []).append(user_id)
+    return result
 
 
 def _file_used(conversation_id: UUID, sender_id: UUID) -> AppError:
@@ -171,6 +198,7 @@ async def send_message(
     storage: Storage | None = None,
     sender_ip: str | None = None,
     outbox: Outbox | None = None,
+    mentions: Sequence[UUID] | None = None,
 ) -> SendResult:
     """写入一条消息，不负责广播。content 与 client_message_id 已由载荷校验处理过。
 
@@ -178,6 +206,9 @@ async def send_message(
 
     outbox 不为 None 且开启时，新消息在同一事务里写一条 message.created 事件
     （docs/design/P3-02 第 2 节）。
+
+    mentions 是被 @ 的成员（docs/design/P3-03 2.2 节）：在锁内按当时的成员过滤，去掉自己与重复；
+    私聊忽略。
 
     重复的 clientMessageId 返回首次写入的消息（created=False），不分配新的 seq。
     attachment 不为 None 时是图片/文件消息，content 为空字符串：在获取会话行锁之前核对对象并
@@ -269,6 +300,14 @@ async def send_message(
             conversation_id, sender_id, "muted", AppError(ErrorCode.FORBIDDEN, "你已被禁言")
         )
 
+    # 4d. @提及：按锁内读到的成员过滤（与移除成员互斥），去掉自己与重复；私聊不提供 @。
+    mentioned: list[UUID] = []
+    if mentions and conversation.type == ConversationType.GROUP:
+        member_set = set(members)
+        mentioned = [
+            uid for uid in dict.fromkeys(mentions) if uid in member_set and uid != sender_id
+        ]
+
     # 5. 分配 seq 并插入。等锁期间别人可能已用更晚的时间提交，last_message_at 取较大值，不倒退。
     conversation.last_seq += 1
     if conversation.last_message_at is None or conversation.last_message_at < now:
@@ -286,6 +325,15 @@ async def send_message(
         created_at=now,
     )
     db.add(message)
+    db.add_all(
+        MessageMention(
+            message_id=message.id,
+            user_id=uid,
+            conversation_id=conversation_id,
+            seq=message.seq,
+        )
+        for uid in mentioned
+    )
     if outbox is not None:
         outbox.add(
             db,
@@ -345,7 +393,9 @@ async def send_message(
         await storage.remove_quietly(file.tmp_key)
         out_file = file_out(file, storage, now)
     return SendResult(
-        message=message_out(message, sender_brief, out_file), created=True, member_ids=members
+        message=message_out(message, sender_brief, out_file, None, sorted(mentioned)),
+        created=True,
+        member_ids=members,
     )
 
 
@@ -389,6 +439,7 @@ async def list_messages(
         rows.reverse()
 
     signed_at = now or datetime.now(UTC)
+    mentions = await mentions_of(db, [message.id for message, *_ in rows])
     messages = [
         message_out(
             message,
@@ -398,6 +449,7 @@ async def list_messages(
             if file is not None and message.recalled_at is None
             else None,
             UserBrief.model_validate(by) if by is not None else None,
+            mentions.get(message.id, []),
         )
         for message, user, file, by in rows
     ]

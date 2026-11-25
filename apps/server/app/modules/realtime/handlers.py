@@ -221,6 +221,7 @@ async def _send(
             storage=state.storage,
             sender_ip=session.get("client_ip"),
             outbox=state.outbox,
+            mentions=event.mentions,
         )
 
     data = result.message.model_dump(mode="json", by_alias=True)

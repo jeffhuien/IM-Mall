@@ -58,6 +58,7 @@ TABLES_IN_DELETE_ORDER = (
     "email_verification_codes",
     "friend_requests",
     "friendships",
+    "message_mentions",
     "messages",
     "files",
     "conversation_members",
