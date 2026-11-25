@@ -103,7 +103,11 @@ fi
 caddy_id=$(dc ps -q caddy)
 if [ -n "$caddy_id" ]; then
   log "Caddy 热重载配置"
-  dc exec -T caddy caddy reload --config /etc/caddy/Caddyfile
+  # 新 Caddyfile 用到了运行中的容器还没有的环境变量（compose 里新加的）时会加载失败；不中止部署，
+  # 旧配置继续生效，最后一步重建 Caddy 容器时带上新环境变量再加载（约 1～2 秒不可用）。
+  if ! dc exec -T caddy caddy reload --config /etc/caddy/Caddyfile; then
+    echo "警告：热重载失败，沿用旧配置；稍后重建 Caddy 容器时加载新配置。" >&2
+  fi
 fi
 
 log "滚动替换 API"
