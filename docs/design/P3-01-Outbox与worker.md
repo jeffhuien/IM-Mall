@@ -1,11 +1,12 @@
 # P3 技术方案：Outbox 与 worker
 
-- 版本：1.0
+- 版本：1.1
 - 日期：2026-11-25
-- 状态：已确认，实现中
+- 状态：已实现，待验收（本地已按 12.1 节走通）
 - 依据：[P3 PRD](../PRD/P3-异步任务、通知与AI机器人.md) 3.1 节、第 4 节与验收第 1～4 条，决策 D1、D11；[阶段路线](../PRD/01-阶段路线与中间件选型.md) 2.2 节；[P1-04](P1-04-会话消息与实时通信.md)（按成员投递到个人房间、先提交后广播）；[ADR-006](adr/ADR-006-主键使用UUIDv7.md)；[日志规范](../engineering/日志规范.md)；[学习资料第 5 章](../learning/05-消息队列.md)
 - 读者：实现者、代码审阅者
 - 变更记录：
+  - 1.1（2026-11-25）：已按本方案实现（app/events、app/worker、app/scripts/queue.py）。实现时的取舍：生产 RabbitMQ 只限制内存（200MB），磁盘下限保持默认 50MB，服务器磁盘紧张；worker 配置不允许启动时以状态码 2 退出；测试的 mq 夹具每个测试用随机前缀，结束时删除队列。
   - 1.0（2026-11-25）：第 14 节 Q1～Q4 按推荐确认。
   - 0.1（2026-11-25）：首版。
 
@@ -270,7 +271,7 @@ RabbitMQ 管理界面（15672）只绑定本机，需要时通过 SSH 隧道访�
 ## 10. 部署与本地开发
 
 - **本地 compose**（`infra/local/compose.yaml`）：新增 `rabbitmq`，放在 `queue` profile；端口 5672、15672 只绑定 127.0.0.1；账号 `im_mall` / `local-only`。启动：`docker compose -f infra/local/compose.yaml --profile queue up -d --wait`。worker 在本机用 `pnpm dev:worker` 运行，不放进 compose。
-- **生产 compose**：`rabbitmq` 与 `worker` 放在 `queue` profile，默认不启动（D1）。`worker` 用 API 镜像，命令 `python -m app.worker`；RabbitMQ 设置内存上限（`vm_memory_high_watermark.absolute = 200MB`），不对外发布端口。`deploy.sh` 只在启用了 `queue` profile 时于迁移后重建 worker（停旧起新，至少一次投递保证不丢）。本阶段线上不启用，只保证配置能用。
+- **生产 compose**：`rabbitmq` 与 `worker` 放在 `queue` profile，默认不启动（D1）。`worker` 用 API 镜像，命令 `python -m app.worker`；RabbitMQ 设置内存上限（`vm_memory_high_watermark.absolute = 200MB`，[infra/prod/rabbitmq/rabbitmq.conf](../../infra/prod/rabbitmq/rabbitmq.conf)），不对外发布端口。`deploy.sh` 只在启用了 `queue` profile 时于迁移后重建 worker（停旧起新，至少一次投递保证不丢）。本阶段线上不启用，只保证配置能用。
 - **CI**：server job 启动依赖时加上 `rabbitmq`（显式写出服务名时，profile 中的服务也会启动），队列测试与其他测试一起运行（PRD 第 7 节第 4 条）。
 - **测试**：需要 RabbitMQ 的测试加标记 `mq`，与 `db` 一样不可用时失败而不是跳过；每个测试会话用随机前缀，结束时删除创建的交换机和队列。
 - README 与 `.env.example` 补充上述变量和命令。

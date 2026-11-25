@@ -84,6 +84,19 @@ class Settings(BaseSettings):
     # 显式设置区域，签名时不需要访问 MinIO 查询区域。
     storage_region: str = "us-east-1"
 
+    # 异步任务（docs/design/P3-01-Outbox与worker.md）：开启后 API 在业务事务里写 outbox 事件，
+    # 由独立的 worker 进程转发到 RabbitMQ 并消费。关闭时不写 outbox，worker 拒绝启动（P3 PRD D11）。
+    queue_enabled: bool = False
+    # 只有 worker 需要，API 不连 RabbitMQ；如 amqp://im_mall:local-only@127.0.0.1:5672/
+    rabbitmq_url: SecretStr | None = None
+    # 交换机与队列名前缀；测试用随机前缀隔离。
+    queue_prefix: str = Field(default="im", pattern=r"^[a-z][a-z0-9_-]{0,31}$")
+    # 转发器空闲时查询 outbox 的间隔；有积压时连续处理，不等待。
+    outbox_poll_seconds: float = Field(default=1.0, gt=0, le=60)
+    outbox_batch_size: int = Field(default=100, ge=1, le=1000)
+    # worker 每 10 秒更新一次，compose 的 healthcheck 检查它是否在 30 秒内更新过。
+    worker_heartbeat_file: Path = Path("/tmp/im-mall-worker.heartbeat")
+
     # 邮件（注册验证码，见 docs/design/P1-02）。console 只把邮件写入日志，供本地开发；
     # smtp 通过邮箱服务商的 SMTP 服务器发送，如个人 QQ 邮箱（密码填邮箱设置中生成的授权码）。
     mail_backend: Literal["console", "smtp"] = "console"
@@ -166,6 +179,13 @@ class Settings(BaseSettings):
         if len(self.mall_sso_secret.get_secret_value()) < 32:
             raise ValueError("MALL_SSO_SECRET must be at least 32 characters")
         return self
+
+    @field_validator("rabbitmq_url")
+    @classmethod
+    def check_rabbitmq_url(cls, value: SecretStr | None) -> SecretStr | None:
+        if value is not None and not value.get_secret_value().startswith(("amqp://", "amqps://")):
+            raise ValueError("RABBITMQ_URL must start with amqp:// or amqps://")
+        return value
 
     @field_validator("storage_endpoint", "storage_public_url")
     @classmethod

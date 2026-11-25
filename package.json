@@ -6,6 +6,7 @@
   "description": "FastAPI + Vue IM platform with external MKSaas mall integration",
   "scripts": {
     "dev:server": "cd apps/server && uv run watchfiles --filter python app.scripts.dev_server.run app",
+    "dev:worker": "cd apps/server && uv run watchfiles --filter python 'python -m app.worker' app",
     "dev:web": "pnpm --filter @im-mall/web dev",
     "dev:mall": "pnpm --filter @im-mall/mksaas dev",
     "build:web": "pnpm --filter @im-mall/web build",

@@ -81,7 +81,16 @@ else
 fi
 
 log "基础服务"
-dc up -d --wait mysql redis minio
+# 异步任务（queue profile，docs/design/P3-01）启用时 RabbitMQ 也是基础服务。
+queue_enabled=false
+if dc config --services | grep -qx worker; then
+  queue_enabled=true
+fi
+if $queue_enabled; then
+  dc up -d --wait mysql redis minio rabbitmq
+else
+  dc up -d --wait mysql redis minio
+fi
 dc run --rm minio-init
 
 if [ "${SKIP_BACKUP:-}" != 1 ]; then
@@ -145,6 +154,13 @@ else
     docker stop -t 30 "$id" >/dev/null
     docker rm "$id" >/dev/null
   done
+fi
+
+# worker 不做滚动替换：停旧起新，旧进程处理完进行中的消息（20 秒内）再退出；没处理完的由 broker 重投，
+# 至少一次投递 + 幂等消费保证不丢、不重复生效（P3-01 第 10 节）。
+if $queue_enabled; then
+  log "worker"
+  dc up -d --no-deps --wait worker
 fi
 
 log "Caddy"

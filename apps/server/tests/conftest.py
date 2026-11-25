@@ -28,6 +28,8 @@ os.environ.setdefault("STORAGE_ENDPOINT", "http://127.0.0.1:9000")
 os.environ.setdefault("STORAGE_PUBLIC_URL", "http://localhost:5173")
 os.environ.setdefault("STORAGE_ACCESS_KEY", "im-mall-api")
 os.environ.setdefault("STORAGE_SECRET_KEY", "local-only-storage-secret")
+# RabbitMQ（docs/design/P3-01）：只有标记 mq 的测试连接；每个测试用随机前缀隔离队列，结束时删除。
+os.environ.setdefault("RABBITMQ_URL", "amqp://im_mall:local-only@127.0.0.1:5672/")
 
 import pytest  # noqa: E402
 import redis  # noqa: E402
@@ -49,6 +51,8 @@ from app.modules.users.models import User  # noqa: E402
 
 # 先删子表，避免外键阻止删除。
 TABLES_IN_DELETE_ORDER = (
+    "outbox_events",
+    "processed_events",
     "refresh_tokens",
     "auth_sessions",
     "email_verification_codes",
@@ -217,3 +221,13 @@ async def auth_ctx(mailer, redis_client) -> AuthContext:
     ctx = create_auth_context(get_settings(), redis_client)
     ctx.mailer = mailer
     return ctx
+
+
+@pytest.fixture
+async def mq(tmp_path):
+    """需要 RabbitMQ 的测试（标记 mq）：随机前缀的设置、启动的 worker；结束时停止并删除队列。"""
+    from tests.mq import MqEnv
+
+    env = MqEnv(tmp_path)
+    yield env
+    await env.cleanup()
