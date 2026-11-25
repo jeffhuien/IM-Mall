@@ -28,6 +28,13 @@ class FileStatus(StrEnum):
     ATTACHED = "attached"
 
 
+class ThumbnailStatus(StrEnum):
+    """缩略图（docs/design/P3-02 第 3 节）；NULL 表示未处理或不需要（GIF、文件、头像）。"""
+
+    READY = "ready"
+    FAILED = "failed"
+
+
 class File(Base):
     __tablename__ = "files"
     __table_args__ = (
@@ -38,6 +45,11 @@ class File(Base):
         CheckConstraint(
             "(width IS NULL) = (height IS NULL) AND (width IS NULL OR (width > 0 AND height > 0))",
             name="dimensions",
+        ),
+        CheckConstraint(
+            "(thumbnail_status = 'ready') = "
+            "(thumbnail_width IS NOT NULL AND thumbnail_height IS NOT NULL)",
+            name="thumbnail",
         ),
         {"comment": "上传的文件：对象存放在 MinIO，本表记录归属、用途与元数据"},
     )
@@ -79,6 +91,13 @@ class File(Base):
     attached_at: Mapped[datetime | None] = mapped_column(
         UtcDateTime, comment="被消息或头像引用的时间（UTC）"
     )
+    thumbnail_status: Mapped[ThumbnailStatus | None] = mapped_column(
+        str_enum(ThumbnailStatus),
+        comment="缩略图：ready 已生成；failed 无法生成（损坏、像素过多）；"
+        "NULL 未处理或不需要（GIF、文件、头像）",
+    )
+    thumbnail_width: Mapped[int | None] = mapped_column(Integer, comment="缩略图宽度（像素）")
+    thumbnail_height: Mapped[int | None] = mapped_column(Integer, comment="缩略图高度（像素）")
 
     @property
     def tmp_key(self) -> str:
@@ -91,3 +110,8 @@ class File(Base):
         if self.purpose == FilePurpose.AVATAR:
             return f"avatars/{self.id}"
         return f"messages/{self.conversation_id}/{self.id}"
+
+    @property
+    def thumbnail_key(self) -> str:
+        """图片消息的缩略图（P3-02），与原图同样私有。"""
+        return f"{self.object_key}.thumb.webp"

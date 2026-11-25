@@ -220,6 +220,7 @@ async def _send(
             attachment=attachment,
             storage=state.storage,
             sender_ip=session.get("client_ip"),
+            outbox=state.outbox,
         )
 
     data = result.message.model_dump(mode="json", by_alias=True)

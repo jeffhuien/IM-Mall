@@ -12,3 +12,9 @@ beforeEach(() => {
   setActivePinia(pinia);
   config.global.plugins = [pinia];
 });
+
+// jsdom 的 <img> 没有 loading 属性；el-image 据此判断浏览器不支持原生懒加载，改用 IntersectionObserver
+// （jsdom 也没有），图片永远不加载。补上这个属性，与现代浏览器一致：直接设置 src，由浏览器懒加载。
+if (!("loading" in HTMLImageElement.prototype)) {
+  Object.defineProperty(HTMLImageElement.prototype, "loading", { value: "auto", writable: true, configurable: true });
+}

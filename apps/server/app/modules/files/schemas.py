@@ -80,8 +80,13 @@ class FileOut(ApiModel):
     url_expires_at: UtcDatetime | None = Field(
         description="url 的过期时间；过期或加载失败时调用 GET /files/{fileId}/url 重新获取"
     )
+    thumbnail_url: str | None = Field(
+        description="缩略图地址（长边 400 像素的 WebP，docs/design/P3-02），与 url 同时过期；"
+        "没有缩略图（文件、GIF、未生成）时为 null，显示 url"
+    )
 
 
 class FileUrl(ApiModel):
     url: str
     expires_at: UtcDatetime
+    thumbnail_url: str | None = Field(description="缩略图地址，与 url 同时过期；没有时为 null")

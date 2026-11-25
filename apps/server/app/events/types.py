@@ -11,11 +11,14 @@ from uuid import UUID
 from pydantic import BaseModel
 
 from app.core.schemas import ApiModel, UtcDatetime
+from app.modules.messages.models import MessageType
 
 
 class EventType(StrEnum):
     # 诊断任务（P3-01）：只写日志，可以按要求失败，用来验收转发、重试和死信。
     OPS_PING = "ops.ping"
+    # 新消息（P3-02）：所有类型都写；缩略图、提及（P3-03）、AI 机器人（P3-06）共用。
+    MESSAGE_CREATED = "message.created"
 
 
 class EventPayload(ApiModel):
@@ -27,8 +30,18 @@ class PingPayload(EventPayload):
     fail_until: UtcDatetime | None = None
 
 
+class MessageCreated(EventPayload):
+    """只有 ID 和类型，正文不进 outbox 和 RabbitMQ。"""
+
+    message_id: UUID
+    conversation_id: UUID
+    sender_id: UUID
+    type: MessageType
+
+
 PAYLOADS: dict[EventType, type[EventPayload]] = {
     EventType.OPS_PING: PingPayload,
+    EventType.MESSAGE_CREATED: MessageCreated,
 }
 
 

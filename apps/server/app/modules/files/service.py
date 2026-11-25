@@ -18,7 +18,7 @@ from app.core.storage import Storage, upload_expiry
 from app.db.ids import new_id
 from app.modules.conversations.models import Conversation, ConversationMember, ConversationType
 from app.modules.conversations.service import member_ids, require_member
-from app.modules.files.models import File, FilePurpose, FileStatus
+from app.modules.files.models import File, FilePurpose, FileStatus, ThumbnailStatus
 from app.modules.files.schemas import (
     CreateUploadRequest,
     CreateUploadResponse,
@@ -260,6 +260,11 @@ async def mark_attached(
 
 def file_out(file: File, storage: Storage | None, now: datetime) -> FileOut:
     """消息里的文件信息。存储未开启时 url 为 null，消息本身照常返回。"""
+    thumbnail = (
+        storage.presign_get(file.thumbnail_key, now)
+        if storage is not None and file.thumbnail_status == ThumbnailStatus.READY
+        else None
+    )
     signed = (
         storage.presign_get(
             file.object_key,
@@ -278,6 +283,7 @@ def file_out(file: File, storage: Storage | None, now: datetime) -> FileOut:
         height=file.height,
         url=signed.url if signed else None,
         url_expires_at=signed.expires_at if signed else None,
+        thumbnail_url=thumbnail.url if thumbnail else None,
     )
 
 
@@ -304,4 +310,4 @@ async def get_download_url(
         raise AppError(ErrorCode.NOT_FOUND, "文件不存在") from exc
     out = file_out(file, storage, now)
     assert out.url is not None and out.url_expires_at is not None
-    return FileUrl(url=out.url, expires_at=out.url_expires_at)
+    return FileUrl(url=out.url, expires_at=out.url_expires_at, thumbnail_url=out.thumbnail_url)
