@@ -41,6 +41,10 @@ services:
       MALL_ADDRESS: ${MALL_ADDRESS}
       TLS_CERT: ${TLS_CERT}
       TLS_KEY: ${TLS_KEY}
+      # 域名站点（P1-07 4.4 节）。源站证书没配置时沿用 IP 证书。
+      MAIN_DOMAIN_ADDRESS: ${MAIN_DOMAIN_ADDRESS:?在 .env 中设置 MAIN_DOMAIN_ADDRESS，如 https://im.512800.xyz:8088}
+      DOMAIN_TLS_CERT: ${DOMAIN_TLS_CERT:-${TLS_CERT}}
+      DOMAIN_TLS_KEY: ${DOMAIN_TLS_KEY:-${TLS_KEY}}
     ports:
       # 服务器 80/443 已被其他服务占用，改用非标准端口。
       # 如果以后让 Caddy 自己终止 HTTPS，再启用 8443 并把现有证书挂进容器。
@@ -53,6 +57,8 @@ services:
       # 挂载目录而不是单个文件：git checkout/pull 替换文件后，单文件挂载仍指向旧文件，热重载读不到新内容。
       - ./caddy:/etc/caddy:ro
       - /etc/letsencrypt:/etc/letsencrypt:ro
+      # Cloudflare 源站证书（P1-07 4.4 节），如 im.512800.xyz.pem、im.512800.xyz.key；没有时目录为空。
+      - /etc/ssl/cloudflare:/etc/ssl/cloudflare:ro
     depends_on:
       api:
         condition: service_healthy

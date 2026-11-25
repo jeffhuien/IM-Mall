@@ -9,14 +9,18 @@
 			http_redirect
 			tls
 		}
+		# 域名经 Cloudflare 代理（P1-07 4.4 节）：来自 Cloudflare 的连接，用户真实 IP 取 CF-Connecting-IP。
+		# 只信任 Cloudflare 的地址段（https://www.cloudflare.com/ips/），直接访问 IP 的连接不受影响，
+		# 别人伪造这个头也不会生效。下面 /api 的 X-Forwarded-For 用解析出的 {client_ip}。
+		trusted_proxies static 173.245.48.0/20 103.21.244.0/22 103.22.200.0/22 103.31.4.0/22 141.101.64.0/18 108.162.192.0/18 190.93.240.0/20 188.114.96.0/20 197.234.240.0/22 198.41.128.0/17 162.158.0.0/15 104.16.0.0/13 104.24.0.0/14 172.64.0.0/13 131.0.72.0/22 2400:cb00::/32 2606:4700::/32 2803:f800::/32 2405:b500::/32 2405:8100::/32 2a06:98c0::/29 2c0f:f248::/32
+		client_ip_headers CF-Connecting-IP
 	}
 }
 
-# 主站：Vue 静态文件 + /api 反向代理（含 Socket.IO 的 WebSocket 升级）
-{$MAIN_ADDRESS} {
+# 主站：Vue 静态文件 + /api 反向代理（含 Socket.IO 的 WebSocket 升级）。IP 与域名两个站点共用。
+(main_site) {
 	encode zstd gzip
 	log
-	tls {$TLS_CERT} {$TLS_KEY}
 
 	# 滚动替换（deploy.sh）时会短暂有两个 api 容器：每秒重新解析 Docker DNS 里的 api，
 	# 连接失败的实例 10 秒内不再选；请求在 30 秒内换实例重试，切换期间不返回 502。
@@ -32,6 +36,8 @@
 			lb_try_duration 30s
 			lb_try_interval 250ms
 			fail_duration 10s
+			# 用户真实 IP：经 Cloudflare 时是 CF-Connecting-IP，直接访问时是对端地址；API 信任 Caddy 转来的这个头。
+			header_up X-Forwarded-For {client_ip}
 		}
 	}
 
@@ -62,6 +68,19 @@
 		try_files {path} /index.html
 		file_server
 	}
+}
+
+# 用 IP 访问：https://153.75.245.12:8088
+{$MAIN_ADDRESS} {
+	tls {$TLS_CERT} {$TLS_KEY}
+	import main_site
+}
+
+# 用域名访问（P1-07 4.4 节）：浏览器 → Cloudflare（443）→ Origin Rule 回源到本机 8088。
+# 证书是 Cloudflare 源站证书（SSL 模式 Full (strict)）；没配置时沿用 IP 证书（SSL 模式只能用 Full）。
+{$MAIN_DOMAIN_ADDRESS} {
+	tls {$DOMAIN_TLS_CERT} {$DOMAIN_TLS_KEY}
+	import main_site
 }
 
 # 商城：Next.js
