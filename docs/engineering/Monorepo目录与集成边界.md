@@ -104,7 +104,7 @@ MKSaas 是 Next.js 商城（PostgreSQL + Better Auth），通过 iframe 嵌入�
 1. ✓ 初始化 Vue app package 并注册到 pnpm workspace。
 2. ✓ 在 `apps/server` 初始化 FastAPI 项目，并配置 uv。
 3. ✓ 完成 IM 数据模型、历史 REST 和消息幂等写入。
-4. ✓ 实现 Socket.IO 私聊/群聊（前端分层见[前端架构方案](前端架构方案.md)），再增加队列、SSE 和调度。
+4. ✓ 实现 Socket.IO 私聊/群聊（前端分层见[前端架构方案](前端架构方案.md)），再增加队列和调度（P3，通知经 Socket.IO 推送，不使用 SSE）。
 5. ✓ 用户表同步（P1-05）；✓ 商城入口与 iframe SSO（P1-06）；下一步部署方案（P1-07）。
 6. P6 建立 apps/desktop（按需抽出 packages/ui-vue）并引入 Turborepo；P7 建立 apps/mobile。
 
