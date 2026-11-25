@@ -21,13 +21,12 @@ from app.modules.files.models import File, FilePurpose, FileStatus
 from app.modules.files.service import UPLOAD_LIMIT
 from app.modules.friends.models import Friendship
 from app.modules.users.models import User
-from tests.helpers import bearer
+from tests.helpers import bearer, put_to_storage
 
 pytestmark = pytest.mark.db
 
 T0 = datetime(2026, 11, 23, 8, 0, tzinfo=UTC)
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 56
-# 测试直接连 MinIO 上传：POST policy 的签名不包含主机名，所以发到内网地址也有效。
 STORAGE_ENDPOINT = os.environ["STORAGE_ENDPOINT"]
 
 
@@ -77,13 +76,8 @@ def request_upload(client: TestClient, user: User, **body):
     return client.post("/api/v1/uploads", json=payload, headers=bearer(user))
 
 
-def upload_to_minio(data: dict, content: bytes, content_type: str = "image/png") -> httpx.Response:
-    """按接口返回的表单直传 MinIO：fields 原样提交，file 放在最后。"""
-    bucket_path = httpx.URL(data["upload"]["url"]).path
-    files = {"file": ("upload", content, content_type)}
-    return httpx.post(
-        f"{STORAGE_ENDPOINT}{bucket_path}", data=data["upload"]["fields"], files=files
-    )
+def upload_to_minio(data: dict, content: bytes, content_type: str | None = None) -> httpx.Response:
+    return put_to_storage(data["upload"], content, content_type)
 
 
 def field_errors(response) -> dict[str, str]:
@@ -99,11 +93,14 @@ def test_image_upload_flow(client, users, sync_db, minio_client):
     assert response.status_code == 201, response.text
     data = response.json()["data"]
     file_id = UUID(data["fileId"])
-    fields = data["upload"]["fields"]
-    assert data["upload"]["url"] == f"{os.environ['STORAGE_PUBLIC_URL']}/im-mall-files-test/"
-    assert fields["key"] == f"tmp/{file_id}"
-    assert fields["Content-Type"] == "image/png"
-    assert {"policy", "x-amz-signature", "x-amz-credential"} <= fields.keys()
+    upload = data["upload"]
+    url = httpx.URL(upload["url"])
+    assert upload["method"] == "PUT"
+    assert str(url.copy_with(query=None)) == (
+        f"{os.environ['STORAGE_PUBLIC_URL']}/im-mall-files-test/tmp/{file_id}"
+    )
+    assert url.params["X-Amz-SignedHeaders"] == "content-length;content-type;host"
+    assert upload["headers"] == {"Content-Type": "image/png"}
     expires_at = datetime.fromisoformat(data["expiresAt"])
     assert timedelta(minutes=9) < expires_at - datetime.now(UTC) <= timedelta(minutes=10)
 
@@ -122,7 +119,7 @@ def test_image_upload_flow(client, users, sync_db, minio_client):
         assert file.attached_at is None
 
     uploaded = upload_to_minio(data, PNG)
-    assert uploaded.status_code == 204, uploaded.text
+    assert uploaded.status_code == 200, uploaded.text
     try:
         stat = minio_client.stat_object("im-mall-files-test", f"tmp/{file_id}")
         assert stat.size == len(PNG)
@@ -137,16 +134,17 @@ def test_minio_enforces_the_signed_conditions(client, users, minio_client):
     data = request_upload(client, alice, conversationId=conversation_id, size=len(PNG)).json()[
         "data"
     ]
-    key = data["upload"]["fields"]["key"]
+    key = f"tmp/{data['fileId']}"
 
-    # 比声明的大小大：MinIO 拒绝。
-    assert upload_to_minio(data, PNG + b"\x00").status_code == 400
-    # 改了 Content-Type：签名条件不符，MinIO 拒绝。
-    data["upload"]["fields"]["Content-Type"] = "text/html"
+    # 大小与声明的不同（更大或更小）：Content-Length 在签名里，MinIO 拒绝。
+    assert upload_to_minio(data, PNG + b"\x00").status_code == 403
+    assert upload_to_minio(data, PNG[:-1]).status_code == 403
+    # 改了 Content-Type：签名不符，MinIO 拒绝。
     assert upload_to_minio(data, PNG, "text/html").status_code == 403
     # 改了对象名：同样被拒绝。
-    data["upload"]["fields"]["Content-Type"] = "image/png"
-    data["upload"]["fields"]["key"] = "avatars/evil"
+    url = data["upload"]["url"]
+    data["upload"]["url"] = url.replace(f"/{key}?", "/avatars/evil?")
+    assert data["upload"]["url"] != url
     assert upload_to_minio(data, PNG).status_code == 403
 
     for name in (key, "avatars/evil"):
@@ -170,7 +168,7 @@ def test_file_message_is_stored_as_octet_stream(client, users, sync_db):
 
     assert response.status_code == 201, response.text
     data = response.json()["data"]
-    assert data["upload"]["fields"]["Content-Type"] == "application/octet-stream"
+    assert data["upload"]["headers"]["Content-Type"] == "application/octet-stream"
     with sync_db() as db:
         file = db.get(File, UUID(data["fileId"]))
         assert file is not None

@@ -89,10 +89,11 @@ services:
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
       # 主站到商城的用户同步走内部网络，不绕公网和 Caddy。
       MALL_BASE_URL: http://mksaas:3000
-      # 文件存储（docs/design/P2-01）：API 经内网访问 MinIO；预签名 URL 按浏览器访问的主站地址签名，
-      # 浏览器经 Caddy 的 /im-mall-files/ 访问 MinIO。
-      STORAGE_ENDPOINT: http://minio:9000
-      STORAGE_PUBLIC_URL: ${MAIN_PUBLIC_URL}
+      # 文件存储（docs/design/P2-01 7.5、7.6 节）：.env 不设 STORAGE_ENDPOINT 时用 compose 里的 MinIO
+      # （内网访问，浏览器经 Caddy 的 /im-mall-files/ 访问，按主站地址签名）；设了就用外部存储（如 R2），
+      # STORAGE_PUBLIC_URL 也要一起设。下面几个服务相同。
+      STORAGE_ENDPOINT: ${STORAGE_ENDPOINT:-http://minio:9000}
+      STORAGE_PUBLIC_URL: ${STORAGE_PUBLIC_URL:-${MAIN_PUBLIC_URL}}
     depends_on:
       mysql:
         condition: service_healthy
@@ -121,8 +122,8 @@ services:
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
       # .env 里 MALL_SYNC_ENABLED=true 时，Settings 校验要求必须有商城地址；STORAGE_ENABLED=true 同理。
       MALL_BASE_URL: http://mksaas:3000
-      STORAGE_ENDPOINT: http://minio:9000
-      STORAGE_PUBLIC_URL: ${MAIN_PUBLIC_URL}
+      STORAGE_ENDPOINT: ${STORAGE_ENDPOINT:-http://minio:9000}
+      STORAGE_PUBLIC_URL: ${STORAGE_PUBLIC_URL:-${MAIN_PUBLIC_URL}}
     command: ["alembic", "upgrade", "head"]
     depends_on:
       mysql:
@@ -141,8 +142,8 @@ services:
       DATABASE_URL: mysql+aiomysql://im_mall:${MYSQL_PASSWORD}@mysql:3306/im_mall?charset=utf8mb4
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
       MALL_BASE_URL: http://mksaas:3000
-      STORAGE_ENDPOINT: http://minio:9000
-      STORAGE_PUBLIC_URL: ${MAIN_PUBLIC_URL}
+      STORAGE_ENDPOINT: ${STORAGE_ENDPOINT:-http://minio:9000}
+      STORAGE_PUBLIC_URL: ${STORAGE_PUBLIC_URL:-${MAIN_PUBLIC_URL}}
     command: ["python", "-m", "app.scripts.seed_demo_users"]
     depends_on:
       api-migrate:
@@ -201,8 +202,11 @@ services:
   # 对象存储（docs/design/P2-01）：图片/文件消息与头像。S3 API 不发布到宿主机，浏览器经 Caddy 的
   # /im-mall-files/ 访问；控制台只绑定服务器本机，用 SSH 端口转发打开：ssh -L 9001:127.0.0.1:9001 <服务器>。
   # 镜像与本地 infra/local/compose.yaml 相同，固定版本，不用 latest。
+  # 在 minio profile 里：改用外部存储（.env 设了 STORAGE_ENDPOINT）时不再启动；deploy.sh 在用 MinIO 时
+  # 自动加上这个 profile，手工执行 docker compose 时用 --profile minio 或在 COMPOSE_PROFILES 里加上 minio。
   minio:
     image: &minio-image swr.cn-north-4.myhuaweicloud.com/ddn-k8s/quay.io/minio/minio:RELEASE.2025-07-23T15-54-02Z
+    profiles: ["minio"]
     restart: unless-stopped
     command: ["server", "/data", "--console-address", ":9001"]
     environment:
@@ -219,9 +223,10 @@ services:
       retries: 20
     logging: *logging
 
-  # 一次性初始化（幂等，每次部署都会执行）：存储桶、avatars/ 匿名只读、tmp/ 1 天过期、API 专用账号。
+  # 一次性初始化（幂等，用 MinIO 时每次部署都会执行）：存储桶（私有）、tmp/ 1 天过期、API 专用账号。
   minio-init:
     image: *minio-image
+    profiles: ["minio"]
     entrypoint: ["/bin/sh", "/init/init.sh"]
     environment:
       MINIO_URL: http://minio:9000
@@ -278,8 +283,8 @@ services:
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
       RABBITMQ_URL: amqp://im_mall:${RABBITMQ_PASSWORD:-}@rabbitmq:5672/
       MALL_BASE_URL: http://mksaas:3000
-      STORAGE_ENDPOINT: http://minio:9000
-      STORAGE_PUBLIC_URL: ${MAIN_PUBLIC_URL}
+      STORAGE_ENDPOINT: ${STORAGE_ENDPOINT:-http://minio:9000}
+      STORAGE_PUBLIC_URL: ${STORAGE_PUBLIC_URL:-${MAIN_PUBLIC_URL}}
     command: ["python", "-m", "app.worker"]
     depends_on:
       mysql:

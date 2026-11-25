@@ -12,6 +12,8 @@ set -euo pipefail
 SCRIPT="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
 
 dc() { docker compose --env-file .env -f compose.yaml "$@"; }
+# 读取 .env 里某个变量的值（取最后一次出现的，去掉首尾引号）；没有时为空。
+env_value() { sed -n "s/^$1=//p" .env | tail -1 | sed -e "s/^[\"']//" -e "s/[\"']\$//"; }
 log() { printf '\n==> %s\n' "$*"; }
 
 usage() {
@@ -80,18 +82,38 @@ else
   printf '\nIMAGE_TAG=%s\n' "$TAG" >> .env
 fi
 
+# 文件存储（docs/design/P2-01 7.5～7.7 节）：.env 设了 STORAGE_ENDPOINT 就用外部存储（如 Cloudflare R2），
+# 否则用 compose 里的 MinIO。MinIO 在 minio profile 里，这里自动加上，.env 不用写。
+use_minio=false
+if [ -z "$(env_value STORAGE_ENDPOINT)" ]; then
+  use_minio=true
+  profiles="${COMPOSE_PROFILES:-$(env_value COMPOSE_PROFILES)}"
+  case ",$profiles," in
+    *,minio,*) ;;
+    *) export COMPOSE_PROFILES="${profiles:+$profiles,}minio" ;;
+  esac
+elif [ -z "$(env_value STORAGE_PUBLIC_URL)" ]; then
+  echo ".env 设了 STORAGE_ENDPOINT（外部存储），还要设置 STORAGE_PUBLIC_URL（浏览器访问的存储地址）。" >&2
+  exit 1
+fi
+
 log "基础服务"
+services="mysql redis"
+$use_minio && services="$services minio"
 # 异步任务（queue profile，docs/design/P3-01）启用时 RabbitMQ 也是基础服务。
 queue_enabled=false
 if dc config --services | grep -qx worker; then
   queue_enabled=true
+  services="$services rabbitmq"
 fi
-if $queue_enabled; then
-  dc up -d --wait mysql redis minio rabbitmq
-else
-  dc up -d --wait mysql redis minio
+# shellcheck disable=SC2086 # 服务名列表按空格拆开
+dc up -d --wait $services
+if $use_minio; then
+  dc run --rm minio-init
+elif [ -n "$(dc --profile minio ps -q minio)" ]; then
+  echo "提示：已改用外部存储，但 MinIO 容器还在运行。确认数据已迁移（app.scripts.migrate_storage）后停掉它：" >&2
+  echo "  docker compose --env-file .env -f compose.yaml --profile minio stop minio" >&2
 fi
-dc run --rm minio-init
 
 if [ "${SKIP_BACKUP:-}" != 1 ]; then
   log "备份（SKIP_BACKUP=1 跳过）"

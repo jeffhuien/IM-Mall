@@ -551,16 +551,16 @@ export interface paths {
         put?: never;
         /**
          * Create Upload
-         * @description 申请上传：返回直传 MinIO 的预签名表单，文件内容不经过本接口（docs/design/P2-01 5.1 节）。
+         * @description 申请上传：返回直传对象存储的预签名地址，文件内容不经过本接口（docs/design/P2-01 5.1 节）。
          *
          *     使用方法：
-         *     1. 调用本接口，得到 `fileId`、`upload.url`、`upload.fields`。
-         *     2. 浏览器向 `upload.url` 发送 `multipart/form-data` 的 POST：先按原样加入 `upload.fields`
-         *        中的每个字段，**最后**加入文件字段 `file`。成功时 MinIO 返回 204。
+         *     1. 调用本接口，得到 `fileId`、`upload.url`、`upload.headers`。
+         *     2. 浏览器向 `upload.url` 发送 PUT，带上 `upload.headers` 中的请求头，请求体就是文件内容
+         *        （不是表单）。成功时返回 200。
          *     3. 发送消息（`message.send` 带 `fileId`）或设置头像（`PATCH /users/me` 带 `avatarFileId`）。
          *
-         *     上传的 Content-Type、大小和对象名都由凭证限定，不符合时 MinIO 拒绝写入。
-         *     凭证在 `expiresAt` 过期；之前上传失败可以用同一表单重试，过期后重新申请。
+         *     对象名、Content-Type 和大小（必须等于申请时的 `size`）都写在签名里，不符合时存储端拒绝写入。
+         *     地址在 `expiresAt` 过期；之前上传失败可以用同一地址重试，过期后重新申请。
          */
         post: operations["create_upload_api_v1_uploads_post"];
         delete?: never;
@@ -584,6 +584,29 @@ export interface paths {
          *     且当前用户必须是所属会话的成员，否则返回 404000（不区分原因）。
          */
         get: operations["get_file_url_api_v1_files__fileId__url_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/avatars/{fileId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Avatar
+         * @description 头像图片（docs/design/P2-01 3.3 节）：不需要登录，`<img>` 直接引用用户资料里的 `avatarUrl`。
+         *
+         *     302 跳转到 `avatars/{fileId}` 的预签名地址。跳转本身在下载地址至少还有 1 小时有效期的
+         *     时间内可以缓存；对象不存在时由存储端返回 404。
+         */
+        get: operations["get_avatar_api_v1_avatars__fileId__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1887,15 +1910,22 @@ export interface components {
         /** UploadForm */
         UploadForm: {
             /**
+             * Method
+             * @description 固定为 PUT
+             * @default PUT
+             * @constant
+             */
+            method: "PUT";
+            /**
              * Url
-             * @description POST 的目标地址（MinIO 存储桶）
+             * @description 预签名的上传地址（对象存储），已限定对象名、类型和大小
              */
             url: string;
             /**
-             * Fields
-             * @description 按原样逐个加入 multipart 表单；文件字段 file 必须放在最后
+             * Headers
+             * @description 上传请求必须原样带上的请求头（Content-Type）；请求体就是文件内容
              */
-            fields: {
+            headers: {
                 [key: string]: string;
             };
         };
@@ -3446,6 +3476,44 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
+            };
+            /** @description 422000 请求参数不正确 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 503000 服务暂不可用，请稍后重试 */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_avatar_api_v1_avatars__fileId__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                fileId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 跳转到头像图片的预签名下载地址 */
+            302: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description 422000 请求参数不正确 */
             422: {

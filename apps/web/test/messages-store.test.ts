@@ -160,7 +160,7 @@ describe("发送", () => {
   });
 });
 
-const ticket = (fileId: string) => ({ fileId, upload: { url: "/im-mall-files/", fields: { key: "tmp/" + fileId } }, expiresAt: "2026-01-01T00:10:00.000000Z" });
+const ticket = (fileId: string) => ({ fileId, upload: { method: "PUT" as const, url: "https://storage.test/im-mall-files/tmp/" + fileId, headers: { "Content-Type": "image/png" } }, expiresAt: "2026-01-01T00:10:00.000000Z" });
 const png = () => new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], "a.png", { type: "image/png" });
 
 describe("发送图片、文件", () => {

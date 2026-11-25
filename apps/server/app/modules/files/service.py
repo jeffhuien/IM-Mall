@@ -160,9 +160,9 @@ async def create_upload(
     db.add(file)
     await db.commit()
 
-    # 上传上限就是声明的大小：实际更小的文件也能传上去，使用时再与声明的大小核对。
-    form = storage.presign_post(
-        file.tmp_key, content_type, body.size, upload_expiry(now, UPLOAD_TTL)
+    # 签名限定了大小必须等于声明的大小；使用时仍会 stat 核对（方案 4.1 节）。
+    form = storage.presign_put(
+        file.tmp_key, content_type, body.size, now, upload_expiry(now, UPLOAD_TTL)
     )
     # 不记录文件名、预签名表单（日志规范：用户输入与临时凭证不入日志）。
     logger.info(
@@ -174,7 +174,7 @@ async def create_upload(
     )
     return CreateUploadResponse(
         file_id=file.id,
-        upload=UploadForm(url=form.url, fields=form.fields),
+        upload=UploadForm(url=form.url, headers=form.headers),
         expires_at=form.expires_at,
     )
 

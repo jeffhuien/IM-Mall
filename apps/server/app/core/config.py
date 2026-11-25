@@ -67,8 +67,8 @@ class Settings(BaseSettings):
     # 票据有效期（秒），只够完成一次 iframe 握手；商城验签后还会按 jti 做单次使用。
     mall_sso_ticket_ttl_seconds: int = Field(default=60, ge=30, le=300)
 
-    # 文件存储 MinIO（docs/design/P2-01-文件存储与头像.md）：图片/文件消息与头像。浏览器经预签名
-    # POST 直传，文件流不经过 API。关闭时上传接口返回 503000，文字聊天不受影响。
+    # 文件存储（docs/design/P2-01）：本地 MinIO 或 Cloudflare R2，图片/文件消息与头像。
+    # 浏览器经预签名 PUT 直传，文件流不经过 API。关闭时上传接口返回 503000，文字聊天不受影响。
     storage_enabled: bool = False
     # API 访问 MinIO 的内网地址（stat、复制、删除）；生产为 compose 网络内的 http://minio:9000。
     storage_endpoint: str = "http://127.0.0.1:9000"
@@ -81,7 +81,7 @@ class Settings(BaseSettings):
     # API 专用账号，只授权本存储桶（infra/minio/init.sh 创建），不使用 MinIO root 账号。
     storage_access_key: str | None = None
     storage_secret_key: SecretStr | None = None
-    # 显式设置区域，签名时不需要访问 MinIO 查询区域。
+    # 显式设置区域，签名时不需要访问存储查询区域；R2 填 auto。
     storage_region: str = "us-east-1"
 
     # 异步任务（docs/design/P3-01-Outbox与worker.md）：开启后 API 在业务事务里写 outbox 事件，

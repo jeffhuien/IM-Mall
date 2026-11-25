@@ -87,7 +87,7 @@ async function requestTicket(): Promise<UploadTicket | null> {
       size: file.value.size,
     });
     ticket.value = result;
-    log("ok", `申请成功：fileId=${result.fileId}，对象 ${result.upload.fields.key}，Content-Type ${result.upload.fields["Content-Type"]}，${new Date(result.expiresAt).toLocaleTimeString()} 过期`);
+    log("ok", `申请成功：fileId=${result.fileId}，对象 ${objectPath(result)}，Content-Type ${result.upload.headers["Content-Type"]}，${new Date(result.expiresAt).toLocaleTimeString()} 过期`);
     return result;
   } catch (error) {
     log("error", `申请失败：${describe(error)}`);
@@ -95,14 +95,17 @@ async function requestTicket(): Promise<UploadTicket | null> {
   }
 }
 
-/** 第 2 步：用表单直传 MinIO。成功返回 true。 */
+/** 预签名地址里的对象路径（/{存储桶}/{对象名}）。 */
+const objectPath = (target: UploadTicket) => new URL(target.upload.url).pathname;
+
+/** 第 2 步：PUT 直传对象存储。成功返回 true。 */
 async function upload(target: UploadTicket, body: Blob, label = "上传"): Promise<boolean> {
   progress.value = 0;
   try {
     let t = await uploadToStorage(target.upload, body, (loaded, total) => (progress.value = Math.round((loaded / total) * 100)));
     console.log(t);
 
-    log("ok", `${label}成功（${formatSize(body.size)}），对象在 ${target.upload.fields.key}`);
+    log("ok", `${label}成功（${formatSize(body.size)}），对象在 ${objectPath(target)}`);
     return true;
   } catch (error) {
     log("error", `${label}失败：${describe(error)}`);
@@ -151,21 +154,21 @@ async function sendToConversation() {
   }
 }
 
-/** 用已申请的表单做篡改：都应该被 MinIO 拒绝。 */
+/** 用已申请的地址做篡改：签名不符，都应该被存储端拒绝（403）。 */
 async function tamper(kind: "bigger" | "type" | "key") {
   if (!ticket.value || !file.value) {
     log("error", "先申请一次上传");
     return;
   }
   busy.value = true;
-  const fields = { ...ticket.value.upload.fields };
+  const form = { ...ticket.value.upload, headers: { ...ticket.value.upload.headers } };
   let body: Blob = file.value;
   if (kind === "bigger") body = new Blob([file.value, new Uint8Array(1)]);
-  if (kind === "type") fields["Content-Type"] = "text/html";
-  if (kind === "key") fields.key = "avatars/evil";
+  if (kind === "type") form.headers["Content-Type"] = "text/html";
+  if (kind === "key") form.url = form.url.replace(/\/tmp\/[^/?]+\?/, "/avatars/evil?");
   const label = { bigger: "篡改：比声明大 1 字节", type: "篡改：Content-Type 改为 text/html", key: "篡改：对象名改为 avatars/evil" }[kind];
   try {
-    await upload({ ...ticket.value, upload: { ...ticket.value.upload, fields } }, body, label);
+    await upload({ ...ticket.value, upload: form }, body, label);
   } finally {
     busy.value = false;
   }
@@ -186,7 +189,8 @@ watch(purpose, () => {
       <div>
         <h1 class="text-xl font-semibold">上传测试</h1>
         <p class="mt-1 text-sm text-muted">
-          申请上传（POST /api/v1/uploads）→ 浏览器直传 MinIO → 发送消息（message.send 带 fileId，在聊天页查看）。必须用 http://localhost:5173 打开，地址要与 STORAGE_PUBLIC_URL 一致。
+          申请上传（POST /api/v1/uploads）→ 浏览器 PUT 直传对象存储（MinIO 或 R2）→ 发送消息（message.send 带 fileId，在聊天页查看）。用本地 MinIO 时必须用 http://localhost:5173 打开，地址要与
+          STORAGE_PUBLIC_URL 一致；用 R2 时存储桶的 CORS 要允许本页的来源。
         </p>
       </div>
 

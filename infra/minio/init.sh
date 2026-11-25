@@ -40,8 +40,8 @@ JSON
 resources=""
 for bucket in $BUCKETS; do
   mc mb --ignore-existing "im/$bucket"
-  # 存储桶默认私有；只有头像匿名只读（对象名是随机 UUID，无法枚举；也不开放列表）。
-  mc anonymous set download "im/$bucket/avatars/" >/dev/null
+  # 存储桶完全私有：头像也经 API 跳转到预签名地址（docs/design/P2-01 1.1 版）。撤销旧版开放的匿名读。
+  mc anonymous set none "im/$bucket/avatars/" >/dev/null
   mc ilm import "im/$bucket" <"$WORK_DIR/lifecycle.json" >/dev/null
   resources="$resources\"arn:aws:s3:::$bucket\", \"arn:aws:s3:::$bucket/*\", "
   echo "bucket ready: $bucket"

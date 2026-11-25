@@ -28,6 +28,7 @@ os.environ.setdefault("STORAGE_ENDPOINT", "http://127.0.0.1:9000")
 os.environ.setdefault("STORAGE_PUBLIC_URL", "http://localhost:5173")
 os.environ.setdefault("STORAGE_ACCESS_KEY", "im-mall-api")
 os.environ.setdefault("STORAGE_SECRET_KEY", "local-only-storage-secret")
+os.environ.setdefault("STORAGE_REGION", "us-east-1")
 # RabbitMQ（docs/design/P3-01）：只有标记 mq 的测试连接；每个测试用随机前缀隔离队列，结束时删除。
 os.environ.setdefault("RABBITMQ_URL", "amqp://im_mall:local-only@127.0.0.1:5672/")
 

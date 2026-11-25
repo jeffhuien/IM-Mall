@@ -4,6 +4,7 @@
 需要本地 MinIO（infra/local/compose.yaml 的 minio 与 minio-init），使用测试桶 im-mall-files-test。
 """
 
+import io
 import os
 from datetime import UTC, datetime, timedelta
 from urllib.parse import urlsplit
@@ -28,7 +29,7 @@ from app.modules.messages.recall import recall_message
 from app.modules.realtime.publisher import NoopPublisher
 from app.modules.realtime.schemas import SendMessageEvent
 from app.modules.users.models import User
-from tests.helpers import bearer
+from tests.helpers import bearer, put_to_storage
 from tests.test_messages import make_conversation
 from tests.test_uploads import befriend
 
@@ -100,14 +101,8 @@ def upload(client):
         assert response.status_code == 201, response.text
         data = response.json()["data"]
         if content is not None:
-            form = data["upload"]
-            stored_type = form["fields"]["Content-Type"]
-            uploaded = httpx.post(
-                f"{STORAGE_ENDPOINT}{urlsplit(form['url']).path}",
-                data=form["fields"],
-                files={"file": ("upload", content, stored_type)},
-            )
-            assert uploaded.status_code == 204, uploaded.text
+            uploaded = put_to_storage(data["upload"], content)
+            assert uploaded.status_code == 200, uploaded.text
         return UUID(data["fileId"])
 
     return _upload
@@ -242,9 +237,11 @@ async def test_not_uploaded(send, upload, users, chats, sync_db):
         assert db.scalar(select(Message.id)) is None
 
 
-async def test_size_must_match_declared(send, upload, users, chats):
+async def test_size_must_match_declared(send, upload, users, chats, minio_client):
     alice = users["alice"]
-    file_id = upload(alice, chats["direct"], declared_size=len(PNG) + 10)
+    file_id = upload(alice, chats["direct"], content=None, declared_size=len(PNG) + 10)
+    # 预签名地址已限定大小；这里绕过它直接写入，验证使用时的兜底核对。
+    minio_client.put_object(BUCKET, f"tmp/{file_id}", io.BytesIO(PNG), len(PNG))
 
     error = await send_fails(send, alice, chats["direct"], file_id)
 

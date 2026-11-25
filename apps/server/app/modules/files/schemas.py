@@ -1,5 +1,5 @@
 import unicodedata
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import AfterValidator, Field, StringConstraints
@@ -50,10 +50,11 @@ class CreateUploadRequest(ApiModel):
 
 
 class UploadForm(ApiModel):
-    url: str = Field(description="POST 的目标地址（MinIO 存储桶）")
-    # 键名是 S3 协议规定的表单字段名，原样提交，不做 camelCase 转换。
-    fields: dict[str, str] = Field(
-        description="按原样逐个加入 multipart 表单；文件字段 file 必须放在最后"
+    method: Literal["PUT"] = Field(default="PUT", description="固定为 PUT")
+    url: str = Field(description="预签名的上传地址（对象存储），已限定对象名、类型和大小")
+    # 键名是 HTTP 头名，原样发送，不做 camelCase 转换。
+    headers: dict[str, str] = Field(
+        description="上传请求必须原样带上的请求头（Content-Type）；请求体就是文件内容"
     )
 
 

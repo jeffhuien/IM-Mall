@@ -5,6 +5,7 @@ from datetime import UTC, datetime
 from typing import Any, cast
 from uuid import UUID
 
+import httpx
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
@@ -64,3 +65,19 @@ class FakeRealtime:
         if self.fail:
             raise ConnectionError("socket server down")
         self.events.extend((user_id, event, data) for user_id in user_ids)
+
+
+def put_to_storage(
+    upload: dict[str, Any], content: bytes, content_type: str | None = None
+) -> httpx.Response:
+    """按 POST /uploads 返回的 upload 直传本地 MinIO（docs/design/P2-01 5.1 节）。
+
+    签名包含浏览器访问的主机名（STORAGE_PUBLIC_URL），测试直接连 MinIO 的内网地址，
+    所以把 Host 头设成签名时的主机。
+    """
+    url = httpx.URL(upload["url"])
+    headers = {**upload["headers"], "Host": url.netloc.decode()}
+    if content_type is not None:
+        headers["Content-Type"] = content_type
+    target = httpx.URL(get_settings().storage_endpoint).join(url.raw_path.decode())
+    return httpx.put(target, content=content, headers=headers)

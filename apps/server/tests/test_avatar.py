@@ -3,6 +3,7 @@
 需要本地 MinIO（infra/local/compose.yaml 的 minio 与 minio-init），使用测试桶 im-mall-files-test。
 """
 
+import io
 import os
 from urllib.parse import urlsplit
 from uuid import UUID
@@ -18,7 +19,7 @@ from app.core.error_codes import ErrorCode
 from app.main import create_app
 from app.modules.files.models import File, FileStatus
 from app.modules.users.models import User
-from tests.helpers import bearer
+from tests.helpers import bearer, put_to_storage
 from tests.test_uploads import befriend
 
 pytestmark = pytest.mark.db
@@ -26,7 +27,6 @@ pytestmark = pytest.mark.db
 BUCKET = "im-mall-files-test"
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 56
 STORAGE_ENDPOINT = os.environ["STORAGE_ENDPOINT"]
-PUBLIC_URL = os.environ["STORAGE_PUBLIC_URL"]
 
 
 @pytest.fixture
@@ -66,13 +66,8 @@ def upload_avatar(client):
         assert response.status_code == 201, response.text
         data = response.json()["data"]
         if content is not None:
-            form = data["upload"]
-            uploaded = httpx.post(
-                f"{STORAGE_ENDPOINT}{urlsplit(form['url']).path}",
-                data=form["fields"],
-                files={"file": ("upload", content, "image/png")},
-            )
-            assert uploaded.status_code == 204, uploaded.text
+            uploaded = put_to_storage(data["upload"], content)
+            assert uploaded.status_code == 200, uploaded.text
         return UUID(data["fileId"])
 
     return _upload
@@ -94,10 +89,15 @@ def exists(minio_client: Minio, key: str) -> bool:
     return True
 
 
-def anonymous_get(url: str) -> httpx.Response:
-    """头像是公开读：不带签名，按浏览器访问的 Host 直接请求 MinIO。"""
-    parts = urlsplit(url)
-    return httpx.get(f"{STORAGE_ENDPOINT}{parts.path}", headers={"Host": parts.netloc})
+def anonymous_get(client, url: str) -> httpx.Response:
+    """不带登录请求头像地址，跟随跳转：按浏览器访问的 Host 请求 MinIO 的预签名地址。"""
+    response = client.get(url, follow_redirects=False)
+    assert response.status_code == 302, response.text
+    assert response.headers["cache-control"].startswith("private, max-age=")
+    parts = urlsplit(response.headers["location"])
+    return httpx.get(
+        f"{STORAGE_ENDPOINT}{parts.path}?{parts.query}", headers={"Host": parts.netloc}
+    )
 
 
 def test_set_replace_and_remove_avatar(client, users, upload_avatar, sync_db, minio_client):
@@ -108,10 +108,10 @@ def test_set_replace_and_remove_avatar(client, users, upload_avatar, sync_db, mi
 
     assert response.status_code == 200, response.text
     url = response.json()["data"]["avatarUrl"]
-    assert url == f"{PUBLIC_URL}/{BUCKET}/avatars/{first}"
+    assert url == f"/api/v1/avatars/{first}"
     assert exists(minio_client, f"avatars/{first}")
     assert not exists(minio_client, f"tmp/{first}")
-    shown = anonymous_get(url)
+    shown = anonymous_get(client, url)
     assert shown.status_code == 200 and shown.content == PNG
     with sync_db() as db:
         assert db.get(User, alice.id).avatar_file_id == first  # pyright: ignore[reportOptionalMemberAccess]
@@ -162,14 +162,17 @@ def test_display_name_and_avatar_in_one_request(client, users, upload_avatar, mi
     minio_client.remove_object(BUCKET, f"avatars/{file_id}")
 
 
-def test_avatar_must_be_uploaded_and_match(client, users, upload_avatar):
+def test_avatar_must_be_uploaded_and_match(client, users, upload_avatar, minio_client):
     alice = users["alice"]
 
     not_uploaded = set_avatar(client, alice, upload_avatar(alice, None))
     assert not_uploaded.status_code == 409
     assert not_uploaded.json()["code"] == ErrorCode.FILE_NOT_UPLOADED
 
-    size_mismatch = set_avatar(client, alice, upload_avatar(alice, declared_size=len(PNG) + 1))
+    # 预签名地址已限定大小；绕过它直接写入，验证使用时的兜底核对。
+    wrong_size = upload_avatar(alice, None, declared_size=len(PNG) + 1)
+    minio_client.put_object(BUCKET, f"tmp/{wrong_size}", io.BytesIO(PNG), len(PNG))
+    size_mismatch = set_avatar(client, alice, wrong_size)
     assert size_mismatch.json()["code"] == ErrorCode.FILE_NOT_UPLOADED
 
     not_an_image = set_avatar(client, alice, upload_avatar(alice, b"<svg onload=alert(1)>"))

@@ -47,15 +47,18 @@ UserId = Annotated[UUID, BeforeValidator(_parse_user_id)]
 Relation = Literal["none", "friend", "request_sent", "request_received"]
 
 
-def avatar_url(file_id: UUID | None) -> str | None:
-    """头像在公开读前缀 avatars/ 下，地址直接拼出，不需要签名（docs/design/P2-01 第 2、3.3 节）。
+AVATAR_PATH = "/api/v1/avatars/"
 
-    对象名是随机的文件 ID，换头像会生成新地址，浏览器可以长期缓存。存储未开启时返回 None。
+
+def avatar_url(file_id: UUID | None) -> str | None:
+    """头像地址是主站的 GET /api/v1/avatars/{fileId}，由它跳转到预签名下载地址
+    （docs/design/P2-01 第 2、3.3 节）。存储桶保持私有，不依赖公开读。
+
+    地址按文件 ID 生成，换头像会得到新地址。存储未开启时返回 None。
     """
-    settings = get_settings()
-    if file_id is None or not settings.storage_enabled or settings.storage_public_url is None:
+    if file_id is None or not get_settings().storage_enabled:
         return None
-    return f"{settings.storage_public_url}/{settings.storage_bucket}/avatars/{file_id}"
+    return f"{AVATAR_PATH}{file_id}"
 
 
 class AvatarMixin(ApiModel):
