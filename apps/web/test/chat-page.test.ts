@@ -58,6 +58,7 @@ function summary(overrides: Partial<ConversationSummary>): ConversationSummary {
     canSend: true,
     unreadCount: 0,
     myRole: "member",
+    mentionedMe: false,
     ...overrides,
   };
 }
@@ -67,7 +68,7 @@ function member(user: typeof ALICE, role: MemberRole = "member", muted = false):
 }
 
 function message(seq: number, overrides: Partial<Message> = {}): Message {
-  return { id: "m" + seq, conversationId: "c1", seq, sender: BOB, clientMessageId: "cm" + seq, type: "text", content: "消息 " + seq, file: null, createdAt: iso(60 - seq), recall: null, ...overrides };
+  return { id: "m" + seq, conversationId: "c1", seq, sender: BOB, clientMessageId: "cm" + seq, type: "text", content: "消息 " + seq, file: null, createdAt: iso(60 - seq), recall: null, mentions: [], ...overrides };
 }
 
 const GROUP = summary({ id: "c1", lastSeq: 2, lastMessageAt: iso(58), lastMessage: { seq: 2, senderId: BOB.id, senderName: "Bob", type: "text", content: "消息 2", createdAt: iso(58), recalledBy: null, recalledByName: null } });
@@ -725,5 +726,112 @@ describe("图片缩略图（P3-02）", () => {
     document.querySelector<HTMLElement>(".el-image-viewer__prev")!.click();
     await flushPromises();
     expect(shown()).toBe("https://files/f1");
+  });
+});
+
+/** 在输入框里输入文字，光标放在末尾。 */
+async function typeInComposer(text: string) {
+  const input = document.querySelector<HTMLTextAreaElement>("#composer")!;
+  input.value = text;
+  input.selectionStart = input.selectionEnd = text.length;
+  input.dispatchEvent(new Event("input"));
+  await flushPromises();
+  return input;
+}
+/** 弹出的成员列表中各项的昵称。 */
+const mentionOptions = () => Array.from(document.querySelectorAll('[aria-label="选择要 @ 的成员"] [role="option"]')).map(li => li.querySelectorAll("span")[1]!.textContent);
+
+describe("@提及（P3-03）", () => {
+  it("群聊输入 @ 弹出其他成员并按输入筛选，回车插入“@昵称 ”，发送时带上 mentions", async () => {
+    setup([GROUP]);
+    mocks.send.mockReturnValue(new Promise(() => {}));
+    await mountPage();
+
+    await typeInComposer("@");
+    expect(mentionOptions()).toEqual(["Bob", "Carol"]);
+    const input = await typeInComposer("下午 @ca");
+    expect(mentionOptions()).toEqual(["Carol"]);
+
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    await flushPromises();
+    expect(input.value).toBe("下午 @Carol ");
+    expect(mentionOptions()).toEqual([]);
+    expect(mocks.send).not.toHaveBeenCalled(); // 回车用来选成员，不发送
+
+    await typeInComposer("下午 @Carol 出发");
+    buttonOf(document, "发送")!.click();
+    await flushPromises();
+    expect(mocks.send).toHaveBeenCalledWith(expect.objectContaining({ content: "下午 @Carol 出发", mentions: [CAROL.id] }));
+  });
+
+  it("上下键切换、Esc 关闭；私聊不弹出", async () => {
+    setup([GROUP, DIRECT]);
+    await mountPage("?c=c1");
+    const input = await typeInComposer("@");
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    await flushPromises();
+    expect(document.querySelector('[role="option"][aria-selected="true"]')!.textContent).toContain("Carol");
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    await flushPromises();
+    expect(mentionOptions()).toEqual([]);
+    await typeInComposer("@B"); // 同一个 @ 继续输入，不再弹出
+    expect(mentionOptions()).toEqual([]);
+
+    itemOf("Carol").querySelector("button")!.click();
+    await flushPromises();
+    await typeInComposer("@");
+    expect(mentionOptions()).toEqual([]);
+  });
+
+  it("提及我的片段与整条消息高亮，提及别人的只有强调色", async () => {
+    setup([GROUP]);
+    mocks.api.listMessages.mockResolvedValue({
+      rows: [message(1, { content: "@Alice 看这里", mentions: [ALICE.id] }), message(2, { content: "@Carol 你呢", mentions: [CAROL.id] })],
+      hasMore: false,
+      nextCursor: null,
+    });
+    await mountPage();
+
+    const mentions = Array.from(document.querySelectorAll<HTMLElement>('[aria-label="消息列表"] .mention'));
+    expect(mentions.map(m => [m.textContent, m.classList.contains("text-primary-700")])).toEqual([
+      ["@Alice", true],
+      ["@Carol", false],
+    ]);
+    expect(mentions[0]!.parentElement!.className).toContain("bg-amber-50");
+    expect(mentions[1]!.parentElement!.className).not.toContain("bg-amber-50");
+    expect(mentions[0]!.parentElement!.textContent).toBe("@Alice 看这里");
+  });
+
+  it("会话列表：别的会话有人@我时显示“[有人@我]”，打开后消失", async () => {
+    setup([GROUP, summary({ id: "c3", title: "项目组", lastSeq: 1, unreadCount: 1, mentionedMe: true, lastMessageAt: iso(1) })]);
+    mocks.api.markRead.mockResolvedValue({ conversationId: "c3", lastReadSeq: 1, unreadCount: 0 });
+    await mountPage("?c=c1");
+    expect(itemOf("项目组").textContent).toContain("[有人@我]");
+    expect(itemOf("周末爬山").textContent).not.toContain("[有人@我]");
+
+    itemOf("项目组").querySelector("button")!.click();
+    await flushPromises();
+    expect(itemOf("项目组").textContent).not.toContain("[有人@我]");
+    expect(useConversationsStore().conversations.find(c => c.id === "c3")!.mentionedMe).toBe(false);
+  });
+
+  it("收到提及我的新消息时标记；撤回未读的提及后按服务端结果更新", async () => {
+    setup([GROUP, summary({ id: "c3", title: "项目组", lastSeq: 1, lastMessageAt: iso(1) })]);
+    await mountPage("?c=c1");
+    const store = useConversationsStore();
+    const c3 = () => store.conversations.find(c => c.id === "c3")!;
+
+    store.receive(message(2, { conversationId: "c3", content: "@Carol", mentions: [CAROL.id] }));
+    expect(c3().mentionedMe).toBe(false);
+    store.receive(message(3, { conversationId: "c3", content: "@Alice", mentions: [ALICE.id] }));
+    expect(c3().mentionedMe).toBe(true);
+    await flushPromises();
+    expect(itemOf("项目组").textContent).toContain("[有人@我]");
+
+    mocks.api.getConversation.mockResolvedValueOnce({ ...c3(), mentionedMe: false, creatorId: ALICE.id, members: [] });
+    store.applyRecall(message(3, { conversationId: "c3", content: "", recall: { by: BOB, at: iso(0) } }));
+    await flushPromises();
+    expect(mocks.api.getConversation).toHaveBeenLastCalledWith("c3");
+    expect(c3().mentionedMe).toBe(false);
   });
 });

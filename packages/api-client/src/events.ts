@@ -75,6 +75,8 @@ interface SendMessageBase {
 export interface SendTextMessage extends SendMessageBase {
   type?: "text";
   content: string;
+  /** 被 @ 的成员 ID（docs/design/P3-03 2.1 节）：只用于群聊，最多 20 个；服务端按当时的成员过滤。 */
+  mentions?: string[];
 }
 
 /** 图片消息：fileId 来自 POST /uploads 且已直传 MinIO；宽高只用于排版（docs/design/P2-01 5.2 节）。 */

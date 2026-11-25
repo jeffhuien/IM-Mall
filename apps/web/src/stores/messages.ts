@@ -24,6 +24,8 @@ export interface PendingMessage {
   content: string;
   /** 图片、文件消息的附件；文字消息为 null。 */
   attachment: PendingAttachment | null;
+  /** 被 @ 的成员 ID（docs/design/P3-03）；没有时为空数组。 */
+  mentions: string[];
   /** 本地时间，只用于显示。 */
   createdAt: string;
   state: "sending" | "failed";
@@ -87,7 +89,7 @@ async function upload(conversationId: string, attachment: PendingAttachment) {
 async function payloadOf(conversationId: string, item: PendingMessage): Promise<api.SendMessageEvent> {
   const base = { conversationId, clientMessageId: item.clientMessageId };
   const attachment = item.attachment;
-  if (!attachment) return { ...base, content: item.content };
+  if (!attachment) return item.mentions.length ? { ...base, content: item.content, mentions: item.mentions } : { ...base, content: item.content };
   if (!attachment.fileId) await upload(conversationId, attachment);
   const fileId = attachment.fileId!;
   if (attachment.kind === "file") return { ...base, type: "file", fileId };
@@ -252,10 +254,10 @@ export const useMessagesStore = defineStore("messages", () => {
     }
   }
 
-  /** 发送一条消息：先显示为“发送中”，排进这个会话的发送队列。 */
-  function send(conversationId: string, content: string) {
+  /** 发送一条消息：先显示为“发送中”，排进这个会话的发送队列。mentions 为被 @ 的成员 ID。 */
+  function send(conversationId: string, content: string, mentions: string[] = []) {
     const clientMessageId = newClientMessageId();
-    entryOf(conversationId).pending.push({ clientMessageId, content, attachment: null, createdAt: new Date().toISOString(), state: "sending", error: null });
+    entryOf(conversationId).pending.push({ clientMessageId, content, attachment: null, mentions, createdAt: new Date().toISOString(), state: "sending", error: null });
     enqueue(conversationId, clientMessageId);
   }
 
@@ -274,7 +276,7 @@ export const useMessagesStore = defineStore("messages", () => {
       fileId: null,
       progress: 0,
     };
-    entryOf(conversationId).pending.push({ clientMessageId, content: "", attachment, createdAt: new Date().toISOString(), state: "sending", error: null });
+    entryOf(conversationId).pending.push({ clientMessageId, content: "", attachment, mentions: [], createdAt: new Date().toISOString(), state: "sending", error: null });
     enqueue(conversationId, clientMessageId);
   }
 

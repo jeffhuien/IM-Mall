@@ -19,7 +19,7 @@ vi.mock("@im-mall/api-client", async importOriginal => ({
 const BOB = { id: "u-bob", username: "bob", displayName: "Bob", avatarUrl: null };
 
 function message(seq: number, clientMessageId = "cm" + seq): Message {
-  return { id: "m" + seq, conversationId: "c1", seq, sender: BOB, clientMessageId, type: "text", content: "消息 " + seq, file: null, createdAt: new Date(2026, 0, 1, 0, seq).toISOString(), recall: null };
+  return { id: "m" + seq, conversationId: "c1", seq, sender: BOB, clientMessageId, type: "text", content: "消息 " + seq, file: null, createdAt: new Date(2026, 0, 1, 0, seq).toISOString(), recall: null, mentions: [] };
 }
 
 function page(seqs: number[], hasMore = false): MessagePage {
@@ -130,7 +130,7 @@ describe("发送", () => {
     const store = await openWith12();
     const conversations = useConversationsStore();
     conversations.conversations = [
-      { id: "c1", type: "direct", title: null, peer: BOB, memberCount: 2, lastSeq: 2, lastMessage: null, lastMessageAt: null, createdAt: "2026-01-01T00:00:00.000000Z", canSend: true, unreadCount: 0, myRole: "member" },
+      { id: "c1", type: "direct", title: null, peer: BOB, memberCount: 2, lastSeq: 2, lastMessage: null, lastMessageAt: null, createdAt: "2026-01-01T00:00:00.000000Z", canSend: true, unreadCount: 0, myRole: "member", mentionedMe: false },
     ];
     vi.spyOn(useSocketStore(), "sendMessage").mockRejectedValue(new ApiError(403, ErrorCode.FORBIDDEN, "你们已不是好友，不能发送消息"));
 

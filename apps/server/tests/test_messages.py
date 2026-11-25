@@ -396,8 +396,10 @@ async def test_history_pages(client, users, sixty):
         "file",
         "createdAt",
         "recall",
+        "mentions",
     }
     assert latest["rows"][0]["type"] == "text" and latest["rows"][0]["file"] is None
+    assert latest["rows"][0]["mentions"] == []
 
     older = _data(history(client, bob, sixty, before=11))
     assert [m["seq"] for m in older["rows"]] == list(range(1, 11))
