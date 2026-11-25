@@ -592,6 +592,103 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/features": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Features
+         * @description 依赖 worker 的功能是否启用；不需要登录。关闭时前端不显示对应入口。
+         */
+        get: operations["get_features_api_v1_features_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Notifications
+         * @description 自己的通知，新的在前。显示的文字由客户端按 type 与各字段生成。
+         */
+        get: operations["list_notifications_api_v1_notifications_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notifications/unread-count": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Unread Count */
+        get: operations["get_unread_count_api_v1_notifications_unread_count_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notifications/{notificationId}/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark Read
+         * @description 标为已读（幂等）。有变化时向自己的全部连接发 notification.read。
+         */
+        post: operations["mark_read_api_v1_notifications__notificationId__read_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notifications/read-all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark All Read
+         * @description 全部标为已读。有变化时向自己的全部连接发 notification.read（ids 为 null）。
+         */
+        post: operations["mark_all_read_api_v1_notifications_read_all_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/integrations/mksaas/sso-tickets": {
         parameters: {
             query?: never;
@@ -720,6 +817,22 @@ export interface components {
             /** Requestid */
             requestId: string;
         };
+        /** ApiResponse[CursorData[NotificationOut]] */
+        ApiResponse_CursorData_NotificationOut__: {
+            /**
+             * Code
+             * @default 0
+             */
+            code: number;
+            data?: components["schemas"]["CursorData_NotificationOut_"] | null;
+            /**
+             * Msg
+             * @default ok
+             */
+            msg: string;
+            /** Requestid */
+            requestId: string;
+        };
         /** ApiResponse[DemoAccountsData] */
         ApiResponse_DemoAccountsData_: {
             /**
@@ -728,6 +841,22 @@ export interface components {
              */
             code: number;
             data?: components["schemas"]["DemoAccountsData"] | null;
+            /**
+             * Msg
+             * @default ok
+             */
+            msg: string;
+            /** Requestid */
+            requestId: string;
+        };
+        /** ApiResponse[Features] */
+        ApiResponse_Features_: {
+            /**
+             * Code
+             * @default 0
+             */
+            code: number;
+            data?: components["schemas"]["Features"] | null;
             /**
              * Msg
              * @default ok
@@ -897,6 +1026,22 @@ export interface components {
             /** Requestid */
             requestId: string;
         };
+        /** ApiResponse[NotificationReadResult] */
+        ApiResponse_NotificationReadResult_: {
+            /**
+             * Code
+             * @default 0
+             */
+            code: number;
+            data?: components["schemas"]["NotificationReadResult"] | null;
+            /**
+             * Msg
+             * @default ok
+             */
+            msg: string;
+            /** Requestid */
+            requestId: string;
+        };
         /** ApiResponse[PageData[UserSearchResult]] */
         ApiResponse_PageData_UserSearchResult__: {
             /**
@@ -969,6 +1114,22 @@ export interface components {
              */
             code: number;
             data?: components["schemas"]["TokenPair"] | null;
+            /**
+             * Msg
+             * @default ok
+             */
+            msg: string;
+            /** Requestid */
+            requestId: string;
+        };
+        /** ApiResponse[UnreadCount] */
+        ApiResponse_UnreadCount_: {
+            /**
+             * Code
+             * @default 0
+             */
+            code: number;
+            data?: components["schemas"]["UnreadCount"] | null;
             /**
              * Msg
              * @default ok
@@ -1182,6 +1343,15 @@ export interface components {
             /** Hasmore */
             hasMore: boolean;
         };
+        /** CursorData[NotificationOut] */
+        CursorData_NotificationOut_: {
+            /** Rows */
+            rows: components["schemas"]["NotificationOut"][];
+            /** Nextcursor */
+            nextCursor: string | null;
+            /** Hasmore */
+            hasMore: boolean;
+        };
         /** DemoAccount */
         DemoAccount: {
             /** Username */
@@ -1211,6 +1381,17 @@ export interface components {
             msg: string;
             /** Requestid */
             requestId: string;
+        };
+        /**
+         * Features
+         * @description 前端据此显示或隐藏依赖 worker 的功能（docs/design/P3-04 5.4 节）。
+         */
+        Features: {
+            /**
+             * Notifications
+             * @description 通知中心：QUEUE_ENABLED 打开时为 true
+             */
+            notifications: boolean;
         };
         /**
          * FileOut
@@ -1494,6 +1675,64 @@ export interface components {
          * @enum {string}
          */
         MessageType: "text" | "image" | "file";
+        /** NotificationConversation */
+        NotificationConversation: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Title */
+            title: string | null;
+        };
+        /**
+         * NotificationMessage
+         * @description @ 所在的消息；按当前状态返回，撤回后不再返回正文。
+         */
+        NotificationMessage: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Seq */
+            seq: number;
+            /**
+             * Preview
+             * @description 正文的前 60 个字符；已撤回时为空字符串
+             */
+            preview: string;
+            /** Recalled */
+            recalled: boolean;
+        };
+        /** NotificationOut */
+        NotificationOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            type: components["schemas"]["NotificationType"];
+            conversation: components["schemas"]["NotificationConversation"];
+            actor: components["schemas"]["UserBrief"];
+            /** @description 只有 mention 有，其他类型为 null */
+            message: components["schemas"]["NotificationMessage"] | null;
+            /** Createdat */
+            createdAt: string;
+            /** Readat */
+            readAt: string | null;
+        };
+        /** NotificationReadResult */
+        NotificationReadResult: {
+            /** Unreadcount */
+            unreadCount: number;
+        };
+        /**
+         * NotificationType
+         * @description 新增取值追加在末尾并写迁移。
+         * @enum {string}
+         */
+        NotificationType: "mention" | "group_invited" | "group_removed" | "group_admin_set" | "group_admin_unset" | "group_owner_transferred" | "group_muted" | "group_unmuted";
         /** PageData[UserSearchResult] */
         PageData_UserSearchResult_: {
             /** Rows */
@@ -1602,6 +1841,11 @@ export interface components {
              * @description refresh token。过期前用它调用 `POST /api/v1/auth/refresh` 换取新的令牌对；每次刷新都会轮换，旧的随即失效。只发给刷新和退出接口，不要放进 Authorization 头
              */
             refreshToken: string;
+        };
+        /** UnreadCount */
+        UnreadCount: {
+            /** Count */
+            count: number;
         };
         /** UpdateConversation */
         UpdateConversation: {
@@ -3214,6 +3458,175 @@ export interface operations {
             };
             /** @description 503000 服务暂不可用，请稍后重试 */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_features_api_v1_features_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_Features_"];
+                };
+            };
+        };
+    };
+    list_notifications_api_v1_notifications_get: {
+        parameters: {
+            query?: {
+                /** @description 上一页返回的 nextCursor */
+                cursor?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_CursorData_NotificationOut__"];
+                };
+            };
+            /** @description 401000 请先登录；401001 登录已过期；401002 登录凭证无效 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 422000 请求参数不正确 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    get_unread_count_api_v1_notifications_unread_count_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_UnreadCount_"];
+                };
+            };
+            /** @description 401000 请先登录；401001 登录已过期；401002 登录凭证无效 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    mark_read_api_v1_notifications__notificationId__read_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                notificationId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_NotificationReadResult_"];
+                };
+            };
+            /** @description 401000 请先登录；401001 登录已过期；401002 登录凭证无效 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 404000 资源不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 422000 请求参数不正确 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    mark_all_read_api_v1_notifications_read_all_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_NotificationReadResult_"];
+                };
+            };
+            /** @description 401000 请先登录；401001 登录已过期；401002 登录凭证无效 */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };

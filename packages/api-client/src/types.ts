@@ -55,3 +55,10 @@ export type FilePurpose = UploadRequest["purpose"];
 export type MessageFile = Schemas["FileOut"];
 export type FileUrl = Schemas["FileUrl"];
 export type MessageType = Message["type"];
+
+// ---- 通知中心（docs/design/P3-04） ----
+export type Notification = Schemas["NotificationOut"];
+export type NotificationType = Notification["type"];
+export type NotificationPage = Schemas["CursorData_NotificationOut_"];
+export type NotificationReadResult = Schemas["NotificationReadResult"];
+export type Features = Schemas["Features"];

@@ -14,6 +14,7 @@ from app.core.rate_limit import SlidingWindowLimiter
 from app.core.redis import Redis
 from app.core.request_context import user_id_var
 from app.core.storage import Storage
+from app.events.outbox import Outbox
 from app.modules.auth.identity import AuthError, resolve_user
 from app.modules.realtime.presence import Presence
 from app.modules.realtime.publisher import RealtimePublisher
@@ -76,6 +77,14 @@ def get_realtime(request: Request) -> RealtimePublisher:
 
 # 业务路由通过它投递实时事件；测试替换 app.state.realtime 为记录调用的假实现。
 RealtimeDep = Annotated[RealtimePublisher, Depends(get_realtime)]
+
+
+def get_outbox(request: Request) -> Outbox:
+    return request.app.state.outbox
+
+
+# 业务事务里写 outbox 事件（docs/design/P3-01）；QUEUE_ENABLED=false 时不写。
+OutboxDep = Annotated[Outbox, Depends(get_outbox)]
 
 
 def get_settings_dep(request: Request) -> Settings:

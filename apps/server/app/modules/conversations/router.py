@@ -12,6 +12,7 @@ from fastapi import APIRouter, Path, Response, status
 from app.api.deps import (
     AUTH_ERRORS,
     CurrentUserDep,
+    OutboxDep,
     RateLimiterDep,
     RealtimeDep,
     SessionDep,
@@ -72,6 +73,7 @@ async def create_conversation(
     limiter: RateLimiterDep,
     realtime: RealtimeDep,
     settings: SettingsDep,
+    outbox: OutboxDep,
 ) -> ApiResponse[ConversationDetail]:
     """创建或获取私聊（type=direct），或创建群聊（type=group）。
 
@@ -88,7 +90,7 @@ async def create_conversation(
             response.status_code = status.HTTP_200_OK
         return ApiResponse.ok(detail)
     detail = await service.create_group(
-        db, limiter, realtime, settings, user, body.title, body.member_ids, now
+        db, limiter, realtime, settings, user, body.title, body.member_ids, now, outbox
     )
     return ApiResponse.ok(detail)
 
@@ -159,6 +161,7 @@ async def add_members(
     user: CurrentUserDep,
     db: SessionDep,
     realtime: RealtimeDep,
+    outbox: OutboxDep,
     settings: SettingsDep,
 ) -> ApiResponse[ListData[MemberOut]]:
     """邀请好友入群：任何成员都可以邀请自己的好友，被邀请者直接入群。
@@ -167,7 +170,14 @@ async def add_members(
     新成员收到 conversation.created，原有成员收到 conversation.updated。
     """
     rows = await groups.add_members(
-        db, realtime, settings, user.id, conversation_id, body.user_ids, datetime.now(UTC)
+        db,
+        realtime,
+        settings,
+        user.id,
+        conversation_id,
+        body.user_ids,
+        datetime.now(UTC),
+        outbox,
     )
     return ApiResponse.ok(ListData(rows=rows))
 
@@ -185,6 +195,7 @@ async def update_member(
     user: CurrentUserDep,
     db: SessionDep,
     realtime: RealtimeDep,
+    outbox: OutboxDep,
 ) -> ApiResponse[MemberOut]:
     """修改成员的角色或禁言状态。
 
@@ -195,7 +206,7 @@ async def update_member(
     任一权限不满足时整个请求返回 403000。全部成员收到 conversation.updated。
     """
     return ApiResponse.ok(
-        await groups.update_member(db, realtime, user.id, conversation_id, target_id, body)
+        await groups.update_member(db, realtime, user.id, conversation_id, target_id, body, outbox)
     )
 
 
@@ -215,11 +226,12 @@ async def remove_member(
     user: CurrentUserDep,
     db: SessionDep,
     realtime: RealtimeDep,
+    outbox: OutboxDep,
 ) -> ApiResponse[None]:
     """移除成员；userId 是自己时为退出群聊。
 
     群主可以移除管理员和普通成员，管理员只能移除普通成员。群主退群返回 409000，须先转让。
     对方已不是成员时返回 200。被移除者收到 conversation.removed，其余成员收到 conversation.updated。
     """
-    await groups.remove_member(db, realtime, user.id, conversation_id, target_id)
+    await groups.remove_member(db, realtime, user.id, conversation_id, target_id, outbox)
     return ApiResponse.ok()

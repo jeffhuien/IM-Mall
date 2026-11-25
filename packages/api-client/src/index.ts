@@ -15,3 +15,4 @@ export * from "./api/friends";
 export * from "./api/conversations";
 export * from "./api/integrations";
 export * from "./api/files";
+export * from "./api/notifications";
