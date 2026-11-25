@@ -238,6 +238,66 @@ services:
     restart: "no"
     logging: *logging
 
+  # 异步任务（docs/design/P3-01）：RabbitMQ 与 worker 在 queue profile 里，默认不启动（P3 PRD D1，
+  # 服务器内存不足）。启用：.env 里 COMPOSE_PROFILES 加上 queue，并设 QUEUE_ENABLED=true、
+  # RABBITMQ_PASSWORD，再 bash deploy.sh。不启用时 API 不写 outbox（QUEUE_ENABLED=false）。
+  rabbitmq:
+    image: rabbitmq:4-management-alpine
+    profiles: ["queue"]
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: im_mall
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-}
+    # 管理界面只绑定服务器本机，用 SSH 端口转发打开：ssh -L 15672:127.0.0.1:15672 <服务器>。
+    # AMQP 端口不发布，worker 经 compose 网络连接。
+    ports:
+      - "127.0.0.1:15672:15672"
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+      - ./rabbitmq/rabbitmq.conf:/etc/rabbitmq/conf.d/90-im-mall.conf:ro
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+    logging: *logging
+
+  # 转发 outbox、消费任务队列；与 API 同一个镜像。停止时先处理完进行中的消息（20 秒内）。
+  worker:
+    image: *api-image
+    profiles: ["queue"]
+    restart: unless-stopped
+    stop_grace_period: 30s
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      APP_ENV: production
+      LOG_FORMAT: json
+      DATABASE_URL: mysql+aiomysql://im_mall:${MYSQL_PASSWORD}@mysql:3306/im_mall?charset=utf8mb4
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
+      RABBITMQ_URL: amqp://im_mall:${RABBITMQ_PASSWORD:-}@rabbitmq:5672/
+      MALL_BASE_URL: http://mksaas:3000
+      STORAGE_ENDPOINT: http://minio:9000
+      STORAGE_PUBLIC_URL: ${MAIN_PUBLIC_URL}
+    command: ["python", "-m", "app.worker"]
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      api-migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-m", "app.worker.health"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    logging: *logging
+
   # 商城三件套（mksaas、mksaas-migrate、postgres）在 mall profile 里：服务器内存不足时默认不构建、不启动。
   # 启用：在 .env 里加 COMPOSE_PROFILES=mall，再 bash deploy.sh。
   mksaas:
@@ -312,6 +372,7 @@ services:
 
 volumes:
   mysql_data:
+  rabbitmq_data:
   minio_data:
   redis_data:
   postgres_data:

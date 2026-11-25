@@ -4,6 +4,7 @@
 """
 
 from app.db.base import Base
+from app.events import models as events_models  # noqa: F401
 from app.modules.auth import models as auth_models  # noqa: F401
 from app.modules.conversations import models as conversations_models  # noqa: F401
 from app.modules.files import models as files_models  # noqa: F401

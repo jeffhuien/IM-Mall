@@ -23,6 +23,7 @@ from app.core.redis import create_redis
 from app.core.request_context import request_id_var, user_id_var
 from app.core.storage import Storage
 from app.db.session import create_engine, create_session_factory
+from app.events.outbox import Outbox
 from app.modules.auth.context import create_auth_context
 from app.modules.integrations.mksaas.worker import run_mall_sync
 from app.modules.realtime.presence import Presence
@@ -53,6 +54,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         # 创建客户端不连接 MinIO，MinIO 不可用也不影响启动。
         app.state.storage = Storage(settings) if settings.storage_enabled else None
         app.state.auth = create_auth_context(settings, app.state.redis)
+        # 业务事务里写 outbox 事件（docs/design/P3-01）；QUEUE_ENABLED=false 时不写。
+        app.state.outbox = Outbox(settings.queue_enabled)
         # 业务模块经它投递实时事件（经 Redis 到达所有进程）；测试可以替换为记录调用的假实现。
         app.state.realtime = SocketIOPublisher(realtime.sio)
         realtime.start()

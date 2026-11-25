@@ -34,11 +34,12 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # 与本地开发相同的 MySQL、Redis、MinIO（含测试库 im_mall_test 与测试桶），conftest 的默认连接直接可用。
-      - name: 启动 MySQL、Redis、MinIO
+      # 与本地开发相同的 MySQL、Redis、MinIO、RabbitMQ（含测试库 im_mall_test 与测试桶），conftest 的默认连接直接可用。
+      # rabbitmq 在 queue profile 里，命令行写出服务名时也会启动。
+      - name: 启动 MySQL、Redis、MinIO、RabbitMQ
         working-directory: .
         run: |
-          docker compose -f infra/local/compose.yaml up -d --wait mysql redis minio
+          docker compose -f infra/local/compose.yaml up -d --wait mysql redis minio rabbitmq
           docker compose -f infra/local/compose.yaml run --rm minio-init
 
       - uses: astral-sh/setup-uv@v7

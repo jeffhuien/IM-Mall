@@ -80,6 +80,8 @@ infra/local/mysql-init/    容器首次初始化时执行的 SQL（创建测试�
 
    MinIO（P2 文件存储，见 docs/design/P2-01-文件存储与头像.md）也在仓库编排中：容器名 im-mall-minio，S3 API 127.0.0.1:9000，控制台 http://127.0.0.1:9001，root 账号 admin / admin123（仅限本地；MinIO 要求密码至少 8 位）。数据在卷 im-mall-local_im_mall_minio；改 root 账号只需改 compose 里的环境变量后重新 `up -d`，数据不受影响。API 不使用 root 账号：`minio-init` 在每次 `up` 时执行 [infra/minio/init.sh](infra/minio/init.sh)（幂等），创建 im-mall-files 与测试桶 im-mall-files-test，以及专用账号 im-mall-api / local-only-storage-secret；API 的 `STORAGE_*` 变量见 apps/server/.env.example。浏览器经 Vite 代理 `/im-mall-files/` 访问 MinIO，所以本地要用 http://localhost:5173 打开（不要换成 127.0.0.1，否则预签名 URL 签名不符）。
 
+   RabbitMQ（P3 异步任务，见 docs/design/P3-01-Outbox与worker.md）在仓库编排的 `queue` profile 里：`docker compose -f infra/local/compose.yaml --profile queue up -d --wait`，AMQP 127.0.0.1:5672，管理界面 http://127.0.0.1:15672（im_mall / local-only，仅限本地）。后端测试中标记 mq 的需要它；只开发聊天功能、不跑 worker 时可以不启动。
+
 2. 启动 API：
 
    ~~~bash
@@ -196,18 +198,20 @@ infra/local/mysql-init/    容器首次初始化时执行的 SQL（创建测试�
 
 | 命令 | 位置 | 作用 |
 |---|---|---|
-| uv run pytest | apps/server | 后端测试；需要 im_mall_test 库（默认连接 im_mall:local-only@127.0.0.1:3306）和 Redis（默认 redis://127.0.0.1:6379/15，测试会清空该库）。本机连接不同时，在 apps/server 下新建 .env.test 写入 DATABASE_URL、REDIS_URL（不提交，只在测试时读取，不影响 .env）；命令行环境变量优先于 .env.test。数据库或 Redis 不可用时测试失败而不是跳过 |
+| uv run pytest | apps/server | 后端测试；需要 im_mall_test 库（默认连接 im_mall:local-only@127.0.0.1:3306）和 Redis（默认 redis://127.0.0.1:6379/15，测试会清空该库）；标记 mq 的测试还需要 RabbitMQ（默认 amqp://im_mall:local-only@127.0.0.1:5672/，每个测试用随机前缀的队列，结束时删除）。本机连接不同时，在 apps/server 下新建 .env.test 写入 DATABASE_URL、REDIS_URL（不提交，只在测试时读取，不影响 .env）；命令行环境变量优先于 .env.test。数据库或 Redis 不可用时测试失败而不是跳过 |
 | uv run python -m app.scripts.seed_demo_users | apps/server | 创建或重置演示账号，补齐预置好友关系（幂等） |
 | uv run python -m app.scripts.dev_add_user <用户名> | apps/server | 开发调试用：直接创建用户，不走邮箱验证码。密码交互输入或 `-p`，邮箱选填 `-e`，昵称选填 `-n`（默认与用户名相同），按注册规则校验；用户名或邮箱已占用时报错；生产环境拒绝执行 |
 | uv run python -m app.scripts.reset_password <用户名或邮箱> | apps/server | 开发调试用：重置用户密码（交互输入或 `-p`），默认吊销其登录会话，`--keep-sessions` 保留；生产环境拒绝执行 |
 | uv run python -m app.scripts.sync_mall_users [--check] | apps/server | 把主站用户全量推送到商城：`--pending` 只推待同步、`--dry-run` 只看载荷、`--check` 顺带对账并列出商城的孤立账号；需要开启 MALL_SYNC_ENABLED |
 | uv run python -m app.scripts.set_user_status <用户名> active\|disabled | apps/server | 启用或停用账号，并登记同步（商城侧变为 banned） |
+| uv run python -m app.scripts.queue status\|dead list\|dead replay\|dead drop\|ping | apps/server | 异步任务运维：积压与各队列消息数；查看、重新投递、删除死信；`ping [--fail-for 秒]` 写一条诊断事件（P3-01 第 9 节） |
 | pnpm --filter @im-mall/mksaas dev-admin-link <用户名> | 根目录 | 开发调试用：为商城用户生成直接进入后台（`/admin/users`）的链接，5 分钟内有效、票据一次性；用户按 `{用户名}@demo.invalid` 或邮箱查找，找不到再按显示名；生成时把该用户设为 admin。需要商城 `.env` 的 `IM_MALL_SSO_SECRET` |
 | uv run ruff check . / uv run ruff format . | apps/server | Python lint 与格式化 |
 | uv run alembic revision --autogenerate -m "..." | apps/server | 生成迁移（新模型需先登记到 app/db/models.py） |
 | pnpm lint / pnpm lint:fix | 根目录 | oxlint 检查前端与 api-client（api-client 要给移动端复用，禁止使用 window、document、location、Web Storage） |
 | pnpm fmt / pnpm fmt:check | 根目录 | oxfmt 格式化 |
 | pnpm dev:server | 根目录 | 启动 API（watchfiles 监视 app 目录热重载，127.0.0.1:8000） |
+| pnpm dev:worker | 根目录 | 启动 worker（转发 outbox、处理异步任务，watchfiles 热重载）；需要 apps/server/.env 中 QUEUE_ENABLED=true 与 RABBITMQ_URL，以及运行中的 RabbitMQ |
 | pnpm gen:api-client | 根目录 | API 运行时，从 /api/openapi.json 重新生成共享类型 |
 | pnpm gen:error-codes | 根目录 | 修改 app/core/error_codes.py 后，重新生成前端错误码常量（后端测试会检查两者一致） |
 | pnpm build:web | 根目录 | 构建前端 |

@@ -1,6 +1,7 @@
 # 本地依赖：宿主 MySQL 与 Redis（ADR-007），以及 P2 的 MinIO 对象存储。
-# RabbitMQ 不属于第一阶段（见 docs/PRD/P1-在线演示版.md 4.2）；学习用的完整依赖在 examples/compose.yaml。
-# 启动：docker compose -f infra/local/compose.yaml up -d --wait
+# P3 的 RabbitMQ 在 queue profile 里（docs/design/P3-01 第 10 节），需要时加 --profile queue；
+# 后端全部测试（含标记 mq 的）需要它。
+# 启动：docker compose -f infra/local/compose.yaml --profile queue up -d --wait（不跑 worker 时可去掉 --profile queue）
 # minio-init 执行完即退出；查看结果：docker compose -f infra/local/compose.yaml logs minio-init
 name: im-mall-local
 
@@ -81,6 +82,28 @@ services:
         condition: service_healthy
     restart: "no"
 
+  # 异步任务（P3）：worker 在本机用 pnpm dev:worker 运行，不放进 compose。仅本地使用的账号密码；
+  # 管理界面 http://127.0.0.1:15672（im_mall / local-only），与 apps/server/.env.example 的 RABBITMQ_URL 一致。
+  rabbitmq:
+    image: rabbitmq:4-management-alpine
+    profiles: ["queue"]
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: im_mall
+      RABBITMQ_DEFAULT_PASS: local-only
+    ports:
+      # 只绑定本机：5672 为 AMQP，15672 为管理界面。
+      - "127.0.0.1:5672:5672"
+      - "127.0.0.1:15672:15672"
+    volumes:
+      - im_mall_rabbitmq:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
 volumes:
   im_mall_mysql:
+  im_mall_rabbitmq:
   im_mall_minio:
