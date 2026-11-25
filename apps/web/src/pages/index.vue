@@ -278,6 +278,21 @@ const rows = computed<Row[]>(() => {
 // ---- 图片、文件消息 ----
 const IMAGE_MAX = 240;
 /** 按原图宽高先留出位置（最长边不超过 240px），图片加载前后布局不跳动。 */
+/**
+ * 图片查看器里可以左右切换的图片：当前会话已加载的全部图片（含发送中的本地预览），按消息顺序，
+ * 看原图；已撤回的消息不在 rows 里，自然不包含。点开某张时从它在列表中的位置开始。
+ */
+const gallery = computed(() => {
+  const urls: string[] = [];
+  const indexOf = new Map<string, number>();
+  for (const row of rows.value) {
+    if (row.kind !== "msg" || row.type !== "image" || !row.file?.url) continue;
+    indexOf.set(row.file.id, urls.length);
+    urls.push(row.file.url);
+  }
+  return { urls, indexOf };
+});
+
 function imageStyle(file: MessageFile) {
   const w = file.width ?? IMAGE_MAX;
   const h = file.height ?? IMAGE_MAX;
@@ -292,7 +307,7 @@ function formatFileSize(bytes: number): string {
 /** 待发送的附件按已发送的样子显示：图片用本地预览，文件显示名称和大小。 */
 function pendingFile(clientMessageId: string, attachment: PendingAttachment): MessageFile {
   const file = attachment.file;
-  return { id: "p-" + clientMessageId, name: file.name, size: file.size, contentType: file.type, width: attachment.width, height: attachment.height, url: attachment.previewUrl, urlExpiresAt: null };
+  return { id: "p-" + clientMessageId, name: file.name, size: file.size, contentType: file.type, width: attachment.width, height: attachment.height, url: attachment.previewUrl, urlExpiresAt: null, thumbnailUrl: null };
 }
 
 // 选择图片、文件：先按服务端规则检查类型和大小（P2-01 5.1 节），不合格的不进入发送队列。
@@ -422,7 +437,7 @@ function onDrop(event: DragEvent) {
 // 切换会话时清掉残留的拖拽状态。
 watch(activeId, () => (dragDepth.value = 0));
 
-// 下载地址过期或加载失败时重新获取一次（每个文件只重试一次，避免反复请求）。
+// 下载地址过期或加载失败时重新获取一次（每个文件只重试一次，避免反复请求）；缩略图地址一并更新。
 const refreshedFiles = new Set<string>();
 async function refreshFileUrl(file: MessageFile) {
   if (file.id.startsWith("p-") || refreshedFiles.has(file.id)) return;
@@ -431,6 +446,7 @@ async function refreshFileUrl(file: MessageFile) {
     const fresh = await getFileUrl(file.id);
     file.url = fresh.url;
     file.urlExpiresAt = fresh.expiresAt;
+    file.thumbnailUrl = fresh.thumbnailUrl;
   } catch {
     // 拿不到新地址时保持原样：图片显示为加载失败。
   }
@@ -913,10 +929,10 @@ watch(focused, value => {
                   <span v-if="!row.mine && active.type === 'group'" class="text-xs text-muted">{{ row.name }}</span>
 
                   <div class="flex items-center gap-2" :class="row.mine ? 'flex-row-reverse' : ''">
-                    <!-- 图片：按原图比例占位，点击在新标签页查看原图 -->
-                    <a v-if="row.type === 'image' && row.file" :href="row.file.url ?? undefined" target="_blank" rel="noopener" class="block overflow-hidden rounded-[10px] bg-slate-100" :style="imageStyle(row.file)">
-                      <img v-if="row.file.url" :src="row.file.url" :alt="row.file.name" loading="lazy" class="h-full w-full object-cover" @error="refreshFileUrl(row.file)" />
-                    </a>
+                    <!-- 图片：按原图比例占位，有缩略图时显示缩略图（P3-02）；点击用 Element Plus 的图片查看器打开原图，可左右切换会话里的全部图片 -->
+                    <div v-if="row.type === 'image' && row.file" class="overflow-hidden rounded-[10px] bg-slate-100" :style="imageStyle(row.file)">
+                      <el-image v-if="row.file.url" :src="row.file.thumbnailUrl ?? row.file.url" :alt="row.file.name" :preview-src-list="gallery.urls" :initial-index="gallery.indexOf.get(row.file.id) ?? 0" :infinite="false" fit="cover" loading="lazy" preview-teleported hide-on-click-modal class="block h-full w-full cursor-zoom-in" @error="refreshFileUrl(row.file)" />
+                    </div>
                     <!-- 文件：以附件方式下载（服务端签名时已设置 Content-Disposition） -->
                     <a v-else-if="row.type === 'file' && row.file" :href="row.file.url ?? undefined" class="flex min-w-[200px] items-center gap-3 rounded-[10px] bg-white px-3.5 py-2.5 shadow-[0_1px_2px_rgba(15,23,42,.06)] hover:bg-slate-50">
                       <el-icon :size="28" class="flex-none text-primary-600"><document></document></el-icon>

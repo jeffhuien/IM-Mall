@@ -24,6 +24,8 @@ from app.core.errors import AppError
 from app.core.responses import CursorData
 from app.core.storage import Storage
 from app.db.ids import new_id
+from app.events.outbox import Outbox
+from app.events.types import EventType, MessageCreated
 from app.modules.conversations.models import Conversation, ConversationMember, ConversationType
 from app.modules.conversations.service import member_ids, require_member
 from app.modules.files.models import File, FilePurpose
@@ -168,10 +170,14 @@ async def send_message(
     attachment: Attachment | None = None,
     storage: Storage | None = None,
     sender_ip: str | None = None,
+    outbox: Outbox | None = None,
 ) -> SendResult:
     """写入一条消息，不负责广播。content 与 client_message_id 已由载荷校验处理过。
 
     sender_ip 是发送连接的客户端 IP，只存库，不出现在返回的消息里。
+
+    outbox 不为 None 且开启时，新消息在同一事务里写一条 message.created 事件
+    （docs/design/P3-02 第 2 节）。
 
     重复的 clientMessageId 返回首次写入的消息（created=False），不分配新的 seq。
     attachment 不为 None 时是图片/文件消息，content 为空字符串：在获取会话行锁之前核对对象并
@@ -280,6 +286,18 @@ async def send_message(
         created_at=now,
     )
     db.add(message)
+    if outbox is not None:
+        outbox.add(
+            db,
+            EventType.MESSAGE_CREATED,
+            MessageCreated(
+                message_id=message.id,
+                conversation_id=conversation_id,
+                sender_id=sender_id,
+                type=message.type,
+            ),
+            now=now,
+        )
     try:
         # 6. 发送者已读到自己这条：自己的消息不算未读。锁顺序是会话行 → 成员行，标为已读只锁成员行。
         # 执行 UPDATE 前会先 flush 上面的 INSERT，唯一冲突可能在这里抛出，所以放在 try 之内。

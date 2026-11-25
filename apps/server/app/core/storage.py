@@ -10,6 +10,7 @@
 """
 
 import asyncio
+import io
 import logging
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -156,6 +157,43 @@ class Storage:
             return await asyncio.to_thread(read)
         except (S3Error, HTTPError) as exc:
             raise unavailable("read_head", exc) from exc
+
+    async def read(self, key: str, max_bytes: int) -> bytes | None:
+        """读取整个对象；不存在时返回 None，超过 max_bytes 时报 ValueError（防止读入超大对象）。"""
+
+        def read() -> bytes:
+            response = self._client.get_object(self.bucket, key)
+            try:
+                data = response.read(max_bytes + 1)
+            finally:
+                response.close()
+                response.release_conn()
+            if len(data) > max_bytes:
+                raise ValueError(f"object larger than {max_bytes} bytes")
+            return data
+
+        try:
+            return await asyncio.to_thread(read)
+        except S3Error as exc:
+            if exc.code in _MISSING:
+                return None
+            raise unavailable("read", exc) from exc
+        except HTTPError as exc:
+            raise unavailable("read", exc) from exc
+
+    async def put(self, key: str, data: bytes, content_type: str) -> None:
+        """写入对象，同名覆盖，可以重复执行。"""
+        try:
+            await asyncio.to_thread(
+                self._client.put_object,
+                self.bucket,
+                key,
+                io.BytesIO(data),
+                len(data),
+                content_type=content_type,
+            )
+        except (S3Error, HTTPError) as exc:
+            raise unavailable("put", exc) from exc
 
     async def copy(self, source_key: str, target_key: str) -> None:
         """在 MinIO 内部复制，文件内容不经过 API。目标已存在时覆盖，可以重复执行。"""

@@ -23,6 +23,7 @@ dependencies = [
   # 文件存储（docs/design/P2-01）：预签名 POST/GET 与对象 stat、复制、删除；同步 SDK，调用放在 asyncio.to_thread。
   "minio>=7.2,<8",
   "aio-pika>=9.5,<10",
+  "pillow>=11,<13",
 ]
 
 [dependency-groups]

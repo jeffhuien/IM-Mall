@@ -32,6 +32,7 @@ const { mocks } = vi.hoisted(() => ({
       addGroupMembers: vi.fn(),
       updateGroupMember: vi.fn(),
       removeGroupMember: vi.fn(),
+      getFileUrl: vi.fn(),
     },
     send: vi.fn(),
   },
@@ -646,5 +647,83 @@ describe("聊天页：粘贴、拖拽图片和文件到输入框", () => {
     await flushPromises();
     expect(stagedNames()).toEqual([]);
     expect(document.body.textContent).toContain("超过 10 MB");
+  });
+});
+
+const imageFile = (id: string, thumbnailUrl: string | null) => ({ id, name: id + ".png", size: 1000, contentType: "image/png", width: 800, height: 600, url: `https://files/${id}`, urlExpiresAt: iso(-60), thumbnailUrl });
+
+/** 图片查看器当前显示的图片地址。 */
+const shown = () => document.querySelector(".el-image-viewer__img")!.getAttribute("src");
+
+describe("图片缩略图（P3-02）", () => {
+
+  it("有缩略图时显示缩略图，没有时显示原图；点击用图片查看器打开原图", async () => {
+    setup();
+    mocks.api.listMessages.mockResolvedValue({ rows: [message(1, { type: "image", content: "", file: imageFile("f1", "https://files/f1.thumb.webp") }), message(2, { type: "image", content: "", file: imageFile("f2", null) })], hasMore: false, nextCursor: null });
+    await mountPage("?c=c1");
+
+    const images = Array.from(document.querySelectorAll<HTMLImageElement>(".el-image img"));
+    expect(images.map(img => img.getAttribute("src"))).toEqual(["https://files/f1.thumb.webp", "https://files/f2"]);
+    expect(document.querySelector('a[target="_blank"] img')).toBeNull();
+
+    images[0]!.click();
+    await flushPromises();
+    const viewer = document.querySelector(".el-image-viewer__wrapper");
+    expect(viewer).not.toBeNull();
+    expect(viewer!.querySelector<HTMLImageElement>(".el-image-viewer__img")!.getAttribute("src")).toBe("https://files/f1");
+  });
+
+  it("图片加载失败时重新获取地址，缩略图与查看器里的原图一起更新", async () => {
+    setup();
+    mocks.api.listMessages.mockResolvedValue({ rows: [message(1, { type: "image", content: "", file: imageFile("f1", "https://files/old.thumb.webp") })], hasMore: false, nextCursor: null });
+    mocks.api.getFileUrl.mockResolvedValue({ url: "https://files/new", expiresAt: iso(-120), thumbnailUrl: "https://files/new.thumb.webp" });
+    await mountPage("?c=c1");
+
+    document.querySelector<HTMLImageElement>(".el-image img")!.dispatchEvent(new Event("error"));
+    await flushPromises();
+
+    expect(mocks.api.getFileUrl).toHaveBeenCalledWith("f1");
+    expect(document.querySelector(".el-image img")!.getAttribute("src")).toBe("https://files/new.thumb.webp");
+    document.querySelector<HTMLImageElement>(".el-image img")!.click();
+    await flushPromises();
+    expect(document.querySelector(".el-image-viewer__img")!.getAttribute("src")).toBe("https://files/new");
+  });
+
+  it("查看器可以左右切换会话里的全部图片，从点开的那张开始，到两端不循环", async () => {
+    setup();
+    const recalled = { by: BOB, at: iso(1) };
+    mocks.api.listMessages.mockResolvedValue({
+      rows: [
+        message(1, { type: "image", content: "", file: imageFile("f1", "https://files/f1.thumb.webp") }),
+        message(2),
+        message(3, { type: "image", content: "", file: null, recall: recalled }),
+        message(4, { type: "image", content: "", file: imageFile("f4", null) }),
+        message(5, { type: "image", content: "", file: imageFile("f5", "https://files/f5.thumb.webp") }),
+      ],
+      hasMore: false,
+      nextCursor: null,
+    });
+    await mountPage("?c=c1");
+
+    const images = document.querySelectorAll<HTMLImageElement>(".el-image img");
+    expect(images).toHaveLength(3);
+    images[1]!.click();
+    await flushPromises();
+    expect(shown()).toBe("https://files/f4");
+
+    document.querySelector<HTMLElement>(".el-image-viewer__next")!.click();
+    await flushPromises();
+    expect(shown()).toBe("https://files/f5");
+    // 最后一张：“下一张”禁用，点了也不回到第一张。
+    const next = document.querySelector<HTMLElement>(".el-image-viewer__next")!;
+    expect(next.className).toContain("is-disabled");
+    next.click();
+    await flushPromises();
+    expect(shown()).toBe("https://files/f5");
+
+    document.querySelector<HTMLElement>(".el-image-viewer__prev")!.click();
+    document.querySelector<HTMLElement>(".el-image-viewer__prev")!.click();
+    await flushPromises();
+    expect(shown()).toBe("https://files/f1");
   });
 });
