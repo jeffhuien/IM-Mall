@@ -21,6 +21,7 @@ from app.worker.consumer import Consumer
 from app.worker.framework import Task, WorkerDeps, registered_tasks
 from app.worker.realtime import ExternalRealtimePublisher
 from app.worker.relay import Relay
+from app.worker.scheduler import Scheduler
 from app.worker.topology import Names, declare, declare_exchange
 
 logger = logging.getLogger("im_mall.worker")
@@ -50,6 +51,7 @@ class Worker:
         *,
         relay: bool = True,
         heartbeat: bool = True,
+        scheduler: bool = True,
     ):
         self.settings = settings
         self.rabbitmq_url = check_settings(settings)
@@ -57,6 +59,7 @@ class Worker:
         self.names = Names(settings.queue_prefix)
         self.with_relay = relay
         self.with_heartbeat = heartbeat
+        self.with_scheduler = scheduler
         self.engine = create_engine(settings)
         self.deps = WorkerDeps(
             settings=settings,
@@ -90,15 +93,20 @@ class Worker:
                 poll_seconds=self.settings.outbox_poll_seconds,
             )
             self._background.append(asyncio.create_task(relay.run()))
+        if self.with_scheduler:
+            # 定时清理（P3-05）：每个 worker 都运行，Redis 锁保证每天只投递一次。
+            scheduler = Scheduler(self.deps.session_factory, self.deps.redis)
+            self._background.append(asyncio.create_task(scheduler.run()))
         if self.with_heartbeat:
             self._background.append(
                 asyncio.create_task(_heartbeat(self.settings.worker_heartbeat_file))
             )
         logger.info(
-            "worker_started tasks=%s prefix=%s relay=%s",
+            "worker_started tasks=%s prefix=%s relay=%s scheduler=%s",
             ",".join(t.name for t in self.tasks),
             self.names.prefix,
             self.with_relay,
+            self.with_scheduler,
         )
 
     async def stop(self, grace: float = STOP_GRACE_SECONDS) -> None:

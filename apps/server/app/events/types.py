@@ -5,7 +5,7 @@
 """
 
 from enum import StrEnum
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel
@@ -18,6 +18,8 @@ from app.modules.messages.models import MessageType
 class EventType(StrEnum):
     # 诊断任务（P3-01）：只写日志，可以按要求失败，用来验收转发、重试和死信。
     OPS_PING = "ops.ping"
+    # 定时清理（P3-05）：调度器每天写一条，或由 queue cleanup 手动写入。
+    OPS_CLEANUP = "ops.cleanup"
     # 新消息（P3-02）：所有类型都写；缩略图、提及（P3-03）、AI 机器人（P3-06）共用。
     MESSAGE_CREATED = "message.created"
     # 群管理（P3-04）：生成通知。
@@ -33,6 +35,13 @@ class EventPayload(ApiModel):
 class PingPayload(EventPayload):
     # 设置时，ping 任务在这个时间之前一直失败（queue ping --fail-for）。
     fail_until: UtcDatetime | None = None
+
+
+class CleanupPayload(EventPayload):
+    # schedule：调度器每天投递；manual：queue cleanup 手动触发。
+    trigger: Literal["schedule", "manual"] = "schedule"
+    # 只统计每类会删除多少条，不删除。
+    dry_run: bool = False
 
 
 class MessageCreated(EventPayload):
@@ -72,6 +81,7 @@ class GroupMemberUpdated(EventPayload):
 
 PAYLOADS: dict[EventType, type[EventPayload]] = {
     EventType.OPS_PING: PingPayload,
+    EventType.OPS_CLEANUP: CleanupPayload,
     EventType.MESSAGE_CREATED: MessageCreated,
     EventType.GROUP_MEMBERS_ADDED: GroupMembersAdded,
     EventType.GROUP_MEMBER_REMOVED: GroupMemberRemoved,
