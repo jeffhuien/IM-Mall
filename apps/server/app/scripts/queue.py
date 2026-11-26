@@ -5,6 +5,7 @@
   dead replay --task T (--id ID ... | --all)  重新发到任务队列，尝试次数清零
   dead drop --task T --id ID ...          删除死信
   ping [--fail-for 秒]                     写一条 ops.ping 事件，用来验收转发、重试和死信
+  cleanup [--dry-run]                     立即触发一次清理（P3-05）；--dry-run 只统计
 
 读取死信用 basic.get 逐条取出，处理完后不需要的 nack 放回原队列。
 """
@@ -21,12 +22,14 @@ import aio_pika
 from aio_pika.abc import AbstractChannel, AbstractIncomingMessage
 
 from app.core.config import Settings, get_settings
+from app.core.redis import create_redis
 from app.db.session import create_engine, create_session_factory
 from app.events.outbox import Outbox
-from app.events.types import EventType, PingPayload
+from app.events.types import CleanupPayload, EventType, PingPayload
 from app.worker.consumer import ATTEMPT_HEADER, LAST_ERROR_HEADER
 from app.worker.framework import Task, registered_tasks
 from app.worker.relay import outbox_backlog
+from app.worker.scheduler import lock_key, today
 from app.worker.topology import Names
 
 # 重新投递时清掉的头部：尝试次数从 1 开始。
@@ -116,6 +119,7 @@ async def status(settings: Settings, tasks: Sequence[Task]) -> list[str]:
         await engine.dispose()
     oldest = "-" if backlog.oldest_seconds is None else f"{round(backlog.oldest_seconds)}s"
     lines.append(f"outbox unpublished={backlog.count} oldest={oldest}")
+    lines.append(await _cleanup_status(settings))
 
     names = Names(settings.queue_prefix)
     connection = await aio_pika.connect(_rabbitmq_url(settings))
@@ -214,6 +218,34 @@ async def dead_move(
     return handled
 
 
+async def _cleanup_status(settings: Settings) -> str:
+    day = today(datetime.now(UTC))
+    redis = create_redis(settings)
+    try:
+        scheduled = "yes" if await redis.exists(lock_key(day)) else "no"
+    except Exception as exc:
+        scheduled = f"unknown（Redis：{type(exc).__name__}）"
+    finally:
+        await redis.aclose()
+    return f"cleanup day={day} scheduled={scheduled}"
+
+
+async def cleanup(settings: Settings, dry_run: bool) -> str:
+    """立即写一条 ops.cleanup（trigger=manual）：不占用当天的锁，不影响定时清理。"""
+    if not settings.queue_enabled:
+        raise QueueCommandError("QUEUE_ENABLED=false：没有启用异步任务，不写 outbox")
+    engine = create_engine(settings)
+    try:
+        async with create_session_factory(engine)() as db:
+            event_id = Outbox(enabled=True).add(
+                db, EventType.OPS_CLEANUP, CleanupPayload(trigger="manual", dry_run=dry_run)
+            )
+            await db.commit()
+    finally:
+        await engine.dispose()
+    return str(event_id)
+
+
 async def ping(settings: Settings, fail_for: float | None) -> str:
     if not settings.queue_enabled:
         raise QueueCommandError("QUEUE_ENABLED=false：没有启用异步任务，不写 outbox")
@@ -254,6 +286,8 @@ def _parser() -> argparse.ArgumentParser:
 
     ping_parser = sub.add_parser("ping", help="写一条 ops.ping 事件")
     ping_parser.add_argument("--fail-for", type=float, help="这么多秒内 ping 任务一直失败")
+    cleanup_parser = sub.add_parser("cleanup", help="立即触发一次清理（结果看 worker 日志）")
+    cleanup_parser.add_argument("--dry-run", action="store_true", help="只统计，不删除")
     return parser
 
 
@@ -264,6 +298,9 @@ async def _run(args: argparse.Namespace, settings: Settings) -> None:
             print(line)
     elif args.command == "ping":
         print(f"ops.ping written: event_id={await ping(settings, args.fail_for)}")
+    elif args.command == "cleanup":
+        event_id = await cleanup(settings, args.dry_run)
+        print(f"ops.cleanup written: event_id={event_id} dry_run={str(args.dry_run).lower()}")
     elif args.dead_command == "list":
         letters = await dead_list(settings, tasks, args.task, args.limit)
         if not letters:

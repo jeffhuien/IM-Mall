@@ -75,6 +75,8 @@ class MqEnv:
     async def worker(self, tasks: Sequence[Task], **kwargs) -> Worker:
         for task in tasks:
             self.tasks[task.name] = task
+        # 调度器按当前时间投递清理任务，会往测试里混入事件；需要时显式传 scheduler=True。
+        kwargs.setdefault("scheduler", False)
         worker = Worker(self.settings, tasks, **kwargs)
         self.workers.append(worker)
         await worker.start()
