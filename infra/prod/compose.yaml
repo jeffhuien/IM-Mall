@@ -243,13 +243,15 @@ services:
     restart: "no"
     logging: *logging
 
-  # 异步任务（docs/design/P3-01）：RabbitMQ 与 worker 在 queue profile 里，默认不启动（P3 PRD D1，
-  # 服务器内存不足）。启用：.env 里 COMPOSE_PROFILES 加上 queue，并设 QUEUE_ENABLED=true、
-  # RABBITMQ_PASSWORD，再 bash deploy.sh。不启用时 API 不写 outbox（QUEUE_ENABLED=false）。
+  # 异步任务（docs/design/P3-01）：RabbitMQ 与 worker 在 queue profile 里（P3 PRD D1，1.1 起线上启用）。
+  # 启用：.env 里 COMPOSE_PROFILES 加上 queue，并设 QUEUE_ENABLED=true、RABBITMQ_PASSWORD，再 bash deploy.sh。
+  # 不启用时 API 不写 outbox（QUEUE_ENABLED=false）。
+  # 单机 1.6GB 内存：两者都设内存上限，超出只杀掉这个容器（restart 后恢复，事件留在 outbox / 队列里不丢）。
   rabbitmq:
     image: rabbitmq:4-management-alpine
     profiles: ["queue"]
     restart: unless-stopped
+    mem_limit: 300m
     environment:
       RABBITMQ_DEFAULT_USER: im_mall
       RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-}
@@ -286,6 +288,7 @@ services:
       STORAGE_ENDPOINT: ${STORAGE_ENDPOINT:-http://minio:9000}
       STORAGE_PUBLIC_URL: ${STORAGE_PUBLIC_URL:-${MAIN_PUBLIC_URL}}
     command: ["python", "-m", "app.worker"]
+    mem_limit: 200m
     depends_on:
       mysql:
         condition: service_healthy

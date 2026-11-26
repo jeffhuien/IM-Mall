@@ -20,7 +20,7 @@
 | 转发器：outbox → RabbitMQ，broker 确认后标记已发布 | 前端感知开关（P3-04 第一个有界面的功能时定义） |
 | RabbitMQ 拓扑：交换机、任务队列、延迟重试队列、死信队列 | 定时调度器（P3-05） |
 | 消费框架：手动 ack、幂等、有限重试、死信、提交后推送实时事件 | 指标与告警面板（P4） |
-| worker 进程、运维命令、诊断任务 `ping` | 线上启用（D1：线上保持 `QUEUE_ENABLED=false`） |
+| worker 进程、运维命令、诊断任务 `ping` | 线上启用（D1：线上保持 `QUEUE_ENABLED=false`；P3 PRD 1.1 已改为线上启用） |
 | 本地与生产 compose、CI、测试 | |
 
 `ping` 是唯一随本方案交付的任务：只写日志，可以按要求失败，用来验收转发、重试、死信和重新投递，不面向用户。
@@ -271,7 +271,7 @@ RabbitMQ 管理界面（15672）只绑定本机，需要时通过 SSH 隧道访�
 ## 10. 部署与本地开发
 
 - **本地 compose**（`infra/local/compose.yaml`）：新增 `rabbitmq`，放在 `queue` profile；端口 5672、15672 只绑定 127.0.0.1；账号 `im_mall` / `local-only`。启动：`docker compose -f infra/local/compose.yaml --profile queue up -d --wait`。worker 在本机用 `pnpm dev:worker` 运行，不放进 compose。
-- **生产 compose**：`rabbitmq` 与 `worker` 放在 `queue` profile，默认不启动（D1）。`worker` 用 API 镜像，命令 `python -m app.worker`；RabbitMQ 设置内存上限（`vm_memory_high_watermark.absolute = 200MB`，[infra/prod/rabbitmq/rabbitmq.conf](../../infra/prod/rabbitmq/rabbitmq.conf)），不对外发布端口。`deploy.sh` 只在启用了 `queue` profile 时于迁移后重建 worker（停旧起新，至少一次投递保证不丢）。本阶段线上不启用，只保证配置能用。
+- **生产 compose**：`rabbitmq` 与 `worker` 放在 `queue` profile，默认不启动（D1）。`worker` 用 API 镜像，命令 `python -m app.worker`；RabbitMQ 设置内存上限（`vm_memory_high_watermark.absolute = 200MB`，[infra/prod/rabbitmq/rabbitmq.conf](../../infra/prod/rabbitmq/rabbitmq.conf)），不对外发布端口。`deploy.sh` 只在启用了 `queue` profile 时于迁移后重建 worker（停旧起新，至少一次投递保证不丢）。2026-11-25 起线上启用（P3 PRD 1.1 修改 D1），rabbitmq、worker 分别设 `mem_limit` 300m、200m。
 - **CI**：server job 启动依赖时加上 `rabbitmq`（显式写出服务名时，profile 中的服务也会启动），队列测试与其他测试一起运行（PRD 第 7 节第 4 条）。
 - **测试**：需要 RabbitMQ 的测试加标记 `mq`，与 `db` 一样不可用时失败而不是跳过；每个测试会话用随机前缀，结束时删除创建的交换机和队列。
 - README 与 `.env.example` 补充上述变量和命令。
