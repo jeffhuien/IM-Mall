@@ -16,7 +16,7 @@ vi.mock("@im-mall/api-client", async importOriginal => ({
   listConversations: async () => [],
 }));
 
-const BOB = { id: "u-bob", username: "bob", displayName: "Bob", avatarUrl: null };
+const BOB = { id: "u-bob", username: "bob", displayName: "Bob", avatarUrl: null, isBot: false };
 
 function message(seq: number, clientMessageId = "cm" + seq): Message {
   return { id: "m" + seq, conversationId: "c1", seq, sender: BOB, clientMessageId, type: "text", content: "消息 " + seq, file: null, createdAt: new Date(2026, 0, 1, 0, seq).toISOString(), recall: null, mentions: [] };
@@ -227,7 +227,7 @@ describe("发送图片、文件", () => {
 });
 
 describe("撤回（docs/design/P2-04）", () => {
-  const ALICE = { id: "u-alice", username: "alice", displayName: "Alice", avatarUrl: null };
+  const ALICE = { id: "u-alice", username: "alice", displayName: "Alice", avatarUrl: null, isBot: false };
   const recalled = (seq: number): Message => ({ ...message(seq), content: "", recall: { by: ALICE, at: new Date(2026, 0, 1, 1).toISOString() } });
 
   it("message.recalled：已加载的同 id 消息整条替换；没加载到的不处理", async () => {

@@ -107,6 +107,7 @@ export const useSocketStore = defineStore("socket", () => {
     current.on("message.created", message => {
       useMessagesStore().receive(message);
       useConversationsStore().receive(message);
+      if (message.sender.isBot) useAiStore().messageArrived(message);
     });
     current.on("message.recalled", message => {
       useMessagesStore().applyRecall(message);
@@ -121,6 +122,9 @@ export const useSocketStore = defineStore("socket", () => {
     current.on("presence.changed", data => useFriendsStore().presenceChanged(data.userId, data.online));
     current.on("notification.created", data => useNotificationsStore().received(data.notification, data.unreadCount));
     current.on("notification.read", data => useNotificationsStore().readElsewhere(data.ids, data.unreadCount));
+    current.on("ai.reply.started", data => useAiStore().started(data));
+    current.on("ai.reply.delta", data => useAiStore().delta(data));
+    current.on("ai.reply.failed", data => useAiStore().failed(data));
     // 令牌过期（401001）或登录会话被吊销（401002）时服务端先发 error 再断开，由上面的 disconnect 处理。
 
     status.value = "connecting";

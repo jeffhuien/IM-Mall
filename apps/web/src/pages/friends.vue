@@ -52,7 +52,7 @@ function avatarOf(id: string): string {
   for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
   return AVATARS[h % AVATARS.length]!;
 }
-function ensureUser(u: UserBrief, mine = false) {
+function ensureUser(u: Pick<UserBrief, "id" | "username" | "displayName" | "avatarUrl">, mine = false) {
   const prev = users[u.id];
   users[u.id] = { name: u.displayName, username: u.username, avatar: mine ? "bg-primary-100 text-primary-800" : prev?.avatar || avatarOf(u.id), photo: u.avatarUrl ?? null, sign: "" };
 }
@@ -446,7 +446,7 @@ async function loadRecommends() {
 const addTarget = ref<string | null>(null);
 const addTargetUser = computed(() => {
   const u = addTarget.value ? users[addTarget.value] : undefined;
-  return u && { id: addTarget.value!, displayName: u.name, username: u.username, avatarUrl: u.photo };
+  return u && { id: addTarget.value!, displayName: u.name, username: u.username, avatarUrl: u.photo, isBot: false };
 });
 const addForm = reactive({ remark: "", group: DEFAULT_GROUP });
 function openAdd(id: string) {

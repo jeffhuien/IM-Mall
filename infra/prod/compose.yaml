@@ -288,7 +288,8 @@ services:
       STORAGE_ENDPOINT: ${STORAGE_ENDPOINT:-http://minio:9000}
       STORAGE_PUBLIC_URL: ${STORAGE_PUBLIC_URL:-${MAIN_PUBLIC_URL}}
     command: ["python", "-m", "app.worker"]
-    mem_limit: 200m
+    # AI 助手（P3-06）加载 LangChain 后约多 60～90 MB，上限从 200m 调到 320m。
+    mem_limit: 320m
     depends_on:
       mysql:
         condition: service_healthy

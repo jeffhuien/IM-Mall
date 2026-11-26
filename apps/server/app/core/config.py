@@ -84,6 +84,16 @@ class Settings(BaseSettings):
     # 显式设置区域，签名时不需要访问存储查询区域；R2 填 auto。
     storage_region: str = "us-east-1"
 
+    # AI 助手（docs/design/P3-06 第 7、8 节）：worker 经 LangChain 调用大模型。QUEUE_ENABLED=true 且
+    # AI_API_KEY 非空时启用；否则不显示入口、不回复。
+    ai_provider: Literal["deepseek", "openai_compatible"] = "deepseek"
+    ai_api_key: SecretStr | None = None
+    # openai_compatible 时必填，如通义千问的兼容接口地址。
+    ai_base_url: str | None = None
+    ai_model: str = "deepseek-flash"
+    ai_user_daily_limit: int = Field(default=20, ge=0, le=10_000)
+    ai_global_daily_limit: int = Field(default=200, ge=0, le=1_000_000)
+
     # 异步任务（docs/design/P3-01-Outbox与worker.md）：开启后 API 在业务事务里写 outbox 事件，
     # 由独立的 worker 进程转发到 RabbitMQ 并消费。关闭时不写 outbox，worker 拒绝启动（P3 PRD D11）。
     queue_enabled: bool = False
@@ -213,6 +223,19 @@ class Settings(BaseSettings):
         if missing:
             raise ValueError(f"STORAGE_ENABLED=true requires {', '.join(missing)}")
         return self
+
+    @model_validator(mode="after")
+    def check_ai(self) -> Settings:
+        if self.ai_provider == "openai_compatible" and self.ai_api_key and not self.ai_base_url:
+            raise ValueError("AI_PROVIDER=openai_compatible requires AI_BASE_URL")
+        return self
+
+    @property
+    def ai_enabled(self) -> bool:
+        """AI 助手是否启用：需要 worker（QUEUE_ENABLED）和模型的 API key（P3-06 第 8 节）。"""
+        return self.queue_enabled and bool(
+            self.ai_api_key and self.ai_api_key.get_secret_value().strip()
+        )
 
     @property
     def mail_sender(self) -> str | None:

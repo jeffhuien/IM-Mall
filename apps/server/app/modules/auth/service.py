@@ -160,7 +160,8 @@ async def login(
     # 用户名不允许出现 @，两种登录名不会混淆。
     column = User.email if "@" in username else User.username
     user = await db.scalar(select(User).where(column == username))
-    if user is None:
+    # 内置机器人不能登录，按账号不存在处理，不暴露它存在（P3-06 第 2 节）。
+    if user is None or user.is_bot:
         raise await fail(ErrorCode.AUTH_ACCOUNT_NOT_FOUND, "not_found")
     matched, upgraded_hash = await verify_password(password, user.password_hash, ctx.hash_limiter)
     if not matched:

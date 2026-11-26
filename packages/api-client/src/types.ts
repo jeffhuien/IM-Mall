@@ -62,3 +62,5 @@ export type NotificationType = Notification["type"];
 export type NotificationPage = Schemas["CursorData_NotificationOut_"];
 export type NotificationReadResult = Schemas["NotificationReadResult"];
 export type Features = Schemas["Features"];
+/** AI 助手启用时的信息（Features.aiAssistant）。 */
+export type AiAssistantFeature = Schemas["AiAssistantFeature"];

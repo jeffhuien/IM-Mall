@@ -23,6 +23,7 @@ from app.core.rate_limit import SlidingWindowLimiter
 from app.db.ids import new_id
 from app.events.outbox import Outbox
 from app.events.types import EventType, GroupMembersAdded
+from app.modules.ai.bot import is_ai_assistant
 from app.modules.conversations.models import (
     Conversation,
     ConversationMember,
@@ -123,6 +124,7 @@ async def non_friends(db: AsyncSession, me_id: UUID, first_index: dict[UUID, int
 
     先按 id 顺序对相关 users 行加共享锁，再对好友关系行加共享锁（加锁顺序见模块说明）。
     不存在的用户也算“不是好友”，不暴露某个 ID 是否存在。
+    AI 助手不需要是好友，任何成员都可以邀请（docs/design/P3-06 第 3 节）。
     """
     await _share_lock_users(db, [me_id, *first_index])
     friends = set(
@@ -132,7 +134,11 @@ async def non_friends(db: AsyncSession, me_id: UUID, first_index: dict[UUID, int
             .with_for_update(read=True)
         )
     )
-    return sorted(index for uid, index in first_index.items() if uid not in friends)
+    return sorted(
+        index
+        for uid, index in first_index.items()
+        if uid not in friends and not is_ai_assistant(uid)
+    )
 
 
 async def _check_create_rate(
@@ -183,7 +189,8 @@ async def create_direct(
     if other is None or not other.is_active:
         raise AppError(ErrorCode.NOT_FOUND, "用户不存在")
     # 在查找已有私聊之前：已经不是好友时不能“发起”，原会话仍在列表中可以查看（2.9 节）。
-    if not await are_friends(db, me_id, other_id, lock=True):
+    # AI 助手不需要是好友（docs/design/P3-06 第 3 节）。
+    if not other.is_bot and not await are_friends(db, me_id, other_id, lock=True):
         raise AppError(ErrorCode.FORBIDDEN, "只能与好友发起私聊")
 
     pair = direct_pair(me_id, other_id)
@@ -432,7 +439,10 @@ async def _summaries(db: AsyncSession, me: UUID, rows: Sequence[_Row]) -> list[C
                 last_message=_preview(message, sender, recaller) if message and sender else None,
                 last_message_at=conversation.last_message_at,
                 created_at=conversation.created_at,
-                can_send=(peer is not None and peer.id in friends) if is_direct else not mine.muted,
+                # 与 AI 助手的私聊不需要是好友（docs/design/P3-06 第 3 节）。
+                can_send=(peer is not None and (peer.id in friends or is_ai_assistant(peer.id)))
+                if is_direct
+                else not mine.muted,
                 unread_count=max(0, conversation.last_seq - mine.last_read_seq),
                 my_role=mine.role,
                 mentioned_me=conversation.id in mentioned,

@@ -7,6 +7,7 @@ from pydantic_core import PydanticCustomError
 
 from app.core.config import get_settings
 from app.core.schemas import ApiModel
+from app.modules.ai.bot import is_ai_assistant
 
 DISPLAY_NAME_MAX = 32
 # 控制字符与行、段分隔符：会破坏列表排版，也可能被用来伪造多行内容。
@@ -86,6 +87,11 @@ class UserBrief(AvatarMixin):
     id: UUID
     username: str
     display_name: str
+
+    @computed_field(description="是否内置机器人（AI 助手）：前端显示 AI 图标和“机器人”标签")
+    @property
+    def is_bot(self) -> bool:
+        return is_ai_assistant(self.id)
 
 
 class UserSearchResult(UserBrief):

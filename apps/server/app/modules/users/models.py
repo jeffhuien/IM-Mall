@@ -4,7 +4,7 @@ import uuid
 from datetime import UTC, datetime
 from enum import StrEnum
 
-from sqlalchemy import ForeignKey, String, text
+from sqlalchemy import Boolean, ForeignKey, String, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
@@ -51,6 +51,10 @@ class User(Base):
         UuidStr,
         ForeignKey("files.id", use_alter=True),
         comment="当前头像；NULL 时显示首字母头像",
+    )
+    # 内置机器人（AI 助手，docs/design/P3-06 第 2 节）：不能登录、搜不到、不能加好友、不同步商城。
+    is_bot: Mapped[bool] = mapped_column(
+        Boolean, server_default=text("0"), default=False, comment="是否内置机器人"
     )
     created_at: Mapped[datetime] = mapped_column(
         UtcDateTime, server_default=text("CURRENT_TIMESTAMP(6)"), comment="创建时间（UTC）"

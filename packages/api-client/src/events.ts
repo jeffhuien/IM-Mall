@@ -55,6 +55,12 @@ export interface RealtimeErrorPayload {
   msg: string;
 }
 
+/** AI 助手的一轮回复：由触发它的那条消息标识；完成后的正式消息 clientMessageId 为 `ai:{触发消息 ID 去掉连字符}`。 */
+export interface AiReplyRef {
+  conversationId: string;
+  triggerMessageId: string;
+}
+
 /** 服务端发给客户端的全部事件及其载荷。 */
 export interface ServerEventPayloads extends FriendEventPayloads, PresenceEventPayloads, ConversationEventPayloads {
   /** 会话中的新消息，投递给全部成员（发送连接除外，它从 ack 拿到这条消息）。 */
@@ -65,6 +71,12 @@ export interface ServerEventPayloads extends FriendEventPayloads, PresenceEventP
   "notification.created": { notification: Notification; unreadCount: number };
   /** 自己在某处把通知标为已读：ids 为 null 表示全部已读。用于多标签页同步。 */
   "notification.read": { ids: string[] | null; unreadCount: number };
+  /** AI 助手开始生成回复（docs/design/P3-06 4.5 节），投递给会话全部成员；重试时会再次发送，前端据此清空重来。 */
+  "ai.reply.started": AiReplyRef;
+  /** 生成中的回复：text 是到目前为止的全文（约每 300 ms 一次），不落库。 */
+  "ai.reply.delta": AiReplyRef & { text: string };
+  /** 本次生成失败、将要重试：移除正在显示的半截回复。 */
+  "ai.reply.failed": AiReplyRef;
   error: RealtimeErrorPayload;
 }
 

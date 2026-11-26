@@ -3,6 +3,8 @@ import { flushPromises, mount } from "@vue/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createMemoryHistory, createRouter } from "vue-router";
 import ChatPage from "../src/pages/index.vue";
+import { AI_ASSISTANT_ID } from "../src/composables/ai";
+import { useAiStore } from "../src/stores/ai";
 import { useAuthStore } from "../src/stores/auth";
 import { useConversationsStore } from "../src/stores/conversations";
 import { useFriendsStore } from "../src/stores/friends";
@@ -10,9 +12,9 @@ import { useMessagesStore } from "../src/stores/messages";
 import { useNotificationsStore } from "../src/stores/notifications";
 import { useSocketStore } from "../src/stores/socket";
 
-const ALICE = { id: "019a6b0e-0000-7000-8000-000000000001", username: "alice", displayName: "Alice", avatarUrl: null };
-const BOB = { id: "019a6b0e-0000-7000-8000-000000000002", username: "bob", displayName: "Bob", avatarUrl: null };
-const CAROL = { id: "019a6b0e-0000-7000-8000-000000000003", username: "carol", displayName: "Carol", avatarUrl: null };
+const ALICE = { id: "019a6b0e-0000-7000-8000-000000000001", username: "alice", displayName: "Alice", avatarUrl: null, isBot: false };
+const BOB = { id: "019a6b0e-0000-7000-8000-000000000002", username: "bob", displayName: "Bob", avatarUrl: null, isBot: false };
+const CAROL = { id: "019a6b0e-0000-7000-8000-000000000003", username: "carol", displayName: "Carol", avatarUrl: null, isBot: false };
 const NOW = Date.now();
 const iso = (minutesAgo: number) => new Date(NOW - minutesAgo * 60_000).toISOString().replace("Z", "000Z");
 
@@ -852,5 +854,60 @@ describe("从 @ 通知定位到消息（P3-04）", () => {
     await vi.waitFor(() => expect(document.querySelector('[data-message-id="m5"]')!.className).toContain("shadow-[0_0_0_3px"));
     expect(mocks.api.listMessages).toHaveBeenCalledWith("c1", expect.objectContaining({ before: 30 }));
     expect(useNotificationsStore().jumpTarget).toBeNull();
+  });
+});
+
+const bubble = () => document.querySelector('[data-test="ai-streaming"]');
+
+describe("AI 助手（P3-06）", () => {
+  const AI = { id: AI_ASSISTANT_ID, username: "ai_assistant", displayName: "AI 助手", avatarUrl: null, isBot: true };
+  const AI_CHAT = summary({ id: "c3", type: "direct", title: null, peer: AI, memberCount: 2, lastSeq: 2, lastMessageAt: iso(3) });
+
+  it("未启用时没有入口", async () => {
+    setup();
+    await mountPage();
+    expect(document.querySelector('[data-test="ai-entry"]')).toBeNull();
+  });
+
+  it("已有私聊时不显示顶部入口；流式回复逐步显示，正式消息到达后换成普通消息", async () => {
+    setup([GROUP, AI_CHAT]);
+    useAiStore().assistantId = AI_ASSISTANT_ID;
+    mocks.api.listMessages.mockResolvedValue({ rows: [message(1, { conversationId: "c3", sender: ALICE, content: "你好" })], hasMore: false, nextCursor: null });
+    const wrapper = await mountPage("?c=c1");
+
+    // 已经聊过：私聊在会话列表里（带“机器人”标签、AI 头像），顶部入口不再重复显示。
+    expect(document.querySelector('[data-test="ai-entry"]')).toBeNull();
+    expect(itemOf("AI 助手").textContent).toContain("机器人");
+    itemOf("AI 助手").querySelector("button")!.click();
+    await flushPromises();
+    expect(wrapper.vm.$route.fullPath).toBe("/?c=c3");
+    // AI 私聊的详情里没有好友操作。
+    expect(document.body.textContent).toContain("回答由大模型生成");
+
+    const ai = useAiStore();
+    ai.started({ conversationId: "c3", triggerMessageId: "m1" });
+    await flushPromises();
+    expect(bubble()!.textContent).toContain("AI 助手正在回复…");
+    ai.delta({ conversationId: "c3", triggerMessageId: "m1", text: "你好，有什么" });
+    await flushPromises();
+    expect(bubble()!.textContent).toContain("你好，有什么");
+
+    const reply = message(2, { conversationId: "c3", sender: AI, clientMessageId: "ai:m1", content: "你好，有什么可以帮你？" });
+    useMessagesStore().receive(reply);
+    ai.messageArrived(reply);
+    await flushPromises();
+    expect(bubble()).toBeNull();
+    expect(document.body.textContent).toContain("你好，有什么可以帮你？");
+  });
+
+  it("没有私聊时创建后打开", async () => {
+    setup([GROUP]);
+    useAiStore().assistantId = AI_ASSISTANT_ID;
+    mocks.api.createDirect.mockResolvedValue({ ...AI_CHAT, lastSeq: 0, lastMessageAt: null, creatorId: ALICE.id, members: [member(ALICE, "owner"), member(AI)] });
+    const wrapper = await mountPage("?c=c1");
+    document.querySelector<HTMLButtonElement>('[data-test="ai-entry"]')!.click();
+    await flushPromises();
+    expect(mocks.api.createDirect).toHaveBeenCalledWith(AI_ASSISTANT_ID);
+    expect(wrapper.vm.$route.fullPath).toBe("/?c=c3");
   });
 });

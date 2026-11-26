@@ -27,7 +27,7 @@ vi.mock("@im-mall/api-client", async importOriginal => ({
   ...api,
 }));
 
-const ALICE = { id: "u-alice", username: "alice", displayName: "Alice", avatarUrl: null };
+const ALICE = { id: "u-alice", username: "alice", displayName: "Alice", avatarUrl: null, isBot: false };
 
 function notification(id: string, overrides: Partial<Notification> = {}): Notification {
   return {

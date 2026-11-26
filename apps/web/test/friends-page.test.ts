@@ -10,7 +10,7 @@ const T = new Date().toISOString();
 
 // 好友状态用真实的 friends store，只替换底层接口函数，覆盖页面与 store 的配合。
 const { ALICE, mocks } = vi.hoisted(() => ({
-  ALICE: { id: "019a6b0e-0000-7000-8000-000000000001", username: "alice", displayName: "Alice", avatarUrl: null },
+  ALICE: { id: "019a6b0e-0000-7000-8000-000000000001", username: "alice", displayName: "Alice", avatarUrl: null, isBot: false },
   mocks: {
     api: {
       searchUsers: vi.fn(),
@@ -42,7 +42,7 @@ vi.mock("@im-mall/api-client", async importOriginal => ({
 }));
 
 function user(n: number, relation: UserSearchResult["relation"], pendingRequestId: string | null = null): UserSearchResult {
-  return { id: "019a6b0e-0000-7000-8000-00000000010" + n, username: "user" + n, displayName: "User " + n, avatarUrl: null, relation, pendingRequestId };
+  return { id: "019a6b0e-0000-7000-8000-00000000010" + n, username: "user" + n, displayName: "User " + n, avatarUrl: null, isBot: false, relation, pendingRequestId };
 }
 
 function setupApi() {
@@ -172,8 +172,8 @@ describe("联系人页：添加好友", () => {
 describe("联系人页：新的朋友", () => {
   it("收到的和发出的合在一个列表里按时间排序；被拒绝的申请点“重新申请”直接弹窗", async () => {
     setupApi();
-    const bob = { id: "019a6b0e-0000-7000-8000-000000000002", username: "bob", displayName: "Bob", avatarUrl: null };
-    const carol = { id: "019a6b0e-0000-7000-8000-000000000003", username: "carol", displayName: "Carol", avatarUrl: null };
+    const bob = { id: "019a6b0e-0000-7000-8000-000000000002", username: "bob", displayName: "Bob", avatarUrl: null, isBot: false };
+    const carol = { id: "019a6b0e-0000-7000-8000-000000000003", username: "carol", displayName: "Carol", avatarUrl: null, isBot: false };
     const older = new Date(Date.now() - 3600_000).toISOString();
     const received: FriendRequest = { id: "req-r", requester: carol, addressee: ALICE, message: "", status: "pending", createdAt: older, handledAt: null };
     const rejected: FriendRequest = { id: "req-s", requester: ALICE, addressee: bob, message: "", status: "rejected", createdAt: T, handledAt: T };
@@ -206,7 +206,7 @@ describe("联系人页：新的朋友", () => {
 
   it("同意后好友列表里出现对方", async () => {
     setupApi();
-    const carol = { id: "019a6b0e-0000-7000-8000-000000000003", username: "carol", displayName: "Carol", avatarUrl: null };
+    const carol = { id: "019a6b0e-0000-7000-8000-000000000003", username: "carol", displayName: "Carol", avatarUrl: null, isBot: false };
     const pending: FriendRequest = { id: "req-1", requester: carol, addressee: ALICE, message: "我是 Carol", status: "pending", createdAt: T, handledAt: null };
     mocks.api.pendingCount.mockResolvedValue(1);
     mocks.api.listRequests.mockImplementation(async ({ direction }: { direction: string }) => ({ rows: direction === "received" ? [pending] : [], nextCursor: null, hasMore: false }));
@@ -234,8 +234,8 @@ describe("联系人页：新的朋友", () => {
 describe("联系人页：在线状态", () => {
   it("好友列表显示在线状态，收到 presence.changed 后更新", async () => {
     setupApi();
-    const bob = { id: "019a6b0e-0000-7000-8000-000000000002", username: "bob", displayName: "Bob", avatarUrl: null, friendSince: T, online: true };
-    const carol = { id: "019a6b0e-0000-7000-8000-000000000003", username: "carol", displayName: "Carol", avatarUrl: null, friendSince: T, online: false };
+    const bob = { id: "019a6b0e-0000-7000-8000-000000000002", username: "bob", displayName: "Bob", avatarUrl: null, isBot: false, friendSince: T, online: true };
+    const carol = { id: "019a6b0e-0000-7000-8000-000000000003", username: "carol", displayName: "Carol", avatarUrl: null, isBot: false, friendSince: T, online: false };
     mocks.api.listFriends.mockResolvedValue([bob, carol]);
     await mountPage();
 
@@ -250,8 +250,8 @@ describe("联系人页：在线状态", () => {
 
   it("?u= 指定好友（从聊天页的会话详情进入）时直接打开这位好友；之后可以切换到别人", async () => {
     setupApi();
-    const bob = { id: "019a6b0e-0000-7000-8000-000000000002", username: "bob", displayName: "Bob", avatarUrl: null, friendSince: T, online: true };
-    const carol = { id: "019a6b0e-0000-7000-8000-000000000003", username: "carol", displayName: "Carol", avatarUrl: null, friendSince: T, online: false };
+    const bob = { id: "019a6b0e-0000-7000-8000-000000000002", username: "bob", displayName: "Bob", avatarUrl: null, isBot: false, friendSince: T, online: true };
+    const carol = { id: "019a6b0e-0000-7000-8000-000000000003", username: "carol", displayName: "Carol", avatarUrl: null, isBot: false, friendSince: T, online: false };
     mocks.api.listFriends.mockResolvedValue([bob, carol]);
     await mountPage("/friends?u=" + carol.id);
 
@@ -274,7 +274,7 @@ const current = () => document.querySelector('button[aria-current="true"]')?.tex
 describe("联系人页：群聊", () => {
   it("显示会话列表里的群聊，选中后读取成员", async () => {
     setupApi();
-    const bob = { id: "019a6b0e-0000-7000-8000-000000000002", username: "bob", displayName: "Bob", avatarUrl: null };
+    const bob = { id: "019a6b0e-0000-7000-8000-000000000002", username: "bob", displayName: "Bob", avatarUrl: null, isBot: false };
     const group = {
       id: "conv-g",
       type: "group" as const,

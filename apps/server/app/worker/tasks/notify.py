@@ -17,6 +17,7 @@ from app.events.types import (
     GroupMemberUpdated,
     MessageCreated,
 )
+from app.modules.ai.bot import is_ai_assistant
 from app.modules.conversations.models import MemberRole
 from app.modules.messages.models import Message, MessageMention, MessageType
 from app.modules.notifications import service
@@ -101,6 +102,8 @@ async def notify(ctx: TaskContext, event: Event) -> None:
             (payload.user_id, kind, payload.conversation_id, payload.operator_id, None)
             for kind in kinds
         ]
+    # 机器人不接收通知：群里 @AI 助手、把它拉进群都不生成（docs/design/P3-06 4.1 节）。
+    planned = [p for p in planned if not is_ai_assistant(p[0])]
     if not planned:
         return
 

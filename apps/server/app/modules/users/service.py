@@ -35,6 +35,8 @@ async def search_users(
         or_(User.username == username, User.display_name.contains(keyword, autoescape=True)),
         User.id != me,
         User.status == UserStatus.ACTIVE,
+        # AI 助手从固定入口打开，不出现在搜索结果里（P3-06 第 2 节）。
+        User.is_bot.is_(False),
     )
     # 用户名精确命中排第一，“按用户名找某人”不会被同名昵称淹没。
     rank = case(

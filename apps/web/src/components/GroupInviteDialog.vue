@@ -12,6 +12,14 @@ onMounted(() => {
   friendsStore.refresh().catch(() => {});
 });
 
+// AI 助手（docs/design/P3-06 第 3 节）：启用且不在群里时作为第一个候选，不需要是好友。
+const assistantId = computed(() => useAiStore().assistantId);
+const aiCandidate = computed(() => {
+  const id = assistantId.value;
+  const k = keyword.value.trim().toLowerCase();
+  return !!id && !props.memberIds.includes(id) && (!k || "ai 助手".includes(k));
+});
+
 const keyword = ref("");
 const picked = ref<string[]>([]);
 const candidates = computed(() => {
@@ -33,7 +41,7 @@ function describeInviteError(e: unknown): string {
     fields
       .map(({ field, msg }) => {
         const id = picked.value[Number(field.split(".")[1])];
-        const name = id ? friends.value.find(f => f.id === id)?.displayName : undefined;
+        const name = id ? (isAiAssistant(id) ? "AI 助手" : friends.value.find(f => f.id === id)?.displayName) : undefined;
         return name ? name + " " + msg : msg;
       })
       .join("；") || describeError(e)
@@ -65,6 +73,17 @@ async function submit() {
       </div>
       <el-input v-model="keyword" placeholder="搜索好友" :prefix-icon="icons.Search" clearable aria-label="搜索好友"></el-input>
       <ul class="scroll-y -mx-2 max-h-[320px] min-h-[120px]" aria-label="可邀请的好友">
+        <li v-if="aiCandidate && assistantId" class="rounded-xl px-2 py-1.5 hover:bg-slate-50" data-test="invite-ai">
+          <el-checkbox :model-value="picked.includes(assistantId)" class="!h-auto w-full" @change="togglePick(assistantId)">
+            <span class="flex items-center gap-3">
+              <span class="flex h-9 w-9 flex-none items-center justify-center rounded-full text-xs font-bold" :class="avatarClassOf(assistantId)" aria-hidden="true">AI</span>
+              <span class="flex min-w-0 flex-col">
+                <span class="truncate text-sm font-medium text-ink">AI 助手</span>
+                <span class="text-xs text-subtle">群里 @它 时回答问题</span>
+              </span>
+            </span>
+          </el-checkbox>
+        </li>
         <li v-for="f in candidates" :key="f.id" class="rounded-xl px-2 py-1.5 hover:bg-slate-50">
           <el-checkbox :model-value="picked.includes(f.id)" class="!h-auto w-full" @change="togglePick(f.id)">
             <span class="flex items-center gap-3">
@@ -77,7 +96,7 @@ async function submit() {
           </el-checkbox>
         </li>
         <li v-if="friendStatus === 'loading' && !friends.length" class="py-8 text-center text-[13px] text-subtle" role="status">加载中…</li>
-        <li v-else-if="!candidates.length" class="py-8 text-center text-[13px] text-subtle">{{ keyword ? '没有找到相关好友' : '好友都已在群里' }}</li>
+        <li v-else-if="!candidates.length && !aiCandidate" class="py-8 text-center text-[13px] text-subtle">{{ keyword ? '没有找到相关好友' : '好友都已在群里' }}</li>
       </ul>
       <p v-if="error" class="text-[13px] text-danger" role="alert">{{ error }}</p>
       <div class="flex items-center justify-between gap-2">

@@ -150,12 +150,14 @@ def test_send_creates_pending_request_and_notifies_addressee(
         "username": "alice",
         "displayName": "Alice",
         "avatarUrl": None,
+        "isBot": False,
     }
     assert data["addressee"] == {
         "id": str(bob.id),
         "username": "bob",
         "displayName": "Bob",
         "avatarUrl": None,
+        "isBot": False,
     }
     assert data["message"] == "我是 Alice 的秘密"
     assert data["status"] == "pending"
@@ -339,6 +341,7 @@ def test_accept_creates_friendship_and_notifies_requester(client, realtime, alic
                     "username": "bob",
                     "displayName": "Bob",
                     "avatarUrl": None,
+                    "isBot": False,
                     "friendSince": data["handledAt"],
                     # 同意的一方正在使用应用，按在线处理。
                     "online": True,
@@ -447,7 +450,15 @@ async def test_list_friends_sorted_and_are_friends(
 
     rows = _data(client.get("/api/v1/friends", headers=bearer(alice)))["rows"]
     assert [row["displayName"] for row in rows] == ["Aaron", "Bob", "Carol"]
-    assert set(rows[0]) == {"id", "username", "displayName", "avatarUrl", "friendSince", "online"}
+    assert set(rows[0]) == {
+        "id",
+        "username",
+        "displayName",
+        "avatarUrl",
+        "isBot",
+        "friendSince",
+        "online",
+    }
     assert rows[0]["friendSince"] == "2026-11-09T08:00:00.000000Z"
     # 没有实时连接：离线。
     assert rows[0]["online"] is False
