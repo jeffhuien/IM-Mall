@@ -159,6 +159,26 @@ def create_user(sync_db) -> Callable[..., User]:
 
 
 @pytest.fixture
+def ai_assistant(sync_db) -> User:
+    """内置机器人账号（迁移插入，但每个 db 测试开始时会清空 users 表，所以这里补建）。"""
+    from app.modules.ai.bot import AI_ASSISTANT_ID, AI_ASSISTANT_NAME, AI_ASSISTANT_USERNAME
+
+    with sync_db() as db:
+        bot = User(
+            id=AI_ASSISTANT_ID,
+            username=AI_ASSISTANT_USERNAME,
+            display_name=AI_ASSISTANT_NAME,
+            password_hash="!",
+            is_bot=True,
+        )
+        db.add(bot)
+        db.commit()
+        db.refresh(bot)
+        db.expunge(bot)
+        return bot
+
+
+@pytest.fixture
 def make_user(sync_db) -> Callable[..., User]:
     """快速建用户：不计算密码哈希，不能用密码登录，配合 tests.helpers.bearer 使用。"""
 

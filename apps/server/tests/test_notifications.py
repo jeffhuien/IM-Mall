@@ -382,8 +382,8 @@ async def test_reading_the_conversation_reads_its_mentions(
 
 
 def test_features_follow_queue_setting(client, api):
-    assert ok(client.get("/api/v1/features")) == {"notifications": False}
-    assert ok(api.get("/api/v1/features")) == {"notifications": True}
+    assert ok(client.get("/api/v1/features")) == {"notifications": False, "aiAssistant": None}
+    assert ok(api.get("/api/v1/features")) == {"notifications": True, "aiAssistant": None}
 
 
 # ---- 端到端：worker 停止期间的事件在恢复后生成一次 ----

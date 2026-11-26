@@ -146,6 +146,7 @@ def test_rows_expose_only_public_fields_and_relation(client, me, make_user, sync
         "username",
         "displayName",
         "avatarUrl",
+        "isBot",
         "relation",
         "pendingRequestId",
     }

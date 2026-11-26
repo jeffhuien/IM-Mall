@@ -25,7 +25,8 @@ from app.modules.users.models import User
 
 
 async def _select_users(db: AsyncSession, usernames: Sequence[str]) -> list[User]:
-    statement = select(User).order_by(User.created_at, User.id)
+    # 内置机器人不同步到商城（P3-06 第 2 节）。
+    statement = select(User).where(User.is_bot.is_(False)).order_by(User.created_at, User.id)
     if usernames:
         statement = statement.where(User.username.in_(usernames))
     return list(await db.scalars(statement))

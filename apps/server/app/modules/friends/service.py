@@ -205,7 +205,8 @@ async def send_request(
     users = await _lock_pair(db, me.id, to_user_id)
     me = users[me.id]
     other = users.get(to_user_id)
-    if other is None or not other.is_active:
+    # 不能加 AI 助手为好友：按用户不存在处理（P3-06 第 2 节）。
+    if other is None or not other.is_active or other.is_bot:
         raise _rejected(
             me.id, to_user_id, "user_not_found", AppError(ErrorCode.NOT_FOUND, "用户不存在")
         )

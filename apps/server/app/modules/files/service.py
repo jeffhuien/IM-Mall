@@ -16,6 +16,7 @@ from app.core.errors import AppError
 from app.core.rate_limit import SlidingWindowLimiter
 from app.core.storage import Storage, upload_expiry
 from app.db.ids import new_id
+from app.modules.ai.bot import is_ai_assistant
 from app.modules.conversations.models import Conversation, ConversationMember, ConversationType
 from app.modules.conversations.service import member_ids, require_member
 from app.modules.files.models import File, FilePurpose, FileStatus, ThumbnailStatus
@@ -125,7 +126,8 @@ async def _require_can_send(db: AsyncSession, user_id: UUID, conversation_id: UU
         raise AppError(ErrorCode.FORBIDDEN, "你已被禁言")
     if kind == ConversationType.DIRECT:
         peer_id = next(uid for uid in members if uid != user_id)
-        if not await are_friends(db, user_id, peer_id):
+        # 与 AI 助手的私聊不需要是好友；图片和文件可以发，但它只回复文字（P3-06 第 3 节）。
+        if not is_ai_assistant(peer_id) and not await are_friends(db, user_id, peer_id):
             logger.info(
                 "upload_rejected user_id=%s conversation_id=%s reason=not_friends",
                 user_id,

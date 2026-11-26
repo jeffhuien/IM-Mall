@@ -24,6 +24,7 @@ from app.events.types import (
     GroupMembersAdded,
     GroupMemberUpdated,
 )
+from app.modules.ai.bot import is_ai_assistant
 from app.modules.conversations import service
 from app.modules.conversations.models import (
     Conversation,
@@ -239,6 +240,10 @@ async def update_member(
 
     new_role = body.role if body.role is not None else target.role
     role_changed = new_role != target.role
+    # AI 助手只能是普通成员（docs/design/P3-06 第 2 节）；可以被禁言。
+    if role_changed and is_ai_assistant(target_id):
+        await db.rollback()
+        raise AppError(ErrorCode.VALIDATION_FAILED, "AI 助手不能担任群管理")
     if role_changed:
         role_action = (
             GroupAction.TRANSFER if new_role == MemberRole.OWNER else GroupAction.SET_ADMIN

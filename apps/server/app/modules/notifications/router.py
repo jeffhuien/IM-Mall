@@ -9,8 +9,10 @@ from fastapi import APIRouter, Path, Query
 from app.api.deps import AUTH_ERRORS, CurrentUserDep, RealtimeDep, SessionDep, SettingsDep
 from app.core.error_codes import ErrorCode
 from app.core.responses import ApiResponse, CursorData, error_responses
+from app.modules.ai.bot import AI_ASSISTANT_ID
 from app.modules.notifications import service
 from app.modules.notifications.schemas import (
+    AiAssistantFeature,
     Features,
     NotificationOut,
     NotificationReadResult,
@@ -24,8 +26,9 @@ NotificationIdPath = Annotated[UUID, Path(alias="notificationId")]
 
 @router.get("/features")
 async def get_features(settings: SettingsDep) -> ApiResponse[Features]:
-    """依赖 worker 的功能是否启用；不需要登录。关闭时前端不显示对应入口。"""
-    return ApiResponse.ok(Features(notifications=settings.queue_enabled))
+    """依赖 worker 的功能是否启用；不需要登录。关闭时前端不显示对应入口（通知中心、AI 助手）。"""
+    assistant = AiAssistantFeature(user_id=AI_ASSISTANT_ID) if settings.ai_enabled else None
+    return ApiResponse.ok(Features(notifications=settings.queue_enabled, ai_assistant=assistant))
 
 
 @router.get(

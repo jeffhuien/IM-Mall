@@ -28,6 +28,8 @@ type Row =
       name: string;
       avatarClass: string;
       initial: string;
+      /** 发送者是 AI 助手：名字旁显示“机器人”标签。 */
+      bot: boolean;
       /** 发送者的头像；没有时显示首字。 */
       avatarUrl: string | null;
       type: MessageType;
@@ -52,6 +54,8 @@ const { user } = storeToRefs(useAuthStore());
 const conversationsStore = useConversationsStore();
 const { status: listStatus, conversations } = storeToRefs(conversationsStore);
 const messagesStore = useMessagesStore();
+const aiStore = useAiStore();
+const { assistantId } = storeToRefs(aiStore);
 const { disconnected } = storeToRefs(useSocketStore());
 const friendsStore = useFriendsStore();
 const { onlineIds, friends } = storeToRefs(friendsStore);
@@ -185,7 +189,8 @@ const listRows = computed(() => {
         title,
         group,
         avatarClass: (group ? "rounded-2xl " : "rounded-full ") + (group ? "bg-primary-600 text-white" : avatarClassOf(c.peer?.id ?? c.id)),
-        avatarText: initialOfName(title),
+        avatarText: group ? initialOfName(title) : initialOf(c.peer?.id, title),
+        bot: !group && !!c.peer?.isBot,
         // 私聊显示对方头像；群聊没有头像，显示群名首字。
         avatarUrl: group ? null : (c.peer?.avatarUrl ?? null),
         time: formatListTime(c.lastMessageAt ?? c.createdAt),
@@ -214,6 +219,9 @@ const activeView = computed(() => {
   const title = titleOf(c);
   if (c.type === "group") {
     return { avatarClass: "rounded-2xl bg-primary-600 text-white", avatarText: initialOfName(title), avatarUrl: null, title, subtitle: c.memberCount + " 名成员", idLine: "共 " + c.memberCount + " 人" };
+  }
+  if (c.peer?.isBot) {
+    return { avatarClass: "rounded-full " + avatarClassOf(c.peer.id), avatarText: initialOf(c.peer.id, title), avatarUrl: null, title, subtitle: "回答由大模型生成，仅供参考", idLine: "" };
   }
   const username = c.peer ? "@" + c.peer.username : "";
   // 只能看到好友的在线状态；canSend 为 false 表示已不是好友，不显示。
@@ -251,7 +259,8 @@ const rows = computed<Row[]>(() => {
       status: "sent",
       name: m.sender.displayName,
       avatarClass: avatarClassOf(m.sender.id),
-      initial: initialOfName(m.sender.displayName),
+      initial: initialOf(m.sender.id, m.sender.displayName),
+      bot: m.sender.isBot,
       avatarUrl: m.sender.avatarUrl ?? null,
       type: m.type,
       content: m.content,
@@ -274,6 +283,7 @@ const rows = computed<Row[]>(() => {
       name: me?.displayName ?? "",
       avatarClass: avatarClassOf(myId.value),
       initial: initialOfName(me?.displayName ?? ""),
+      bot: false,
       avatarUrl: me?.avatarUrl ?? null,
       type: p.attachment?.kind ?? "text",
       content: p.content,
@@ -491,6 +501,39 @@ watch(
   },
   { flush: "pre" },
 );
+// AI 助手的流式回复变长时，本来在底部就继续停在底部（docs/design/P3-06 第 6 节）。
+const aiStreaming = computed(() => (activeId.value ? aiStore.streaming.get(activeId.value) : undefined));
+watch(
+  () => aiStreaming.value?.text.length ?? -1,
+  value => {
+    if (value >= 0 && atBottom()) scrollToBottom();
+  },
+  { flush: "pre" },
+);
+
+/** 已有的 AI 助手私聊（发过消息才会出现在会话列表里）。 */
+const aiConversation = computed(() => (assistantId.value ? conversations.value.find(c => c.type === "direct" && c.peer?.id === assistantId.value) : undefined));
+/**
+ * 会话列表顶部的固定入口（docs/design/P3-06 第 3 节）：只在还没有 AI 助手私聊时显示，
+ * 聊过之后它作为普通会话出现在列表里，不再重复显示入口。
+ */
+const showAiEntry = computed(() => !!assistantId.value && !aiConversation.value);
+const openingAi = ref(false);
+async function openAiChat() {
+  const id = assistantId.value;
+  if (!id || openingAi.value) return;
+  if (aiConversation.value) return openConversation(aiConversation.value.id);
+  openingAi.value = true;
+  try {
+    const conversation = await conversationsStore.openDirect(id);
+    await router.push({ path: "/", query: { c: conversation.id } });
+  } catch (error) {
+    toast(describeError(error), "error");
+  } finally {
+    openingAi.value = false;
+  }
+}
+
 // 首次加载完成后停在底部
 watch(
   () => [activeId.value, thread.value.status] as const,
@@ -784,6 +827,8 @@ const MEMBER_ACTIONS: Record<MemberAction, { label: string; body?: MemberUpdate;
 function memberActions(m: ConversationMember): MemberAction[] {
   const me = myRole.value;
   if (m.id === myId.value || !me || me === "member") return [];
+  // AI 助手只能是普通成员：可以禁言、移出，不能设为管理员或群主（docs/design/P3-06 第 2 节）。
+  if (m.isBot) return [m.muted ? "unmute" : "mute", "remove"];
   const list: MemberAction[] = [];
   if (me === "owner") list.push(m.role === "admin" ? "unadmin" : "admin");
   if (m.role === "member") list.push(m.muted ? "unmute" : "mute");
@@ -887,6 +932,16 @@ watch(focused, value => {
         </div>
       </header>
 
+      <!-- AI 助手的固定入口（docs/design/P3-06 第 3、6 节）：启用且还没有私聊时显示，点击创建并打开私聊 -->
+      <button v-if="showAiEntry && assistantId" type="button" class="mx-2 mb-1 flex items-center gap-3 rounded-xl px-2 py-2.5 text-left transition-colors hover:bg-violet-50"
+              :disabled="openingAi" data-test="ai-entry" @click="openAiChat">
+        <span class="flex h-10 w-10 flex-none items-center justify-center rounded-full text-sm font-bold" :class="avatarClassOf(assistantId)" aria-hidden="true">AI</span>
+        <span class="flex min-w-0 flex-1 flex-col">
+          <span class="flex items-center gap-1.5 text-[15px] font-semibold text-ink">AI 助手<span class="bot-tag">机器人</span></span>
+          <span class="truncate text-[13px] text-subtle">有问题随时问我</span>
+        </span>
+      </button>
+
       <!-- 加载中 -->
       <div v-if="listStatus === 'loading' && !conversations.length" class="flex flex-col px-2" aria-busy="true" aria-label="会话加载中">
         <div v-for="i in 7" :key="i" class="px-2 py-3">
@@ -936,7 +991,7 @@ watch(focused, value => {
             </span>
             <span class="flex min-w-0 flex-1 flex-col gap-1">
               <span class="flex items-center justify-between gap-2">
-                <span class="truncate text-[15px] font-semibold" :class="c.id === activeId ? 'text-primary-800' : 'text-ink'">{{ c.title }}</span>
+                <span class="flex min-w-0 items-center gap-1.5"><span class="truncate text-[15px] font-semibold" :class="c.id === activeId ? 'text-primary-800' : 'text-ink'">{{ c.title }}</span><span v-if="c.bot" class="bot-tag">机器人</span></span>
                 <span class="flex-none text-xs text-subtle">{{ c.time }}</span>
               </span>
               <span class="flex items-center gap-1.5">
@@ -1050,7 +1105,7 @@ watch(focused, value => {
                 <span class="flex h-9 w-9 flex-none items-center justify-center overflow-hidden rounded-full text-xs font-bold" :class="row.avatarClass" aria-hidden="true"><img v-if="row.avatarUrl" :src="row.avatarUrl" alt="" class="h-full w-full object-cover" /><template v-else>{{ row.initial }}</template></span>
 
                 <div class="flex min-w-0 max-w-[78%] flex-col gap-1" :class="row.mine ? 'items-end' : 'items-start'">
-                  <span v-if="!row.mine && active.type === 'group'" class="text-xs text-muted">{{ row.name }}</span>
+                  <span v-if="!row.mine && active.type === 'group'" class="flex items-center gap-1 text-xs text-muted">{{ row.name }}<span v-if="row.bot" class="bot-tag">机器人</span></span>
 
                   <div class="flex items-center gap-2" :class="row.mine ? 'flex-row-reverse' : ''">
                     <!-- 图片：按原图比例占位，有缩略图时显示缩略图（P3-02）；点击用 Element Plus 的图片查看器打开原图，可左右切换会话里的全部图片 -->
@@ -1093,6 +1148,18 @@ watch(focused, value => {
                 </div>
               </div>
             </template>
+
+            <!-- AI 助手正在生成的回复（不落库，正式消息到达后移除；docs/design/P3-06 第 6 节） -->
+            <div v-if="aiStreaming" class="flex items-start gap-2.5" role="status" aria-live="polite" data-test="ai-streaming">
+              <span class="flex h-9 w-9 flex-none items-center justify-center rounded-full text-xs font-bold" :class="avatarClassOf(AI_ASSISTANT_ID)" aria-hidden="true">AI</span>
+              <div class="flex min-w-0 max-w-[78%] flex-col items-start gap-1">
+                <span v-if="active.type === 'group'" class="flex items-center gap-1 text-xs text-muted">AI 助手<span class="bot-tag">机器人</span></span>
+                <div class="min-w-0 whitespace-pre-wrap break-words rounded-[4px_14px_14px_14px] bg-white px-3.5 py-2.5 text-[15px] leading-relaxed shadow-[0_1px_2px_rgba(15,23,42,.06)]">
+                  <template v-if="aiStreaming.text">{{ aiStreaming.text }}<span class="ai-caret" aria-hidden="true"></span></template>
+                  <span v-else class="text-subtle">AI 助手正在回复…</span>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -1169,7 +1236,7 @@ watch(focused, value => {
                 <li v-for="(m, i) in mentionCandidates" :key="m.id" role="option" :aria-selected="i === mentionIndex"
                     class="flex cursor-pointer items-center gap-2 px-3 py-1.5 text-sm" :class="i === mentionIndex ? 'bg-primary-50 text-primary-800' : 'text-ink hover:bg-slate-50'"
                     @mousedown.prevent="pickMention(m)" @mouseenter="mentionIndex = i">
-                  <span class="flex h-6 w-6 flex-none items-center justify-center rounded-full text-xs" :class="avatarClassOf(m.id)">{{ initialOfName(m.displayName) }}</span>
+                  <span class="flex h-6 w-6 flex-none items-center justify-center rounded-full text-xs" :class="avatarClassOf(m.id)">{{ initialOf(m.id, m.displayName) }}</span>
                   <span class="truncate">{{ m.displayName }}</span>
                   <span class="ml-auto truncate text-xs text-subtle">{{ m.username }}</span>
                 </li>
@@ -1250,7 +1317,7 @@ watch(focused, value => {
                     <li v-for="m in members.slice(0, 9)" :key="m.id" class="flex min-w-0 flex-col items-center gap-1">
                       <span class="relative flex h-11 w-11 items-center justify-center rounded-full text-sm font-bold" :class="avatarClassOf(m.id)" aria-hidden="true">
                         <img v-if="m.avatarUrl" :src="m.avatarUrl" alt="" class="h-full w-full rounded-full object-cover" />
-                        <template v-else>{{ initialOfName(m.displayName) }}</template>
+                        <template v-else>{{ initialOf(m.id, m.displayName) }}</template>
                         <span v-if="m.role === 'owner'" class="absolute -bottom-0.5 -right-0.5 flex h-4 w-4 items-center justify-center rounded-full border-2 border-white bg-amber-400 text-[8px] text-white" title="群主">★</span>
                       </span>
                       <span class="w-full truncate text-center text-xs text-muted">{{ m.displayName }}</span>
@@ -1264,6 +1331,13 @@ watch(focused, value => {
                     </template>
                   </el-popconfirm>
                   <button v-else type="button" class="info-row w-full text-left text-danger hover:bg-slate-50" @click="leaveGroup">退出群聊</button>
+                </div>
+              </template>
+
+              <!-- 私聊：AI 助手（不是好友，没有好友操作） -->
+              <template v-else-if="active.peer?.isBot">
+                <div class="rounded-2xl bg-white px-4 py-3 text-[13px] leading-relaxed text-muted">
+                  AI 助手的回答由大模型生成，仅供参考。它只能看到这个会话最近的文字消息，看不到图片和文件内容，也不能联网。每天的提问次数有上限。
                 </div>
               </template>
 
@@ -1301,7 +1375,7 @@ watch(focused, value => {
               </div>
               <ul class="scroll-y flex-1 rounded-2xl bg-white p-1.5">
                 <li v-for="m in memberList" :key="m.id" class="flex items-center gap-3 rounded-xl px-2.5 py-2">
-                  <span class="flex h-10 w-10 flex-none items-center justify-center overflow-hidden rounded-full text-sm font-bold" :class="avatarClassOf(m.id)" aria-hidden="true"><img v-if="m.avatarUrl" :src="m.avatarUrl" alt="" class="h-full w-full object-cover" /><template v-else>{{ initialOfName(m.displayName) }}</template></span>
+                  <span class="flex h-10 w-10 flex-none items-center justify-center overflow-hidden rounded-full text-sm font-bold" :class="avatarClassOf(m.id)" aria-hidden="true"><img v-if="m.avatarUrl" :src="m.avatarUrl" alt="" class="h-full w-full object-cover" /><template v-else>{{ initialOf(m.id, m.displayName) }}</template></span>
                   <span class="flex min-w-0 flex-1 flex-col">
                     <span class="truncate text-sm font-medium">{{ m.displayName }}<span v-if="m.id === myId" class="ml-1 text-xs font-normal text-subtle">（我）</span></span>
                     <span class="text-xs text-subtle">@{{ m.username }}</span>

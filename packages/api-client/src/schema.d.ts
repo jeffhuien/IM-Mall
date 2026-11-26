@@ -624,7 +624,7 @@ export interface paths {
         };
         /**
          * Get Features
-         * @description 依赖 worker 的功能是否启用；不需要登录。关闭时前端不显示对应入口。
+         * @description 依赖 worker 的功能是否启用；不需要登录。关闭时前端不显示对应入口（通知中心、AI 助手）。
          */
         get: operations["get_features_api_v1_features_get"];
         put?: never;
@@ -743,6 +743,15 @@ export interface components {
              * @description 被邀请者的用户 ID，都必须是自己的好友；自己和已在群里的人会被忽略
              */
             userIds: string[];
+        };
+        /** AiAssistantFeature */
+        AiAssistantFeature: {
+            /**
+             * Userid
+             * Format: uuid
+             * @description AI 助手的用户 ID：打开私聊、邀请进群时使用
+             */
+            userId: string;
         };
         /** ApiResponse[CaptchaData] */
         ApiResponse_CaptchaData_: {
@@ -1415,6 +1424,8 @@ export interface components {
              * @description 通知中心：QUEUE_ENABLED 打开时为 true
              */
             notifications: boolean;
+            /** @description AI 助手（docs/design/P3-06 第 5 节）：启用时给出它的用户 ID，未启用时为 null */
+            aiAssistant?: components["schemas"]["AiAssistantFeature"] | null;
         };
         /**
          * FileOut
@@ -1501,6 +1512,11 @@ export interface components {
              * @description 头像地址；未设置头像时为 null，显示首字母头像
              */
             readonly avatarUrl: string | null;
+            /**
+             * Isbot
+             * @description 是否内置机器人（AI 助手）：前端显示 AI 图标和“机器人”标签
+             */
+            readonly isBot: boolean;
         };
         /** FriendRequestOut */
         FriendRequestOut: {
@@ -1622,6 +1638,11 @@ export interface components {
              * @description 头像地址；未设置头像时为 null，显示首字母头像
              */
             readonly avatarUrl: string | null;
+            /**
+             * Isbot
+             * @description 是否内置机器人（AI 助手）：前端显示 AI 图标和“机器人”标签
+             */
+            readonly isBot: boolean;
         };
         /**
          * MemberRole
@@ -1948,6 +1969,11 @@ export interface components {
              * @description 头像地址；未设置头像时为 null，显示首字母头像
              */
             readonly avatarUrl: string | null;
+            /**
+             * Isbot
+             * @description 是否内置机器人（AI 助手）：前端显示 AI 图标和“机器人”标签
+             */
+            readonly isBot: boolean;
         };
         /** UserSearchResult */
         UserSearchResult: {
@@ -1972,6 +1998,11 @@ export interface components {
              * @description 头像地址；未设置头像时为 null，显示首字母头像
              */
             readonly avatarUrl: string | null;
+            /**
+             * Isbot
+             * @description 是否内置机器人（AI 助手）：前端显示 AI 图标和“机器人”标签
+             */
+            readonly isBot: boolean;
         };
     };
     responses: never;

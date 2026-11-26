@@ -25,7 +25,10 @@ export const useNotificationsStore = defineStore("notifications", () => {
   /** 进入应用、重连时调用：先确认功能开关，再取未读数；面板开着时重新加载第一页。 */
   async function refresh() {
     try {
-      enabled.value = (await api.getFeatures()).notifications;
+      const features = await api.getFeatures();
+      // AI 助手的开关也在这个接口里（docs/design/P3-06 第 5 节）。
+      useAiStore().applyFeatures(features);
+      enabled.value = features.notifications;
       if (!enabled.value) return;
       unreadCount.value = (await api.getUnreadNotificationCount()).count;
       if (panelOpen.value || loaded.value) await loadFirst();

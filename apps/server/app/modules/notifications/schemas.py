@@ -42,7 +42,15 @@ class NotificationReadResult(ApiModel):
     unread_count: int
 
 
+class AiAssistantFeature(ApiModel):
+    user_id: UUID = Field(description="AI 助手的用户 ID：打开私聊、邀请进群时使用")
+
+
 class Features(ApiModel):
     """前端据此显示或隐藏依赖 worker 的功能（docs/design/P3-04 5.4 节）。"""
 
     notifications: bool = Field(description="通知中心：QUEUE_ENABLED 打开时为 true")
+    ai_assistant: AiAssistantFeature | None = Field(
+        default=None,
+        description="AI 助手（docs/design/P3-06 第 5 节）：启用时给出它的用户 ID，未启用时为 null",
+    )

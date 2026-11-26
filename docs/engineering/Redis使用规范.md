@@ -40,6 +40,8 @@
 | `im:conv:create_rl:{userId}` | zset | 3600 秒 | 新建会话频率 | P1-04 2.2、2.3 节 |
 | `im:presence:{userId}` | zset | 60 秒，各进程每 20 秒续期 | 在线状态：成员为连接 sid，分数为该记录的过期时间 | P1-04 2.12 节 |
 | `im:ops:cleanup:{date}` | string | 3 天 | 当天（北京时间）的定时清理已投递，值为投递的 worker；多个 worker 只投递一次 | P3-05 第 2 节 |
+| `im:ai:quota:user:{userId}:{date}` | string | 2 天 | AI 助手每人每天的触发次数（北京时间日期） | P3-06 4.2 节 |
+| `im:ai:quota:all:{date}` | string | 2 天 | AI 助手全站每天的调用次数 | P3-06 4.2 节 |
 | `im:socketio` | Pub/Sub 频道 | — | Socket.IO 跨进程广播（`AsyncRedisManager`） | P1-04 3.1 节 |
 | `im:realtime:control` | Pub/Sub 频道 | — | 进程间控制消息：断开被吊销会话的连接 | P1-04 3.7 节 |
 

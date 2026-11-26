@@ -140,6 +140,7 @@ def test_direct_is_created_once_and_shown_after_first_message(client, realtime, 
         "username": "bob",
         "displayName": "Bob",
         "avatarUrl": None,
+        "isBot": False,
     }
     assert created["memberCount"] == 2
     assert created["lastSeq"] == 0 and created["lastMessage"] is None

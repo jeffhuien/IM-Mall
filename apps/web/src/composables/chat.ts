@@ -1,4 +1,5 @@
 // 聊天界面共用的显示小工具：头像颜色、时间文案（docs/design/P1-04 7.4 节：按浏览器本地时区显示）。
+import { isAiAssistant } from "./ai";
 
 const AVATAR_PALETTE = [
   "bg-primary-100 text-primary-800",
@@ -15,6 +16,8 @@ const AVATAR_PALETTE = [
 
 /** 按 ID 字符串的哈希取固定色，同一个用户在各处颜色一致。 */
 export function avatarClassOf(id: string): string {
+  // AI 助手固定用渐变色（docs/design/P3-06 第 6 节）。
+  if (isAiAssistant(id)) return "bg-gradient-to-br from-violet-500 to-primary-600 text-white";
   let hash = 0;
   for (const char of id) hash = (hash * 31 + char.codePointAt(0)!) >>> 0;
   return AVATAR_PALETTE[hash % AVATAR_PALETTE.length]!;
@@ -23,6 +26,11 @@ export function avatarClassOf(id: string): string {
 /** 头像上的首字（按码点取，表情符号不会被截成乱码）。 */
 export function initialOfName(name: string): string {
   return ([...name.trim()][0] ?? "?").toUpperCase();
+}
+
+/** 头像上的文字：AI 助手固定显示“AI”，其他人取名字首字。 */
+export function initialOf(id: string | null | undefined, name: string): string {
+  return isAiAssistant(id) ? "AI" : initialOfName(name);
 }
 
 const pad = (n: number) => String(n).padStart(2, "0");

@@ -27,6 +27,7 @@ from app.core.storage import Storage
 from app.db.ids import new_id
 from app.events.outbox import Outbox
 from app.events.types import EventType, MessageCreated
+from app.modules.ai.bot import is_ai_assistant
 from app.modules.conversations.models import Conversation, ConversationMember, ConversationType
 from app.modules.conversations.service import member_ids, require_member
 from app.modules.files.models import File, FilePurpose
@@ -265,8 +266,14 @@ async def send_message(
     assert conversation is not None  # 成员表外键保证会话存在
 
     # 4. 私聊：双方仍是好友。共享锁与删除好友的排他锁互斥（2.5 节）。
-    if conversation.type == ConversationType.DIRECT:
-        peer_id = next(uid for uid in members if uid != sender_id)
+    #    与 AI 助手的私聊不需要是好友（docs/design/P3-06 第 3 节），任何一方是它都跳过。
+    peer_id = next((uid for uid in members if uid != sender_id), None)
+    if (
+        conversation.type == ConversationType.DIRECT
+        and not is_ai_assistant(sender_id)
+        and not is_ai_assistant(peer_id)
+    ):
+        assert peer_id is not None
         await db.scalar(select(User.id).where(User.id == sender_id).with_for_update(read=True))
         if not await are_friends(db, sender_id, peer_id, lock=True):
             await db.rollback()
