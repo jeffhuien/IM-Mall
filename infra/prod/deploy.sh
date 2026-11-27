@@ -101,8 +101,10 @@ log "基础服务"
 services="mysql redis"
 $use_minio && services="$services minio"
 # 异步任务（queue profile，docs/design/P3-01）启用时 RabbitMQ 也是基础服务。
+# 不用 grep -q：它找到后立即退出，compose 还在写时会收到 SIGPIPE，pipefail 下整条判断变成失败，
+# 于是偶尔误判为“没有 worker”而跳过更新（v26.1127.01 发生过）。grep 不带 -q 会读完全部输出。
 queue_enabled=false
-if dc config --services | grep -qx worker; then
+if dc config --services | grep -x worker >/dev/null; then
   queue_enabled=true
   services="$services rabbitmq"
 fi
@@ -124,7 +126,7 @@ log "数据库迁移"
 dc run --rm api-migrate
 
 # 商城（mall profile）启用时才处理；镜像在服务器上构建。
-if dc config --services | grep -qx mksaas; then
+if dc config --services | grep -x mksaas >/dev/null; then
   log "商城"
   dc build mksaas
   dc up -d --wait mksaas
