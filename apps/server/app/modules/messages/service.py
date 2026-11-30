@@ -10,7 +10,7 @@ seq 分配：锁定会话行后 last_seq + 1，在同一事务中插入消息。
 """
 
 import logging
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from uuid import UUID
@@ -28,6 +28,8 @@ from app.db.ids import new_id
 from app.events.outbox import Outbox
 from app.events.types import EventType, MessageCreated
 from app.modules.ai.bot import is_ai_assistant
+from app.modules.ai.models import AiAction
+from app.modules.ai.schemas import AiActionOut, action_out
 from app.modules.conversations.models import Conversation, ConversationMember, ConversationType
 from app.modules.conversations.service import member_ids, require_member
 from app.modules.files.models import File, FilePurpose
@@ -83,6 +85,7 @@ def message_out(
     file: FileOut | None = None,
     recaller: UserBrief | None = None,
     mentions: Sequence[UUID] = (),
+    action: AiActionOut | None = None,
 ) -> MessageOut:
     """消息的返回形态。已撤回的消息（docs/design/P2-04 2.1 节）不返回正文与文件，带上撤回信息；
     调用方对已撤回的消息不必计算 file（不签发地址），传了也会被丢掉。"""
@@ -103,6 +106,7 @@ def message_out(
         recall=recall,
         # 撤回后与正文一起隐藏（docs/design/P3-03 Q3）。
         mentions=[] if recall else list(mentions),
+        action=None if recall else action,
     )
 
 
@@ -117,8 +121,14 @@ async def message_out_of(
         return message_out(message, sender, recaller=UserBrief.model_validate(recaller))
     file = await db.get(File, message.file_id) if message.file_id is not None else None
     mentions = (await mentions_of(db, [message.id])).get(message.id, [])
+    actions = await actions_of(db, [message], now)
     return message_out(
-        message, sender, file_out(file, storage, now) if file is not None else None, None, mentions
+        message,
+        sender,
+        file_out(file, storage, now) if file is not None else None,
+        None,
+        mentions,
+        actions.get(message.id),
     )
 
 
@@ -135,6 +145,17 @@ async def mentions_of(db: AsyncSession, message_ids: Sequence[UUID]) -> dict[UUI
     for message_id, user_id in rows:
         result.setdefault(message_id, []).append(user_id)
     return result
+
+
+async def actions_of(
+    db: AsyncSession, messages: Sequence[Message], now: datetime
+) -> dict[UUID, AiActionOut]:
+    """一批消息中确认卡片的详情（docs/design/P3-07 4.5 节），按消息 ID；其他类型不查询。"""
+    card_ids = [m.id for m in messages if m.type == MessageType.AI_ACTION]
+    if not card_ids:
+        return {}
+    rows = await db.scalars(select(AiAction).where(AiAction.message_id.in_(card_ids)))
+    return {row.message_id: action_out(row, now) for row in rows}
 
 
 def _file_used(conversation_id: UUID, sender_id: UUID) -> AppError:
@@ -200,6 +221,8 @@ async def send_message(
     sender_ip: str | None = None,
     outbox: Outbox | None = None,
     mentions: Sequence[UUID] | None = None,
+    kind: MessageType = MessageType.TEXT,
+    on_insert: Callable[[AsyncSession, Message], None] | None = None,
 ) -> SendResult:
     """写入一条消息，不负责广播。content 与 client_message_id 已由载荷校验处理过。
 
@@ -214,7 +237,12 @@ async def send_message(
     重复的 clientMessageId 返回首次写入的消息（created=False），不分配新的 seq。
     attachment 不为 None 时是图片/文件消息，content 为空字符串：在获取会话行锁之前核对对象并
     复制到正式路径，与消息同一事务把文件标为 attached，提交后删除临时对象（P2-01 4.1 节）。
+
+    kind 与 on_insert 只给 AI 助手的确认卡片用（docs/design/P3-07 4.1 节）：kind 为 ai_action，
+    on_insert 在插入消息之后、提交之前调用，在同一事务里写 ai_actions。返回的消息不带 action，
+    由调用方补上。
     """
+    assert attachment is None or kind == MessageType.TEXT, "附件消息的类型由 attachment 决定"
     # 回滚会让 ORM 对象过期，先取出发送者的展示信息。
     sender_brief = UserBrief(
         id=sender.id,
@@ -325,7 +353,7 @@ async def send_message(
         seq=conversation.last_seq,
         sender_id=sender_id,
         client_message_id=client_message_id,
-        type=attachment.type if attachment else MessageType.TEXT,
+        type=attachment.type if attachment else kind,
         file_id=file.id if file else None,
         content=content,
         sender_ip=sender_ip,
@@ -354,6 +382,10 @@ async def send_message(
             now=now,
         )
     try:
+        if on_insert is not None:
+            # 先插入消息：ai_actions 的外键引用它，没有 relationship 时工作单元不保证插入顺序。
+            await db.flush()
+            on_insert(db, message)
         # 6. 发送者已读到自己这条：自己的消息不算未读。锁顺序是会话行 → 成员行，标为已读只锁成员行。
         # 执行 UPDATE 前会先 flush 上面的 INSERT，唯一冲突可能在这里抛出，所以放在 try 之内。
         await db.execute(
@@ -447,6 +479,7 @@ async def list_messages(
 
     signed_at = now or datetime.now(UTC)
     mentions = await mentions_of(db, [message.id for message, *_ in rows])
+    actions = await actions_of(db, [message for message, *_ in rows], signed_at)
     messages = [
         message_out(
             message,
@@ -457,6 +490,7 @@ async def list_messages(
             else None,
             UserBrief.model_validate(by) if by is not None else None,
             mentions.get(message.id, []),
+            actions.get(message.id),
         )
         for message, user, file, by in rows
     ]

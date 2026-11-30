@@ -34,6 +34,8 @@ class MessageType(StrEnum):
     TEXT = "text"
     IMAGE = "image"
     FILE = "file"
+    # AI 助手的确认卡片（docs/design/P3-07 4.1 节）：正文是服务端生成的摘要，详情在 ai_actions。
+    AI_ACTION = "ai_action"
 
 
 class Message(Base):
@@ -44,8 +46,9 @@ class Message(Base):
         UniqueConstraint("sender_id", "client_message_id"),
         # 一个文件只能被一条消息引用（P2-01 3.2 节）。
         UniqueConstraint("file_id"),
-        CheckConstraint("(type = 'text') = (file_id IS NULL)", name="type_file"),
-        CheckConstraint("(type = 'text') = (content <> '')", name="type_content"),
+        # 图片、文件消息有文件、没有正文；文字消息和确认卡片（P3-07）相反。
+        CheckConstraint("(type IN ('image', 'file')) = (file_id IS NOT NULL)", name="type_file"),
+        CheckConstraint("(type IN ('image', 'file')) = (content = '')", name="type_content"),
         # 撤回时间与撤回者同时有值或同时为空（docs/design/P2-04 第 3 节）。
         CheckConstraint("(recalled_at IS NULL) = (recalled_by IS NULL)", name="recalled"),
         {"comment": "消息：每条消息在所属会话内有连续的 seq"},
@@ -69,15 +72,16 @@ class Message(Base):
     type: Mapped[MessageType] = mapped_column(
         str_enum(MessageType),
         server_default=text("'text'"),
-        comment="消息类型：text 文字；image 图片；file 文件",
+        comment="消息类型：text 文字；image 图片；file 文件；ai_action AI 助手的确认卡片",
     )
     file_id: Mapped[uuid.UUID | None] = mapped_column(
-        UuidStr, ForeignKey("files.id"), comment="图片/文件消息引用的文件；文字消息为 NULL"
+        UuidStr, ForeignKey("files.id"), comment="图片/文件消息引用的文件；其他类型为 NULL"
     )
     # 用户输入的内容，不写入日志（PRD 第 6 节）。
     content: Mapped[str] = mapped_column(
         String(2000),
-        comment="文字消息正文：去除首尾空白后 1～2000 个字符，换行统一为 \\n；图片/文件消息为空",
+        comment="文字消息正文：去除首尾空白后 1～2000 个字符，换行统一为 \\n；"
+        "确认卡片为服务端生成的摘要；图片/文件消息为空",
     )
     # 只用于审计与排查，不出现在接口响应里：群成员之间不能看到彼此的 IP。
     sender_ip: Mapped[str | None] = mapped_column(

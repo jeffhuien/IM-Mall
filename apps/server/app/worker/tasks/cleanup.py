@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.core.storage import Storage
 from app.events.models import OutboxEvent, ProcessedEvent
 from app.events.types import CleanupPayload, EventType
+from app.modules.ai.models import AiCheckpoint, AiCheckpointWrite
 from app.modules.auth.models import EmailVerificationCode, RefreshToken
 from app.modules.files.models import File, FileStatus
 from app.modules.notifications.models import Notification
@@ -37,6 +38,8 @@ NOTIFICATION_KEEP = timedelta(days=30)
 PENDING_FILE_KEEP = timedelta(days=1)
 EMAIL_CODE_KEEP = timedelta(days=7)
 REFRESH_TOKEN_KEEP = timedelta(days=7)
+# AI 助手的检查点：一轮结束即删，这里只删残余（过期卡片、崩溃留下的，docs/design/P3-07 5.2 节）。
+AI_CHECKPOINT_KEEP = timedelta(days=1)
 
 
 def id_floor(at: datetime) -> UUID:
@@ -105,6 +108,24 @@ RULES: tuple[Rule, ...] = (
             (RefreshToken.id < id_floor(now - REFRESH_TOKEN_KEEP))
             & (RefreshToken.expires_at < now - REFRESH_TOKEN_KEEP)
         ),
+    ),
+    Rule(
+        "ai_checkpoints",
+        keys=(AiCheckpoint.thread_id, AiCheckpoint.checkpoint_ns, AiCheckpoint.checkpoint_id),
+        order_by=(AiCheckpoint.created_at,),
+        where=lambda now: AiCheckpoint.created_at < now - AI_CHECKPOINT_KEEP,
+    ),
+    Rule(
+        "ai_checkpoint_writes",
+        keys=(
+            AiCheckpointWrite.thread_id,
+            AiCheckpointWrite.checkpoint_ns,
+            AiCheckpointWrite.checkpoint_id,
+            AiCheckpointWrite.task_id,
+            AiCheckpointWrite.idx,
+        ),
+        order_by=(AiCheckpointWrite.created_at,),
+        where=lambda now: AiCheckpointWrite.created_at < now - AI_CHECKPOINT_KEEP,
     ),
 )
 

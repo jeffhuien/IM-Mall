@@ -125,6 +125,8 @@ export const useSocketStore = defineStore("socket", () => {
     current.on("ai.reply.started", data => useAiStore().started(data));
     current.on("ai.reply.delta", data => useAiStore().delta(data));
     current.on("ai.reply.failed", data => useAiStore().failed(data));
+    current.on("ai.agent.progress", data => useAiStore().progress(data));
+    current.on("ai.action.updated", data => useMessagesStore().applyAction(data));
     // 令牌过期（401001）或登录会话被吊销（401002）时服务端先发 error 再断开，由上面的 disconnect 处理。
 
     status.value = "connecting";

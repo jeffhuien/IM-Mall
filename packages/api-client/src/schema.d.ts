@@ -712,6 +712,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ai/actions/{actionId}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm Action
+         * @description 确认卡片上的操作，由 AI 助手以你的身份执行。只有发起人能确认；重复确认返回当前状态。
+         *
+         *     已过期、已取消或已处理时返回 409000，data.action 是卡片的当前状态。
+         */
+        post: operations["confirm_action_api_v1_ai_actions__actionId__confirm_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai/actions/{actionId}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel Action
+         * @description 取消卡片上的操作。只有发起人能取消；重复取消返回当前状态；已确认的不能取消（409000）。
+         */
+        post: operations["cancel_action_api_v1_ai_actions__actionId__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/integrations/mksaas/sso-tickets": {
         parameters: {
             query?: never;
@@ -744,6 +786,43 @@ export interface components {
              */
             userIds: string[];
         };
+        /** AiActionItem */
+        AiActionItem: {
+            /** Label */
+            label: string;
+            /** Value */
+            value: string;
+        };
+        /** AiActionOut */
+        AiActionOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            tool: components["schemas"]["AiActionTool"];
+            status: components["schemas"]["AiActionState"];
+            /** Expiresat */
+            expiresAt: string;
+            /** Items */
+            items: components["schemas"]["AiActionItem"][];
+            /** Resulttext */
+            resultText: string | null;
+            /** Resultconversationid */
+            resultConversationId: string | null;
+        };
+        /**
+         * AiActionState
+         * @description 返回给客户端的状态：在库里的状态之外，多一个按读取时间算出的 expired。
+         * @enum {string}
+         */
+        AiActionState: "pending" | "expired" | "confirmed" | "cancelled" | "executing" | "succeeded" | "failed";
+        /**
+         * AiActionTool
+         * @description 需要确认的写入工具。新增取值追加在末尾并写迁移。
+         * @enum {string}
+         */
+        AiActionTool: "send_friend_request" | "create_group" | "invite_to_group";
         /** AiAssistantFeature */
         AiAssistantFeature: {
             /**
@@ -752,6 +831,22 @@ export interface components {
              * @description AI 助手的用户 ID：打开私聊、邀请进群时使用
              */
             userId: string;
+        };
+        /** ApiResponse[AiActionOut] */
+        ApiResponse_AiActionOut_: {
+            /**
+             * Code
+             * @default 0
+             */
+            code: number;
+            data?: components["schemas"]["AiActionOut"] | null;
+            /**
+             * Msg
+             * @default ok
+             */
+            msg: string;
+            /** Requestid */
+            requestId: string;
         };
         /** ApiResponse[CaptchaData] */
         ApiResponse_CaptchaData_: {
@@ -1679,6 +1774,7 @@ export interface components {
             recall: components["schemas"]["MessageRecall"] | null;
             /** Mentions */
             mentions: string[];
+            action?: components["schemas"]["AiActionOut"] | null;
         };
         /**
          * MessagePreview
@@ -1718,7 +1814,7 @@ export interface components {
          * @description 消息类型（docs/design/P2-01 3.2 节）。新增取值追加在末尾并写迁移。
          * @enum {string}
          */
-        MessageType: "text" | "image" | "file";
+        MessageType: "text" | "image" | "file" | "ai_action";
         /** NotificationConversation */
         NotificationConversation: {
             /**
@@ -3726,6 +3822,122 @@ export interface operations {
             };
             /** @description 401000 请先登录；401001 登录已过期；401002 登录凭证无效 */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    confirm_action_api_v1_ai_actions__actionId__confirm_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                actionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_AiActionOut_"];
+                };
+            };
+            /** @description 401000 请先登录；401001 登录已过期；401002 登录凭证无效 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 404000 资源不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 409000 资源状态冲突 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 422000 请求参数不正确 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    cancel_action_api_v1_ai_actions__actionId__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                actionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_AiActionOut_"];
+                };
+            };
+            /** @description 401000 请先登录；401001 登录已过期；401002 登录凭证无效 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 404000 资源不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 409000 资源状态冲突 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 422000 请求参数不正确 */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };

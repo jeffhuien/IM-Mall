@@ -64,3 +64,10 @@ export type NotificationReadResult = Schemas["NotificationReadResult"];
 export type Features = Schemas["Features"];
 /** AI 助手启用时的信息（Features.aiAssistant）。 */
 export type AiAssistantFeature = Schemas["AiAssistantFeature"];
+
+// ---- AI 助手的确认卡片（docs/design/P3-07 4.5 节） ----
+/** 卡片的状态与显示内容；只有 type 为 ai_action 的消息有（Message.action）。 */
+export type AiAction = Schemas["AiActionOut"];
+/** pending、expired（按读取时间算出）、confirmed、cancelled、executing、succeeded、failed。 */
+export type AiActionStatus = AiAction["status"];
+export type AiActionTool = AiAction["tool"];

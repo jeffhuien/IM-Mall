@@ -13,6 +13,7 @@ export {}
 declare module 'vue' {
   export interface GlobalComponents {
     AddFriendDialog: typeof import('./components/AddFriendDialog.vue')['default']
+    AiActionCard: typeof import('./components/AiActionCard.vue')['default']
     AppShell: typeof import('./components/AppShell.vue')['default']
     ElAlert: typeof import('element-plus/es')['ElAlert']
     ElBadge: typeof import('element-plus/es')['ElBadge']
@@ -31,7 +32,6 @@ declare module 'vue' {
     ElIcon: typeof import('element-plus/es')['ElIcon']
     ElImage: typeof import('element-plus/es')['ElImage']
     ElInput: typeof import('element-plus/es')['ElInput']
-    ElInputNumber: typeof import('element-plus/es')['ElInputNumber']
     ElLink: typeof import('element-plus/es')['ElLink']
     ElOption: typeof import('element-plus/es')['ElOption']
     ElPagination: typeof import('element-plus/es')['ElPagination']
@@ -47,10 +47,7 @@ declare module 'vue' {
     ElSkeletonItem: typeof import('element-plus/es')['ElSkeletonItem']
     ElSwitch: typeof import('element-plus/es')['ElSwitch']
     ElTag: typeof import('element-plus/es')['ElTag']
-    ElTimeline: typeof import('element-plus/es')['ElTimeline']
-    ElTimelineItem: typeof import('element-plus/es')['ElTimelineItem']
     ElTimePicker: typeof import('element-plus/es')['ElTimePicker']
-    ElTooltip: typeof import('element-plus/es')['ElTooltip']
     GroupInviteDialog: typeof import('./components/GroupInviteDialog.vue')['default']
     GroupRenameDialog: typeof import('./components/GroupRenameDialog.vue')['default']
     NotificationPanel: typeof import('./components/NotificationPanel.vue')['default']
@@ -62,6 +59,7 @@ declare module 'vue' {
 // For TSX support
 declare global {
   const AddFriendDialog: typeof import('./components/AddFriendDialog.vue')['default']
+  const AiActionCard: typeof import('./components/AiActionCard.vue')['default']
   const AppShell: typeof import('./components/AppShell.vue')['default']
   const ElAlert: typeof import('element-plus/es')['ElAlert']
   const ElBadge: typeof import('element-plus/es')['ElBadge']
@@ -80,7 +78,6 @@ declare global {
   const ElIcon: typeof import('element-plus/es')['ElIcon']
   const ElImage: typeof import('element-plus/es')['ElImage']
   const ElInput: typeof import('element-plus/es')['ElInput']
-  const ElInputNumber: typeof import('element-plus/es')['ElInputNumber']
   const ElLink: typeof import('element-plus/es')['ElLink']
   const ElOption: typeof import('element-plus/es')['ElOption']
   const ElPagination: typeof import('element-plus/es')['ElPagination']
@@ -96,10 +93,7 @@ declare global {
   const ElSkeletonItem: typeof import('element-plus/es')['ElSkeletonItem']
   const ElSwitch: typeof import('element-plus/es')['ElSwitch']
   const ElTag: typeof import('element-plus/es')['ElTag']
-  const ElTimeline: typeof import('element-plus/es')['ElTimeline']
-  const ElTimelineItem: typeof import('element-plus/es')['ElTimelineItem']
   const ElTimePicker: typeof import('element-plus/es')['ElTimePicker']
-  const ElTooltip: typeof import('element-plus/es')['ElTooltip']
   const GroupInviteDialog: typeof import('./components/GroupInviteDialog.vue')['default']
   const GroupRenameDialog: typeof import('./components/GroupRenameDialog.vue')['default']
   const NotificationPanel: typeof import('./components/NotificationPanel.vue')['default']

@@ -1125,6 +1125,8 @@ watch(focused, value => {
                         <span class="text-xs text-muted">{{ formatFileSize(row.file.size) }}</span>
                       </span>
                     </a>
+                    <!-- AI 助手的确认卡片（docs/design/P3-07 第 9 节） -->
+                    <AiActionCard v-else-if="row.type === 'ai_action' && row.message?.action" :message="row.message" @open="openConversation" />
                     <div v-else class="min-w-0 whitespace-pre-wrap break-words px-3.5 py-2.5 text-[15px] leading-relaxed"
                          :class="row.mine ? (row.status === 'failed' ? 'rounded-[14px_4px_14px_14px] bg-primary-200 text-primary-900' : 'rounded-[14px_4px_14px_14px] bg-primary-600 text-white') : row.mentionsMe ? 'rounded-[4px_14px_14px_14px] bg-amber-50 shadow-[0_0_0_1px_rgba(245,158,11,.35)]' : 'rounded-[4px_14px_14px_14px] bg-white shadow-[0_1px_2px_rgba(15,23,42,.06)]'"><template v-for="(seg, i) in row.segments" :key="i"><span v-if="seg.target" class="mention" :class="row.mine ? 'font-semibold' : seg.target.id === myId ? 'font-semibold text-primary-700' : 'text-primary-600'">{{ seg.text }}</span><template v-else>{{ seg.text }}</template></template></div>
 
@@ -1159,6 +1161,10 @@ watch(focused, value => {
               <span class="flex h-9 w-9 flex-none items-center justify-center rounded-full text-xs font-bold" :class="avatarClassOf(AI_ASSISTANT_ID)" aria-hidden="true">AI</span>
               <div class="flex min-w-0 max-w-[78%] flex-col items-start gap-1">
                 <span v-if="active.type === 'group'" class="flex items-center gap-1 text-xs text-muted">AI 助手<span class="bot-tag">机器人</span></span>
+                <!-- 智能体执行工具的进度（docs/design/P3-07 第 7 节），不落库 -->
+                <ul v-if="aiStreaming.progress.length" class="flex flex-col gap-0.5 text-xs text-subtle" data-test="ai-progress">
+                  <li v-for="(line, i) in aiStreaming.progress" :key="i">{{ line }}</li>
+                </ul>
                 <div class="min-w-0 whitespace-pre-wrap break-words rounded-[4px_14px_14px_14px] bg-white px-3.5 py-2.5 text-[15px] leading-relaxed shadow-[0_1px_2px_rgba(15,23,42,.06)]">
                   <template v-if="aiStreaming.text">{{ aiStreaming.text }}<span class="ai-caret" aria-hidden="true"></span></template>
                   <span v-else class="text-subtle">AI 助手正在回复…</span>
