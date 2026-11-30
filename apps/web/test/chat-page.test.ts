@@ -1,5 +1,6 @@
 import { ApiError, type ConversationDetail, type ConversationMember, type ConversationSummary, ErrorCode, type MemberRole, type Message } from "@im-mall/api-client";
-import { flushPromises, mount } from "@vue/test-utils";
+import { config, flushPromises, mount } from "@vue/test-utils";
+import { createPinia, setActivePinia } from "pinia";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createMemoryHistory, createRouter } from "vue-router";
 import ChatPage from "../src/pages/index.vue";
@@ -96,7 +97,15 @@ function setup(rows: ConversationSummary[] = [GROUP, DIRECT]) {
 afterEach(() => {
   vi.clearAllMocks();
   document.body.innerHTML = "";
+  localStorage.clear(); // 草稿存在 localStorage，不留到下一个测试
 });
+
+/** 模拟刷新页面：新的 pinia，store 从头开始（localStorage 保留）。 */
+function freshPinia() {
+  const pinia = createPinia();
+  setActivePinia(pinia);
+  config.global.plugins = [pinia];
+}
 
 async function mountPage(query = "") {
   // 每个测试都是新的 pinia（test/setup.ts），store 状态不会残留。
@@ -199,6 +208,28 @@ describe("聊天页", () => {
     await mountPage();
 
     expect(document.querySelector("h2")!.textContent).toContain("周末爬山");
+  });
+
+  it("草稿：切换会话后列表显示“[草稿]”，刷新页面再进入会话时恢复，发送后清除", async () => {
+    setup();
+    const first = await mountPage("?c=c1");
+    await typeInComposer("写了一半的话");
+    itemOf("Carol").querySelector("button")!.click();
+    await flushPromises();
+    expect(itemOf("周末爬山").textContent).toContain("[草稿] 写了一半的话");
+    expect(document.querySelector<HTMLTextAreaElement>("#composer")!.value).toBe("");
+
+    // 刷新页面（store 全部重来）：再进入会话时恢复草稿
+    first.unmount();
+    freshPinia();
+    await mountPage("?c=c1");
+    expect(document.querySelector<HTMLTextAreaElement>("#composer")!.value).toBe("写了一半的话");
+
+    // 发送后清除，刷新后也不再出现
+    mocks.send.mockResolvedValue(message(3, { content: "写了一半的话" }));
+    buttonOf(document, "发送")!.click();
+    await flushPromises();
+    expect(localStorage.getItem("imMall.drafts." + ALICE.id)).toBeNull();
   });
 
   it("?c= 指定的会话（含没有消息、不在列表中的私聊）直接打开", async () => {

@@ -64,7 +64,8 @@ const { sendMode } = storeToRefs(useShellStore());
 const myId = computed(() => user.value?.id ?? "");
 const keyword = ref("");
 const draft = ref("");
-const drafts = reactive<Record<string, string>>({});
+/** 各会话的草稿（只有文字），存在 localStorage，刷新后再进入会话时恢复（stores/drafts.ts）。 */
+const draftsStore = useDraftsStore();
 const msgBox = ref<HTMLElement>();
 const composerRef = ref<InputInstance>();
 const emojiOpen = ref(false);
@@ -136,8 +137,8 @@ async function enter(id: string) {
 watch(
   activeId,
   (id, old) => {
-    if (old) drafts[old] = draft.value;
-    draft.value = id ? (drafts[id] ?? "") : "";
+    if (old) draftsStore.set(old, draft.value);
+    draft.value = id ? draftsStore.get(id) : "";
     newBelow.value = false;
     memberKeyword.value = "";
     if (panel.value && panel.value !== "info") panel.value = "info";
@@ -195,7 +196,7 @@ const listRows = computed(() => {
         avatarUrl: group ? null : (c.peer?.avatarUrl ?? null),
         time: formatListTime(c.lastMessageAt ?? c.createdAt),
         summary: summaryOf(c),
-        draftText: c.id !== activeId.value ? drafts[c.id] : "",
+        draftText: c.id !== activeId.value ? draftsStore.get(c.id) : "",
         mentionedMe: c.mentionedMe && c.id !== activeId.value,
         unread: c.unreadCount,
         online: !group && !!c.peer && onlineIds.value.has(c.peer.id),
@@ -726,6 +727,10 @@ function closeMention() {
 }
 // 输入后光标位置才更新，等 DOM 更新后再读。
 watch(draft, () => void nextTick(updateMention));
+// 正在编辑的会话的草稿随输入保存，刷新页面也不丢；发送后输入框清空，草稿随之删除。
+watch(draft, value => {
+  if (activeId.value) draftsStore.set(activeId.value, value);
+});
 watch(activeId, () => {
   mentionDismissedAt = -1;
   closeMention();

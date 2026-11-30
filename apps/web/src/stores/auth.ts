@@ -4,6 +4,8 @@ import { reloadApp } from "~/platform";
 
 async function logout() {
   await api.logout();
+  // 主动退出时清掉草稿，公共电脑上不留下没发出去的内容（stores/drafts.ts）。
+  useDraftsStore().clearAll();
   reloadApp();
 }
 

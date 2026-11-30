@@ -1,6 +1,7 @@
 // 应用外壳的共享状态（对应 ui-design/pages/chat.html 的“应用外壳”脚本段）：显示尺寸、
 // 发送快捷键、本地头像。在线状态由实时连接决定（socket store），不能手动切换。实时连接状态在 socket store，导航角标来自 conversations、friends store。原型里每页各存一份，这里集中为一个 store，切换页面时保持不变。
-// localStorage 只存界面偏好（imMall.windowSize、imMall.sendMode），读写都包在 try/catch 里。
+// localStorage 存界面偏好（imMall.windowSize、imMall.sendMode），读写经 composables/storage.ts。
+// 会话草稿另存（stores/drafts.ts）。
 
 const SIZE_KEY = "imMall.windowSize";
 const SEND_KEY = "imMall.sendMode";
@@ -23,29 +24,7 @@ export const WINDOW_SIZES: WindowSizeOption[] = [
 const DEFAULT_SIZE = "standard";
 const DEFAULT_SEND_MODE = "enter";
 
-const prefs = {
-  get(key: string): string | null {
-    try {
-      return localStorage.getItem(key);
-    } catch {
-      return null;
-    }
-  },
-  set(key: string, value: string) {
-    try {
-      localStorage.setItem(key, value);
-    } catch {
-      // 隐私模式等情况下不可用，忽略
-    }
-  },
-  remove(key: string) {
-    try {
-      localStorage.removeItem(key);
-    } catch {
-      // 忽略
-    }
-  },
-};
+const prefs = localStore;
 
 export const useShellStore = defineStore("shell", () => {
   const authStore = useAuthStore();
