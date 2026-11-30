@@ -8,6 +8,7 @@ from app.events import models as events_models  # noqa: F401
 from app.modules.ai import models as ai_models  # noqa: F401
 from app.modules.auth import models as auth_models  # noqa: F401
 from app.modules.conversations import models as conversations_models  # noqa: F401
+from app.modules.favorites import models as favorites_models  # noqa: F401
 from app.modules.files import models as files_models  # noqa: F401
 from app.modules.friends import models as friends_models  # noqa: F401
 from app.modules.integrations.mksaas import models as mksaas_models  # noqa: F401
