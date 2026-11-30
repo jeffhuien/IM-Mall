@@ -41,7 +41,7 @@ IM + MKSaas 演示项目：FastAPI 主站（MySQL）+ Vue Web + 独立商城 MKS
 ## 本地依赖与命令
 
 - 端口：MySQL 3306（库 `im_mall`，测试库 `im_mall_test`）、PostgreSQL 5432（商城库也叫 `im_mall`）、Redis 6379（测试用 15 号库）、API 8000、商城 3000、Web 5173。
-- 主站：`pnpm dev:server`；测试 `cd apps/server && uv run pytest`；迁移 `uv run alembic upgrade head`。
+- 主站：`pnpm dev:server`；测试 `cd apps/server && uv run pytest`；迁移 `pnpm db:migrate`，生成迁移 `pnpm db:revision "说明"`（根目录；另有 `db:rollback`、`db:current`、`db:history`、`db:check`）。
 - 商城：`pnpm dev:mall`；本地数据库迁移 `cd apps/mksaas && pnpm db:migrate`。
 - 同步：`cd apps/server && uv run python -m app.scripts.sync_mall_users --check`（全量推送 + 对账）；`uv run python -m app.scripts.set_user_status <用户名> disabled`（停用并同步）。
 - 两端同步密钥：主站 `MALL_SYNC_SECRET` 与商城 `IM_MALL_SYNC_SECRET` 必须相同，至少 32 字符，只放 `.env`，不要提交。

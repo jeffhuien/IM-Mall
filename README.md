@@ -207,7 +207,10 @@ infra/local/mysql-init/    容器首次初始化时执行的 SQL（创建测试�
 | uv run python -m app.scripts.queue status\|dead list\|dead replay\|dead drop\|ping | apps/server | 异步任务运维：积压与各队列消息数；查看、重新投递、删除死信；`ping [--fail-for 秒]` 写一条诊断事件（P3-01 第 9 节） |
 | pnpm --filter @im-mall/mksaas dev-admin-link <用户名> | 根目录 | 开发调试用：为商城用户生成直接进入后台（`/admin/users`）的链接，5 分钟内有效、票据一次性；用户按 `{用户名}@demo.invalid` 或邮箱查找，找不到再按显示名；生成时把该用户设为 admin。需要商城 `.env` 的 `IM_MALL_SSO_SECRET` |
 | uv run ruff check . / uv run ruff format . | apps/server | Python lint 与格式化 |
-| uv run alembic revision --autogenerate -m "..." | apps/server | 生成迁移（新模型需先登记到 app/db/models.py） |
+| pnpm db:revision "说明" | 根目录 | 生成迁移（alembic revision --autogenerate；新模型需先登记到 app/db/models.py，生成后检查文件内容） |
+| pnpm db:migrate | 根目录 | 本地库迁移到最新（alembic upgrade head）；测试库由 pytest 自动迁移 |
+| pnpm db:rollback | 根目录 | 回退一个迁移（alembic downgrade -1） |
+| pnpm db:current / pnpm db:history / pnpm db:check | 根目录 | 当前版本 / 最近 5 个迁移 / 模型与库是否还有未生成迁移的差异 |
 | pnpm lint / pnpm lint:fix | 根目录 | oxlint 检查前端与 api-client（api-client 要给移动端复用，禁止使用 window、document、location、Web Storage） |
 | pnpm fmt / pnpm fmt:check | 根目录 | oxfmt 格式化 |
 | pnpm dev:server | 根目录 | 启动 API（watchfiles 监视 app 目录热重载，127.0.0.1:8000） |
