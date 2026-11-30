@@ -1,0 +1,13 @@
+{
+  "name": "im-mall-server-scripts",
+  "private": true,
+  "description": "只放脚本，方便在 apps/server 下用 pnpm 运行；不是 pnpm workspace 的成员，没有依赖。根目录的 db:* 转发到这里。",
+  "scripts": {
+    "db:migrate": "uv run alembic upgrade head",
+    "db:revision": "uv run alembic revision --autogenerate -m",
+    "db:rollback": "uv run alembic downgrade -1",
+    "db:current": "uv run alembic current",
+    "db:history": "uv run alembic history -r -5:",
+    "db:check": "uv run alembic check"
+  }
+}
