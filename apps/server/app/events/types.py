@@ -26,6 +26,8 @@ class EventType(StrEnum):
     GROUP_MEMBERS_ADDED = "group.members_added"
     GROUP_MEMBER_REMOVED = "group.member_removed"
     GROUP_MEMBER_UPDATED = "group.member_updated"
+    # AI 助手的确认卡片被确认或取消（P3-07）：worker 恢复智能体。
+    AI_ACTION_DECIDED = "ai.action.decided"
 
 
 class EventPayload(ApiModel):
@@ -79,6 +81,12 @@ class GroupMemberUpdated(EventPayload):
     muted: bool | None = None
 
 
+class AiActionDecided(EventPayload):
+    """确认或取消；决定本身从 ai_actions 读取。"""
+
+    action_id: UUID
+
+
 PAYLOADS: dict[EventType, type[EventPayload]] = {
     EventType.OPS_PING: PingPayload,
     EventType.OPS_CLEANUP: CleanupPayload,
@@ -86,6 +94,7 @@ PAYLOADS: dict[EventType, type[EventPayload]] = {
     EventType.GROUP_MEMBERS_ADDED: GroupMembersAdded,
     EventType.GROUP_MEMBER_REMOVED: GroupMemberRemoved,
     EventType.GROUP_MEMBER_UPDATED: GroupMemberUpdated,
+    EventType.AI_ACTION_DECIDED: AiActionDecided,
 }
 
 

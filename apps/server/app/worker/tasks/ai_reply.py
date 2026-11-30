@@ -1,5 +1,7 @@
 """AI 助手回复（docs/design/P3-06 第 4 节）：消费 message.created，私聊或群里被 @ 时生成回复。
 
+私聊里走智能体（docs/design/P3-07，app/worker/tasks/ai_agent.py），可以调用工具；群聊只聊天。
+
 一轮对话：判断是否触发 → 额度 → 读上下文 → 流式调用模型并推送 → 以 AI 助手身份写入一条消息。
 回复的 clientMessageId 固定为 ai:{触发消息 ID}：send_message 对重复的 clientMessageId 返回已有
 消息，任务重试、重复投递都只有一条回复。流式增量只经 Socket.IO 推送，不落库。
@@ -22,6 +24,7 @@ from app.modules.ai import quota
 from app.modules.ai.bot import AI_ASSISTANT_ID
 from app.modules.ai.context import load_context
 from app.modules.ai.model import Reply, get_chat_model, stream_reply
+from app.modules.ai.notices import TEXT_FAILED, TEXT_QUOTA_ALL, TEXT_QUOTA_USER, TEXT_REFUSED
 from app.modules.conversations.models import Conversation, ConversationMember, ConversationType
 from app.modules.messages import service as messages
 from app.modules.messages.models import Message, MessageMention, MessageType
@@ -40,10 +43,6 @@ EVENT_FAILED = "ai.reply.failed"
 # 流式推送的最小间隔：期间到达的文字合并成一次推送（Q3）。
 DELTA_INTERVAL_SECONDS = 0.3
 
-TEXT_QUOTA_USER = "今天的提问次数已用完，明天再来吧。"
-TEXT_QUOTA_ALL = "AI 助手今天太忙了，明天再来吧。"
-TEXT_REFUSED = "这个问题我没法回答。"
-TEXT_FAILED = "暂时无法回答，请稍后再试。"
 TRUNCATED_SUFFIX = "……（回答过长，已截断）"
 
 
@@ -91,7 +90,8 @@ def _fatal(exc: Exception) -> str | None:
     events=[EventType.MESSAGE_CREATED],
     retry_delays=(10, 60),
     prefetch=2,
-    timeout=120,
+    # 私聊的智能体一轮最多 7 次模型调用（docs/design/P3-07 6.1 节）。
+    timeout=300,
 )
 async def ai_reply(ctx: TaskContext, event: Event[MessageCreated]) -> None:
     payload = event.payload
@@ -168,7 +168,14 @@ async def ai_reply(ctx: TaskContext, event: Event[MessageCreated]) -> None:
         elif result == quota.QuotaResult.ALL:
             text, log_fields["result"] = TEXT_QUOTA_ALL, "quota_all"
 
-    # 3. 调用模型并流式推送（4.4、4.5 节）。
+    # 3. 私聊走智能体（docs/design/P3-07）：可以调用工具，最终回答由它写入。
+    if text is None and kind == ConversationType.DIRECT:
+        from app.worker.tasks import ai_agent
+
+        await ai_agent.run_direct_turn(ctx, event, trigger_seq, member_ids)
+        return
+
+    # 3b. 群聊：调用模型并流式推送（4.4、4.5 节），不绑定工具（P3 PRD 3.7）。
     if text is None:
         async with ctx.session_factory() as db:
             context = await load_context(db, conversation_id, trigger_seq)

@@ -8,6 +8,7 @@ type Message = components["schemas"]["MessageOut"];
 type ConversationSummary = components["schemas"]["ConversationSummary"];
 type ReadState = components["schemas"]["ReadState"];
 type Notification = components["schemas"]["NotificationOut"];
+type AiAction = components["schemas"]["AiActionOut"];
 
 // ---- 好友（P1-03） ----
 
@@ -77,6 +78,10 @@ export interface ServerEventPayloads extends FriendEventPayloads, PresenceEventP
   "ai.reply.delta": AiReplyRef & { text: string };
   /** 本次生成失败、将要重试：移除正在显示的半截回复。 */
   "ai.reply.failed": AiReplyRef;
+  /** 私聊里 AI 助手正在执行工具（docs/design/P3-07 第 7 节）：一行进度文字，如“正在查看好友列表…”，不落库。 */
+  "ai.agent.progress": AiReplyRef & { text: string };
+  /** 确认卡片的状态变化（确认、取消、执行结果、被新一轮取代），只发给发起人。 */
+  "ai.action.updated": { conversationId: string; messageId: string; action: AiAction };
   error: RealtimeErrorPayload;
 }
 

@@ -1,11 +1,13 @@
-import type { Message } from "@im-mall/api-client";
+import { ApiError, ErrorCode, type AiAction, type Message } from "@im-mall/api-client";
 import { flushPromises, mount } from "@vue/test-utils";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import AiActionCard from "../src/components/AiActionCard.vue";
 import GroupInviteDialog from "../src/components/GroupInviteDialog.vue";
-import { AI_ASSISTANT_ID, aiReplyClientId } from "../src/composables/ai";
+import { AI_ASSISTANT_ID, aiCardClientIdPrefix, aiReplyClientId } from "../src/composables/ai";
 import { useAiStore } from "../src/stores/ai";
+import { useMessagesStore } from "../src/stores/messages";
 
-const { api } = vi.hoisted(() => ({ api: { listFriends: vi.fn(), addGroupMembers: vi.fn() } }));
+const { api } = vi.hoisted(() => ({ api: { listFriends: vi.fn(), addGroupMembers: vi.fn(), confirmAiAction: vi.fn(), cancelAiAction: vi.fn() } }));
 
 vi.mock("@im-mall/api-client", async importOriginal => ({
   ...(await importOriginal<typeof import("@im-mall/api-client")>()),
@@ -71,5 +73,83 @@ describe("邀请 AI 助手进群", () => {
     mount(GroupInviteDialog, { props: { conversationId: "c1", memberIds: [AI_ASSISTANT_ID] }, attachTo: document.body });
     await flushPromises();
     expect(document.querySelector('[data-test="invite-ai"]')).toBeNull();
+  });
+});
+
+describe("智能体（docs/design/P3-07）", () => {
+  it("进度行在一轮内累积，重新调用模型时只清空文字；确认卡片到达时移除气泡", () => {
+    const store = useAiStore();
+    store.started(ref);
+    store.progress({ ...ref, text: "正在查看好友列表…" });
+    store.started(ref);
+    store.delta({ ...ref, text: "我来建群" });
+    expect(store.streaming.get("c1")).toMatchObject({ text: "我来建群", progress: ["正在查看好友列表…"] });
+
+    store.messageArrived({ ...reply(aiCardClientIdPrefix(ref.triggerMessageId) + "0123456789abcdef"), type: "ai_action" });
+    expect(store.streaming.has("c1")).toBe(false);
+  });
+});
+
+function action(overrides: Partial<AiAction> = {}): AiAction {
+  return {
+    id: "a1",
+    tool: "create_group",
+    status: "pending",
+    expiresAt: new Date(Date.now() + 5 * 60_000).toISOString(),
+    items: [
+      { label: "群名", value: "周末爬山" },
+      { label: "成员", value: "Bob、Carol" },
+    ],
+    resultText: null,
+    resultConversationId: null,
+    ...overrides,
+  };
+}
+
+function card(a: AiAction): Message {
+  return { ...reply("aa:x:y"), type: "ai_action", content: "请确认：建群「周末爬山」", action: a };
+}
+
+function buttons(label: string) {
+  return Array.from(document.querySelectorAll("button")).filter(b => b.textContent!.trim() === label);
+}
+
+describe("确认卡片", () => {
+  it("显示服务端生成的条目；确认后按返回的状态更新", async () => {
+    const message = card(action());
+    const store = useMessagesStore();
+    store.byConversation["c1"] = { status: "ready", messages: [message], pending: [], hasMoreBefore: false, loadingBefore: false };
+    api.confirmAiAction.mockResolvedValue(action({ status: "confirmed" }));
+    const wrapper = mount(AiActionCard, { props: { message: store.byConversation["c1"]!.messages[0]! }, attachTo: document.body });
+
+    expect(wrapper.text()).toContain("请确认：建群");
+    expect(wrapper.text()).toContain("周末爬山");
+    expect(wrapper.text()).toContain("Bob、Carol");
+    expect(wrapper.find('[data-test="ai-action-status"]').text()).toContain("待确认");
+
+    buttons("确认")[0]!.click();
+    await flushPromises();
+    expect(api.confirmAiAction).toHaveBeenCalledWith("a1");
+    expect(store.byConversation["c1"]!.messages[0]!.action?.status).toBe("confirmed");
+    await wrapper.setProps({ message: store.byConversation["c1"]!.messages[0]! });
+    expect(buttons("确认")).toHaveLength(0);
+  });
+
+  it("409 时用返回的当前状态更新卡片", async () => {
+    const message = card(action());
+    const store = useMessagesStore();
+    store.byConversation["c1"] = { status: "ready", messages: [message], pending: [], hasMoreBefore: false, loadingBefore: false };
+    api.cancelAiAction.mockRejectedValue(new ApiError(409, ErrorCode.CONFLICT, "操作已处理", { action: action({ status: "succeeded", resultText: "已建群" }) }));
+    mount(AiActionCard, { props: { message: store.byConversation["c1"]!.messages[0]! }, attachTo: document.body });
+
+    buttons("取消")[0]!.click();
+    await flushPromises();
+    expect(store.byConversation["c1"]!.messages[0]!.action).toMatchObject({ status: "succeeded", resultText: "已建群" });
+  });
+
+  it("过了 expiresAt 显示为已过期，没有按钮", () => {
+    const wrapper = mount(AiActionCard, { props: { message: card(action({ expiresAt: new Date(Date.now() - 1000).toISOString() })) }, attachTo: document.body });
+    expect(wrapper.find('[data-test="ai-action-status"]').text()).toContain("已过期");
+    expect(buttons("确认")).toHaveLength(0);
   });
 });

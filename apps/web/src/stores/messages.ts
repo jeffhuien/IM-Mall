@@ -1,5 +1,5 @@
 import * as api from "@im-mall/api-client";
-import type { Message } from "@im-mall/api-client";
+import type { AiAction, Message } from "@im-mall/api-client";
 import { describeError } from "../composables/errors";
 
 /** 图片、文件消息待上传或待发送的附件（docs/design/P2-01 4.1 节）。 */
@@ -239,6 +239,29 @@ export const useMessagesStore = defineStore("messages", () => {
     useConversationsStore().applyRecall(updated);
   }
 
+  /** 确认卡片的状态变化（docs/design/P3-07 第 9 节）：已加载的卡片换成最新状态；没加载到的不处理。 */
+  function applyAction(data: { conversationId: string; messageId: string; action: AiAction }) {
+    const message = byConversation.value[data.conversationId]?.messages.find(item => item.id === data.messageId);
+    if (message) message.action = data.action;
+  }
+
+  /**
+   * 确认或取消卡片上的操作。409（已过期、已取消、已处理）时用返回的当前状态更新卡片，并把原因抛给调用方显示；
+   * 其他错误原样抛出。
+   */
+  async function decideAction(message: Message, decision: "confirm" | "cancel") {
+    const action = message.action;
+    if (!action) return;
+    try {
+      const updated = decision === "confirm" ? await api.confirmAiAction(action.id) : await api.cancelAiAction(action.id);
+      applyAction({ conversationId: message.conversationId, messageId: message.id, action: updated });
+    } catch (error) {
+      const latest = error instanceof api.ApiError && error.code === api.ErrorCode.CONFLICT ? (error.data as { action?: AiAction } | null)?.action : undefined;
+      if (latest) applyAction({ conversationId: message.conversationId, messageId: message.id, action: latest });
+      throw error;
+    }
+  }
+
   /** 新消息：实时事件和自己发送成功的消息都走这里。 */
   function receive(message: Message) {
     const conv = byConversation.value[message.conversationId];
@@ -348,5 +371,5 @@ export const useMessagesStore = defineStore("messages", () => {
     delete byConversation.value[conversationId];
   }
 
-  return { byConversation, stateOf, open, loadOlder, catchUp, catchUpAll, receive, applyRecall, recall, send, sendAttachment, retry, discard, freeze, forget };
+  return { byConversation, stateOf, open, loadOlder, catchUp, catchUpAll, receive, applyRecall, recall, applyAction, decideAction, send, sendAttachment, retry, discard, freeze, forget };
 });

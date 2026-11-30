@@ -50,6 +50,12 @@ class FakeModel:
         self.finish_reason = finish_reason
         self.fail = fail
         self.calls: list[list[Any]] = []
+        self.bound_tools: list[Any] | None = None
+
+    def bind_tools(self, tools: list[Any], **kwargs: Any) -> FakeModel:
+        # 私聊走智能体（docs/design/P3-07），会先绑定工具。
+        self.bound_tools = tools
+        return self
 
     async def astream(self, messages: list[Any], **kwargs: Any):
         self.calls.append(messages)
@@ -520,3 +526,39 @@ def test_with_mention_keeps_within_limit():
     assert result.endswith(ai_module.TRUNCATED_SUFFIX)
     assert len(result) == 2000
     assert ai_module._with_mention("", "原文") == "原文"
+
+
+def test_notices_are_not_sent_to_model():
+    """后端写的系统提示（额度用完等）不进上下文，模型不会照着说（2026-11-30 的问题）。"""
+    from app.modules.ai.agent import AGENT_PROMPT
+    from app.modules.ai.context import SYSTEM_PROMPT
+    from app.modules.ai.notices import TEXT_FAILED, TEXT_QUOTA_USER, is_notice
+
+    alice = new_id()
+    rows = [
+        row(alice, "Alice", "hi"),
+        row(AI_ASSISTANT_ID, "AI 助手", TEXT_QUOTA_USER),
+        row(alice, "Alice", "你是谁"),
+        row(AI_ASSISTANT_ID, "AI 助手", "@Alice " + TEXT_FAILED),
+        row(alice, "Alice", "在吗"),
+        row(AI_ASSISTANT_ID, "AI 助手", "在的"),
+        row(alice, "Alice", "hi"),
+    ]
+    assert build_context(rows) == [
+        ContextMessage("user", "Alice：hi\nAlice：你是谁\nAlice：在吗"),
+        ContextMessage("assistant", "在的"),
+        ContextMessage("user", "Alice：hi"),
+    ]
+    # 用户自己发的同样文字不算系统提示；正文里只是提到也不算。
+    assert build_context([row(alice, "Alice", TEXT_QUOTA_USER)])[0].text.endswith(TEXT_QUOTA_USER)
+    assert not is_notice("他说：" + TEXT_QUOTA_USER)
+    # 模型照着学出来的“次数用完”也不交给模型；正常聊到“次数”“额度”的不受影响。
+    claimed = row(AI_ASSISTANT_ID, "AI 助手", "我在。不过今天提问次数已经用完了，明天再来吧。")
+    normal = row(AI_ASSISTANT_ID, "AI 助手", "跑步的次数可以每周三次，信用卡额度可以申请提高。")
+    assert build_context([row(alice, "Alice", "hi"), claimed, row(alice, "Alice", "hi")]) == [
+        ContextMessage("user", "Alice：hi\nAlice：hi")
+    ]
+    assert build_context([row(alice, "Alice", "问"), normal])[-1].role == "assistant"
+    # 两个系统提示词都告诉模型额度不归它管。
+    assert "提问次数、额度由系统控制" in SYSTEM_PROMPT
+    assert "提问次数、额度由系统控制" in AGENT_PROMPT

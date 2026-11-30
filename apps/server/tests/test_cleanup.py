@@ -187,6 +187,9 @@ async def test_each_rule_deletes_only_expired_rows(
         "pending_files": 1,
         "email_codes": 1,
         "refresh_tokens": 1,
+        # AI 助手的检查点另有测试（tests/test_ai_agent.py）。
+        "ai_checkpoints": 0,
+        "ai_checkpoint_writes": 0,
     }
     assert not any(r.capped for r in results.values())
     assert remaining(sync_db, OutboxEvent) == 2

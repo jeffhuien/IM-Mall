@@ -52,6 +52,9 @@ from app.modules.users.models import User  # noqa: E402
 
 # 先删子表，避免外键阻止删除。
 TABLES_IN_DELETE_ORDER = (
+    "ai_checkpoint_writes",
+    "ai_checkpoints",
+    "ai_actions",
     "outbox_events",
     "processed_events",
     "refresh_tokens",

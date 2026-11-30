@@ -7,6 +7,7 @@ from pydantic import AfterValidator
 from pydantic_core import PydanticCustomError
 
 from app.core.schemas import ApiModel, UtcDatetime
+from app.modules.ai.schemas import AiActionOut
 
 # ConversationId 定义在 conversations.schemas，这里重新导出，供原有的引用继续使用。
 from app.modules.conversations.schemas import ConversationId
@@ -75,3 +76,5 @@ class MessageOut(ApiModel):
     recall: MessageRecall | None
     # 被 @ 的成员 ID，按发送时的顺序（docs/design/P3-03 3.1 节）；没有提及、已撤回时为 []。
     mentions: list[UUID]
+    # AI 助手的确认卡片（type 为 ai_action，docs/design/P3-07 4.5 节）；其他类型为 null。
+    action: AiActionOut | None = None
