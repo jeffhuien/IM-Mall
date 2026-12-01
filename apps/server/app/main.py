@@ -79,7 +79,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         title="IM Mall API",
         version="0.1.0",
         lifespan=lifespan,
-        openapi_url="/api/openapi.json",
+        openapi_url=None if settings.is_production else "/api/openapi.json",
         docs_url=None if settings.is_production else "/api/docs",
         redoc_url=None,
     )
