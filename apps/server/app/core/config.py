@@ -28,7 +28,12 @@ class Settings(BaseSettings):
     redis_url: str
 
     jwt_secret: SecretStr = Field(min_length=32)
-    access_token_ttl_seconds: int = Field(default=900, ge=60)
+    # 未显式配置时：本地开发 7 天，免得频繁刷新令牌；生产与测试 900 秒（测试按生产行为验证）。
+    # app_env 定义在前，default_factory 能拿到它校验后的值。
+    access_token_ttl_seconds: int = Field(
+        default_factory=lambda data: 900 if data["app_env"] != "local" else 7 * 24 * 3600,
+        ge=60,
+    )
     refresh_token_ttl_days: int = Field(default=7, ge=1)
     auth_session_max_days: int = Field(default=30, ge=1)
     # 0 表示关闭宽限期：已轮换的 refresh token 一旦被再次使用，立即吊销会话。

@@ -171,7 +171,7 @@ infra/local/mysql-init/    容器首次初始化时执行的 SQL（创建测试�
 | REDIS_URL | 是 | `redis://[:密码@]主机:端口/库号`，本地为 redis://127.0.0.1:6379/0；生产环境必须带密码。存放图形验证码等临时数据，见 docs/engineering/Redis使用规范.md |
 | JWT_SECRET | 是 | access token（JWT，HS256）签名密钥，至少 32 字符；线上由密钥管理注入。更换后已签发的 access token 失效，客户端会用 refresh token 无感恢复 |
 | DEMO_PASSWORD | 否 | 演示账号共用的公开密码，默认 im-mall-demo，至少 8 字符 |
-| ACCESS_TOKEN_TTL_SECONDS / REFRESH_TOKEN_TTL_DAYS / AUTH_SESSION_MAX_DAYS | 否 | access token、refresh token、登录会话（绝对）有效期，默认 900 秒 / 7 天 / 30 天 |
+| ACCESS_TOKEN_TTL_SECONDS / REFRESH_TOKEN_TTL_DAYS / AUTH_SESSION_MAX_DAYS | 否 | access token、refresh token、登录会话（绝对）有效期，默认 900 秒（`APP_ENV=local` 时 7 天）/ 7 天 / 30 天 |
 | REFRESH_REUSE_GRACE_SECONDS | 否 | 已轮换 refresh token 的复用宽限期，默认 30 秒；0 表示关闭（见 ADR-002） |
 | APP_ENV | 否 | local / test / production，默认 local |
 | LOG_LEVEL | 否 | 默认 INFO |
