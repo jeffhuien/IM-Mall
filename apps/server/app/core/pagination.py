@@ -34,6 +34,7 @@ from fastapi import Query
 from pydantic import Field
 from sqlalchemy import ColumnElement, Select, and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import QueryableAttribute
 
 from app.core.error_codes import ErrorCode
 from app.core.errors import AppError
@@ -41,6 +42,9 @@ from app.core.responses import CursorData, PageData
 from app.core.schemas import ApiModel
 
 MAX_PAGE_SIZE = 100
+
+# 游标分页的排序列：ORM 属性（如 Favorite.id）或 SQL 表达式。
+type SortKey = QueryableAttribute[Any] | ColumnElement[Any]
 
 
 class PageParams(ApiModel):
@@ -89,7 +93,7 @@ async def paginate_cursor[T](
     stmt: Select[Any],
     params: CursorParams,
     *,
-    keys: Sequence[ColumnElement[Any]],
+    keys: Sequence[SortKey],
     out: Callable[[Any], T] | None = None,
 ) -> CursorData[T]:
     """按 keys 倒序做游标分页，游标是上一页最后一行的 keys 值。
@@ -135,7 +139,7 @@ def _convert[T](items: list[Any], out: Callable[[Any], T] | None) -> list[T]:
     return items if out is None else [out(item) for item in items]
 
 
-def _after(keys: Sequence[ColumnElement[Any]], values: list[Any]) -> ColumnElement[bool]:
+def _after(keys: Sequence[SortKey], values: list[Any]) -> ColumnElement[bool]:
     """倒序时“排在游标之后”：(k1 < v1) OR (k1 = v1 AND k2 < v2) OR …"""
     branches = []
     for i, key in enumerate(keys):
