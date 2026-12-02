@@ -148,6 +148,7 @@ def test_deleting_tag_clears_it_from_favorites(client, sync_db, alice, bob):
             type=FavoriteType.TEXT,
             favorite_tag_id=tag_id,
             create_at=now,
+            used_at=now,
         )
         db.add(favorite)
         db.commit()
