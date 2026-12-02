@@ -9,6 +9,8 @@ from fastapi import APIRouter
 from app.modules.ai.router import router as ai_router
 from app.modules.auth.router import router as auth_router
 from app.modules.conversations.router import router as conversations_router
+from app.modules.favorites.router import router as favorites_router
+from app.modules.favorites.router import tag_router as favorite_tags_router
 from app.modules.files.router import router as files_router
 from app.modules.friends.router import router as friends_router
 from app.modules.integrations.mksaas.router import router as mksaas_router
@@ -21,6 +23,8 @@ v1_router = APIRouter(prefix="/v1")
 v1_router.include_router(auth_router)
 v1_router.include_router(users_router)
 v1_router.include_router(friends_router)
+v1_router.include_router(favorites_router)
+v1_router.include_router(favorite_tags_router)
 v1_router.include_router(conversations_router)
 v1_router.include_router(messages_router)
 v1_router.include_router(files_router)
