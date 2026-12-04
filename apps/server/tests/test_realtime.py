@@ -115,6 +115,9 @@ class Client:
     async def close(self) -> None:
         if self.sio.connected:
             await self.sio.disconnect()
+        # 来源检查拒绝握手时没有建立连接，disconnect 不会关闭 python-engineio 的 aiohttp 会话。
+        elif self.sio.eio.http and not self.sio.eio.http.closed:
+            await self.sio.eio.http.close()
 
 
 @pytest.fixture
