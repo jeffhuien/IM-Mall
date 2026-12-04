@@ -212,7 +212,8 @@ infra/local/mysql-init/    容器首次初始化时执行的 SQL（创建测试�
 | pnpm db:migrate | 根目录或 apps/server | 本地库迁移到最新（alembic upgrade head）；测试库由 pytest 自动迁移 |
 | pnpm db:rollback | 根目录或 apps/server | 回退一个迁移（alembic downgrade -1） |
 | pnpm db:current / pnpm db:history / pnpm db:check | 根目录或 apps/server | 当前版本 / 最近 5 个迁移 / 模型与库是否还有未生成迁移的差异 |
-| pnpm lint / pnpm lint:fix | 根目录 | oxlint 检查前端与 api-client（api-client 要给移动端复用，禁止使用 window、document、location、Web Storage） |
+| pnpm check | 根目录 | 与 CI 相同的前端检查：Turborepo 按依赖顺序对 web、desktop、api-client 执行 lint、typecheck、build、test，结果缓存在 `.turbo/cache`，代码没变的任务直接命中缓存（配置见 turbo.json） |
+| pnpm lint / pnpm lint:fix | 根目录 | 经 Turborepo 在 web、desktop、api-client 下执行 oxlint（配置在根目录 .oxlintrc.json；api-client 要给移动端复用，禁止使用 window、document、location、Web Storage） |
 | pnpm fmt / pnpm fmt:check | 根目录 | oxfmt 格式化 |
 | pnpm dev:server | 根目录 | 启动 API（watchfiles 监视 app 目录热重载，127.0.0.1:8000） |
 | pnpm dev:worker | 根目录 | 启动 worker（转发 outbox、处理异步任务，watchfiles 热重载）；需要 apps/server/.env 中 QUEUE_ENABLED=true 与 RABBITMQ_URL，以及运行中的 RabbitMQ |
