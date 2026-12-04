@@ -3,10 +3,10 @@
 import os
 from functools import lru_cache
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import Field, SecretStr, field_validator, model_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
 class Settings(BaseSettings):
@@ -42,6 +42,11 @@ class Settings(BaseSettings):
     demo_password: str = Field(default="im-mall-demo", min_length=8)
     # 图形验证码开关（登录、发送注册邮箱验证码）；本地开发可在 .env 中设为 false。
     captcha_enabled: bool = True
+
+    # 允许跨域访问的来源（docs/PRD/02-多端规划.md 第 4 节），如桌面端渲染进程的 http://localhost:5174。
+    # 环境变量里用逗号分隔多个来源；REST 与 Socket.IO 握手都只放行这些来源和同源请求。
+    # 为空时不开启 CORS：Web 端经同源代理访问，行为不变。
+    cors_allowed_origins: Annotated[list[str], NoDecode] = []
 
     # 群聊人数上限（含创建者），见 PRD 3.5。只限制创建时的人数，调小后已有的群不受影响。
     group_max_members: int = Field(default=100, ge=1, le=1000)
@@ -137,6 +142,16 @@ class Settings(BaseSettings):
         if not value.startswith("mysql+aiomysql://"):
             raise ValueError("DATABASE_URL must use the mysql+aiomysql:// driver")
         return value
+
+    @field_validator("cors_allowed_origins", mode="before")
+    @classmethod
+    def split_cors_origins(cls, value: str | list[str]) -> list[str]:
+        items = value.split(",") if isinstance(value, str) else value
+        # 浏览器发出的 Origin 没有结尾的斜杠，按原样比较前先去掉。
+        origins = [item.strip().rstrip("/") for item in items if item.strip()]
+        if "*" in origins:
+            raise ValueError("CORS_ALLOWED_ORIGINS must list exact origins, '*' is not allowed")
+        return origins
 
     @field_validator("redis_url")
     @classmethod

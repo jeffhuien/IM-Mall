@@ -115,6 +115,9 @@ class Client:
     async def close(self) -> None:
         if self.sio.connected:
             await self.sio.disconnect()
+        # 来源检查拒绝握手时没有建立连接，disconnect 不会关闭 python-engineio 的 aiohttp 会话。
+        elif self.sio.eio.http and not self.sio.eio.http.closed:
+            await self.sio.eio.http.close()
 
 
 @pytest.fixture
@@ -191,6 +194,28 @@ async def test_handshake_joins_only_personal_and_session_rooms(live_server, clie
 
     rooms = set(live_server.realtime.sio.rooms(client.sid))
     assert rooms == {client.sid, f"user:{alice.id}", f"session:{session_id}"}
+
+
+async def test_handshake_allows_whitelisted_and_same_origin(live_server_factory, clients, users):
+    """CORS_ALLOWED_ORIGINS（docs/PRD/02-多端规划.md 第 4 节）：放行白名单和同源，拒绝其他来源。"""
+    token = token_for(users["alice"])
+    server = live_server_factory(
+        SETTINGS.model_copy(update={"cors_allowed_origins": ["http://localhost:5174"]})
+    )
+
+    await clients(server, token).connect(headers={"Origin": "http://localhost:5174"})
+    # Web 端经同源代理访问，配置白名单后仍然放行。
+    await clients(server, token).connect(headers={"Origin": server.url})
+    with pytest.raises(socketio.exceptions.ConnectionError):
+        await clients(server, token).connect(headers={"Origin": "http://evil.example"})
+
+
+async def test_handshake_rejects_cross_origin_by_default(live_server, clients, users):
+    token = token_for(users["alice"])
+
+    await clients(live_server, token).connect(headers={"Origin": live_server.url})
+    with pytest.raises(socketio.exceptions.ConnectionError):
+        await clients(live_server, token).connect(headers={"Origin": "http://localhost:5174"})
 
 
 async def test_long_polling_is_rejected(live_server):
