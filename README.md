@@ -30,6 +30,7 @@ apps/web/                  Vue 3 + TypeScript + Vite，基于 Vitesse Lite 模�
   src/styles/              全局样式；element/ 下为 Element Plus 主题变量覆盖（SCSS）
   test/                    vitest 测试
   uno.config.ts            UnoCSS 配置（Wind4、属性化写法、图标）
+apps/desktop/              桌面端（Electron + Vue + TypeScript），electron-vite 的 vue-ts 模板脚手架；src/main 主进程、src/preload 预加载脚本、src/renderer 渲染进程
 apps/mksaas/               商城（独立系统）：Next.js 15 + Better Auth + Drizzle + PostgreSQL
   src/integrations/im-mall/ 主站用户同步的契约、验签与 upsert（P1-05）
   src/lib/auth.ts          Better Auth 配置：关闭自助注册，用户只能来自主站同步
@@ -221,6 +222,7 @@ infra/local/mysql-init/    容器首次初始化时执行的 SQL（创建测试�
 | pnpm typecheck:web | 根目录 | vue-tsc 类型检查。`src/auto-imports.d.ts` 不入库，新克隆后先运行一次 `pnpm dev:web`、`pnpm build:web` 或 `pnpm test:web` 生成它 |
 | pnpm test:web | 根目录 | vitest 测试（单次运行；在 apps/web 下执行 pnpm test 为监听模式） |
 | pnpm typecheck:api-client / pnpm test:api-client | 根目录 | packages/api-client 的类型检查与测试 |
+| pnpm dev:desktop / pnpm build:desktop / pnpm typecheck:desktop | 根目录 | 桌面端开发（打开 Electron 窗口，渲染进程开发服务器在 5174）/ 构建到 apps/desktop/out / 类型检查（主进程与渲染进程）。也可用 `pnpm --filter desktop dev`。Linux（含 WSL）需要系统库 libasound2 等 Electron 依赖 |
 
 ## 约定
 
