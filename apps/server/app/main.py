@@ -13,6 +13,7 @@ from uuid import uuid4
 
 import socketio
 from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.router import api_router
 from app.core.config import Settings, get_settings
@@ -110,6 +111,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 round((time.perf_counter() - started) * 1000),
                 request.client.host if request.client else "-",
             )
+
+    # 桌面端等不同源的客户端（docs/PRD/02-多端规划.md 第 4 节）。
+    # 后添加的中间件在外层，错误响应也带 CORS 头。认证用 Bearer 令牌，不用 Cookie，
+    # 所以不开启 allow_credentials。Socket.IO 的来源检查见 RealtimeServer。
+    if settings.cors_allowed_origins:
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=settings.cors_allowed_origins,
+            allow_methods=["*"],
+            allow_headers=["*"],
+        )
 
     register_exception_handlers(app)
     app.include_router(api_router)

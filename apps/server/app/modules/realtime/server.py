@@ -13,7 +13,7 @@
 
 import asyncio
 import logging
-from collections.abc import Coroutine, Sequence
+from collections.abc import Callable, Coroutine, Sequence
 from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
@@ -52,6 +52,30 @@ def session_room(session_id: UUID | str) -> str:
     return f"session:{session_id}"
 
 
+def _origin_checker(allowed: list[str]) -> Callable[[str, dict[str, Any]], bool]:
+    """Socket.IO 握手的来源检查：放行 CORS_ALLOWED_ORIGINS 中的来源，以及同源请求。
+
+    python-socketio 默认只放行同源；改为传入来源列表后就不再放行同源，Web 端（同源代理）会连不上，
+    所以这里按它的默认规则（Host 与 X-Forwarded-Proto/Host 组成的地址）补上同源判断。
+    """
+
+    def check(origin: str, environ: dict[str, Any]) -> bool:
+        if origin in allowed:
+            return True
+        host = environ.get("HTTP_HOST")
+        if not host:
+            return False
+        scheme = environ.get("wsgi.url_scheme", "http")
+        same_origins = {f"{scheme}://{host}"}
+        if "HTTP_X_FORWARDED_PROTO" in environ or "HTTP_X_FORWARDED_HOST" in environ:
+            forwarded_scheme = environ.get("HTTP_X_FORWARDED_PROTO", scheme).split(",")[0].strip()
+            forwarded_host = environ.get("HTTP_X_FORWARDED_HOST", host).split(",")[0].strip()
+            same_origins.add(f"{forwarded_scheme}://{forwarded_host}")
+        return origin in same_origins
+
+    return check
+
+
 class RealtimeServer:
     """一个 API 进程中的 Socket.IO 服务：AsyncServer、各连接的过期定时器、控制频道订阅。"""
 
@@ -60,6 +84,12 @@ class RealtimeServer:
         self.sio = socketio.AsyncServer(
             async_mode="asgi",
             transports=["websocket"],
+            # None 为 python-socketio 的默认行为：只放行同源。
+            cors_allowed_origins=(
+                _origin_checker(settings.cors_allowed_origins)
+                if settings.cors_allowed_origins
+                else None
+            ),
             max_http_buffer_size=MAX_PACKET_BYTES,
             client_manager=socketio.AsyncRedisManager(settings.redis_url, channel=SOCKETIO_CHANNEL),
             logger=False,
