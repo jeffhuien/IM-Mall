@@ -1,4 +1,4 @@
-import { app, shell, BrowserWindow, ipcMain } from "electron";
+import { app, shell, BrowserWindow } from "electron";
 import { join } from "path";
 import { electronApp, optimizer, is } from "@electron-toolkit/utils";
 import icon from "../../resources/icon.png?asset";
@@ -6,13 +6,14 @@ import icon from "../../resources/icon.png?asset";
 function createWindow(): void {
   // Create the browser window.
   const mainWindow = new BrowserWindow({
-    width: 900,
-    height: 670,
+    width: 1200,
+    height: 800,
     show: false,
     autoHideMenuBar: true,
     ...(process.platform === "linux" ? { icon } : {}),
     webPreferences: {
-      preload: join(__dirname, "../preload/index.js"),
+      // 暂不使用 preload：渲染进程目前不需要任何主进程能力。以后按需添加，只通过 contextBridge 暴露最小接口，
+      // 并在主进程校验 IPC 参数（docs/PRD/02-多端规划.md 5.1 节）。
       // 安全配置见 docs/PRD/02-多端规划.md 5.1 节；contextIsolation 与 nodeIntegration 为 Electron 默认值，这里显式写出。
       contextIsolation: true,
       nodeIntegration: false,
@@ -24,8 +25,9 @@ function createWindow(): void {
     mainWindow.show();
   });
 
+  // 新窗口（如商城“新窗口打开”）交给系统浏览器；只放行 http(s)，不打开 file: 等其他协议。
   mainWindow.webContents.setWindowOpenHandler(details => {
-    shell.openExternal(details.url);
+    if (/^https?:\/\//i.test(details.url)) void shell.openExternal(details.url);
     return { action: "deny" };
   });
 
@@ -51,9 +53,6 @@ app.whenReady().then(() => {
   app.on("browser-window-created", (_, window) => {
     optimizer.watchWindowShortcuts(window);
   });
-
-  // IPC test
-  ipcMain.on("ping", () => console.log("pong"));
 
   createWindow();
 

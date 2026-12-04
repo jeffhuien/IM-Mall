@@ -1,10 +1,11 @@
 {
-  "extends": "@electron-toolkit/tsconfig/tsconfig.web.json",
-  "include": ["src/renderer/src/env.d.ts", "src/renderer/src/**/*", "src/renderer/src/**/*.vue", "src/preload/*.d.ts"],
+  "extends": "../web/tsconfig.json",
+  "include": ["src/renderer/**/*.ts", "../web/src/**/*.ts", "../web/src/**/*.tsx", "../web/src/**/*.vue", "../web/types.d.ts"],
   "compilerOptions": {
     "composite": true,
     "paths": {
-      "@renderer/*": ["./src/renderer/src/*"]
+      "~/platform": ["./src/renderer/platform.ts"],
+      "~/*": ["../web/src/*"]
     }
   }
 }

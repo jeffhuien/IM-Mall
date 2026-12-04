@@ -21,13 +21,17 @@ const storageTarget = process.env.VITE_STORAGE_PROXY_TARGET ?? "http://127.0.0.1
 // 再用 :root 上的 --el-* 变量覆盖主题（styles/main.css），保证组件样式先于页面样式与工具类加载。
 const elementResolver = ElementPlusResolver({ importStyle: false });
 
+// 桌面端（apps/desktop/electron.vite.config.ts）复用这份配置构建渲染进程，工作目录不是 apps/web，
+// 所以文件路由的根目录和 UnoCSS 的配置文件要显式指定（这两个插件默认按工作目录查找，其他插件跟随 Vite 的 root）。
+const webRoot = fileURLToPath(new URL(".", import.meta.url));
+
 export default defineConfig({
   resolve: {
     alias: { "~/": `${fileURLToPath(new URL("./src", import.meta.url))}/` },
   },
   plugins: [
     // 文件路由：src/pages 下的文件即路由，路由类型生成到 src/typed-router.d.ts；须放在 vue() 之前。
-    VueRouter({ dts: "src/typed-router.d.ts" }),
+    VueRouter({ root: webRoot, dts: "src/typed-router.d.ts" }),
     vue(),
     vueJsx(),
     // 自动引入 vue、@vueuse/core、vue-router、pinia 的 API，src/composables 与 src/stores 的导出，
@@ -40,7 +44,7 @@ export default defineConfig({
       dts: "src/auto-imports.d.ts",
     }),
     Components({ resolvers: [elementResolver], dts: "src/components.d.ts" }),
-    UnoCSS(),
+    UnoCSS(fileURLToPath(new URL("./uno.config.ts", import.meta.url))),
     // Vue DevTools：只在 dev server 中注入，点页面底部的浮标或按 Alt+Shift+D 打开；组件检查器点击元素可跳到编辑器（默认 VS Code）。
     // 跑 vitest 时不加载，避免注入测试环境。
     !process.env.VITEST && VueDevTools(),
