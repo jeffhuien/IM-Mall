@@ -6,3 +6,8 @@ interface ImportMetaEnv {
   /** 商城地址；空字符串表示不嵌入。 */
   readonly VITE_MALL_URL?: string;
 }
+
+interface Window {
+  /** preload 暴露的 refresh token 读、写、清除（src/preload/index.ts）。 */
+  readonly refreshTokenStorage: import("@im-mall/api-client").TokenStorage;
+}

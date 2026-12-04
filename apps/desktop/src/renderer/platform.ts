@@ -27,22 +27,10 @@ const configuredMallUrl = import.meta.env.VITE_MALL_URL ?? "http://127.0.0.1:300
 export const mallUrl: string | null = configuredMallUrl.trim().replace(/\/+$/, "") || null;
 
 /**
- * refresh token 暂时只放在内存里：关闭或重新加载窗口后需要重新登录。
- * 由主进程加密持久化留给后续 issue（docs/PRD/02-多端规划.md 第 4 节）。
+ * refresh token 由主进程加密保存（src/main/refreshToken.ts），经 preload 暴露的三个操作读写（src/preload/index.ts）；
+ * 渲染进程不保存它，重启应用后仍保持登录。
  */
-let refreshToken: string | null = null;
-
-export const tokenStorage: TokenStorage = {
-  async load() {
-    return refreshToken;
-  },
-  async save(token) {
-    refreshToken = token;
-  },
-  async clear() {
-    refreshToken = null;
-  },
-};
+export const tokenStorage: TokenStorage = window.refreshTokenStorage;
 
 /** 重新加载窗口：各个 store 和实时连接全部清空，路由守卫把未登录的用户带到登录页。 */
 export function reloadApp() {

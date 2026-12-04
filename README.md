@@ -30,8 +30,8 @@ apps/web/                  Vue 3 + TypeScript + Vite，基于 Vitesse Lite 模�
   src/styles/              全局样式；element/ 下为 Element Plus 主题变量覆盖（SCSS）
   test/                    vitest 测试
   uno.config.ts            UnoCSS 配置（Wind4、属性化写法、图标）
-apps/desktop/              桌面端（Electron + Vue + TypeScript，electron-vite）：src/main 主进程；渲染进程直接用 apps/web 的页面和 store 构建，
-                           只把 ~/platform 换成 src/renderer/platform.ts（后端绝对地址、内存中的令牌存储）
+apps/desktop/              桌面端（Electron + Vue + TypeScript，electron-vite）：src/main 主进程；src/preload 只暴露 refresh token 的读、写、清除；渲染进程直接用 apps/web 的页面和 store 构建，
+                           只把 ~/platform 换成 src/renderer/platform.ts（后端绝对地址、经 preload 读写主进程加密保存的令牌）
 apps/mksaas/               商城（独立系统）：Next.js 15 + Better Auth + Drizzle + PostgreSQL
   src/integrations/im-mall/ 主站用户同步的契约、验签与 upsert（P1-05）
   src/lib/auth.ts          Better Auth 配置：关闭自助注册，用户只能来自主站同步
@@ -119,7 +119,7 @@ infra/local/mysql-init/    容器首次初始化时执行的 SQL（创建测试�
    pnpm dev:desktop           # 打开 Electron 窗口；渲染进程开发服务器在 http://localhost:5174
    ~~~
 
-   渲染进程与 API 不同源，直接访问后端地址，默认 http://127.0.0.1:8000；要连别的后端，复制 apps/desktop/.env.example 为 apps/desktop/.env 并修改 `VITE_API_URL`。正式构建（`pnpm build:desktop`）必须设置 `VITE_API_URL`。refresh token 目前只保存在内存里，关闭或重新加载窗口后需要重新登录。可以和 Web 端同时运行，用两个账号互发消息。
+   渲染进程与 API 不同源，直接访问后端地址，默认 http://127.0.0.1:8000；要连别的后端，复制 apps/desktop/.env.example 为 apps/desktop/.env 并修改 `VITE_API_URL`。正式构建（`pnpm build:desktop`）必须设置 `VITE_API_URL`。refresh token 由主进程用系统级加密（Electron safeStorage）保存在用户数据目录的 `refresh-token.bin`，重启应用后保持登录；Linux 没有密钥环（只能用 basic_text）时不落盘，只在本次运行内有效。可以和 Web 端同时运行，用两个账号互发消息。
 
 ### 演示账号
 

@@ -2,6 +2,7 @@ import { app, shell, BrowserWindow } from "electron";
 import { join } from "path";
 import { electronApp, optimizer, is } from "@electron-toolkit/utils";
 import icon from "../../resources/icon.png?asset";
+import { registerRefreshTokenIpc } from "./refreshToken";
 
 function createWindow(): void {
   // Create the browser window.
@@ -12,8 +13,8 @@ function createWindow(): void {
     autoHideMenuBar: true,
     ...(process.platform === "linux" ? { icon } : {}),
     webPreferences: {
-      // 暂不使用 preload：渲染进程目前不需要任何主进程能力。以后按需添加，只通过 contextBridge 暴露最小接口，
-      // 并在主进程校验 IPC 参数（docs/PRD/02-多端规划.md 5.1 节）。
+      // preload 只暴露 refresh token 的读、写、清除（src/preload/index.ts），参数由主进程校验。
+      preload: join(__dirname, "../preload/index.js"),
       // 安全配置见 docs/PRD/02-多端规划.md 5.1 节；contextIsolation 与 nodeIntegration 为 Electron 默认值，这里显式写出。
       contextIsolation: true,
       nodeIntegration: false,
@@ -54,6 +55,7 @@ app.whenReady().then(() => {
     optimizer.watchWindowShortcuts(window);
   });
 
+  registerRefreshTokenIpc();
   createWindow();
 
   app.on("activate", function () {
