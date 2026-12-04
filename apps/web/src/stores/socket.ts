@@ -1,7 +1,7 @@
 import * as api from "@im-mall/api-client";
 import type { Ack, Message, SendMessageEvent, ServerEventName, ServerEventPayloads } from "@im-mall/api-client";
 import { io, type Socket } from "socket.io-client";
-import { realtimeEndpoint } from "~/platform";
+import { realtimeEndpoint, showMessageNotification } from "~/platform";
 
 /** 断开超过 2 秒才显示断线提示：令牌到期时的计划内重连通常 2 秒内完成，不打扰用户（P1-04 7.5 节）。 */
 const OFFLINE_NOTICE_DELAY_MS = 2000;
@@ -25,6 +25,19 @@ function onConnected() {
     .catch(() => {});
   void useMessagesStore().catchUpAll(useConversationsStore().lastOpenedId);
   void useNotificationsStore().refresh();
+}
+
+/** 别人发来的新消息：交给 platform 弹系统通知（桌面端在窗口不在前台时才弹，Web 端不弹）。 */
+function notifyIncoming(message: Message) {
+  if (message.sender.id === useAuthStore().user?.id) return;
+  const conversation = useConversationsStore().conversations.find(item => item.id === message.conversationId);
+  const sender = message.sender.displayName;
+  const inGroup = conversation?.type === "group";
+  showMessageNotification({
+    conversationId: message.conversationId,
+    title: inGroup ? (conversation.title ?? "群聊") : sender,
+    body: inGroup ? `${sender}：${messagePreview(message)}` : messagePreview(message),
+  });
 }
 
 /**
@@ -108,6 +121,7 @@ export const useSocketStore = defineStore("socket", () => {
       useMessagesStore().receive(message);
       useConversationsStore().receive(message);
       if (message.sender.isBot) useAiStore().messageArrived(message);
+      notifyIncoming(message);
     });
     current.on("message.recalled", message => {
       useMessagesStore().applyRecall(message);

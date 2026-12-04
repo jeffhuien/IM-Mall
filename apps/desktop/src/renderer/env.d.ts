@@ -6,3 +6,8 @@ interface ImportMetaEnv {
   /** 商城地址；空字符串表示不嵌入。 */
   readonly VITE_MALL_URL?: string;
 }
+
+interface Window {
+  /** preload 暴露的主进程能力（src/preload/index.ts）。 */
+  readonly desktop: import("../preload/index").DesktopBridge;
+}

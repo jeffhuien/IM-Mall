@@ -9,6 +9,7 @@ const { test: _test, server: _server, resolve: _resolve, ...webRenderer } = webC
 
 export default defineConfig({
   main: {},
+  preload: {},
   renderer: {
     ...webRenderer,
     root: webRoot,

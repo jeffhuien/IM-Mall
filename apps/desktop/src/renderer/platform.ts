@@ -48,3 +48,43 @@ export const tokenStorage: TokenStorage = {
 export function reloadApp() {
   location.reload();
 }
+
+/** 新消息的系统通知内容；点击通知后打开 conversationId 对应的会话。 */
+export interface MessageNotification {
+  conversationId: string;
+  title: string;
+  body: string;
+}
+
+/** 新消息的系统通知：交给主进程，窗口不在前台（最小化、在托盘或没有焦点）时才弹。 */
+export function showMessageNotification(notification: MessageNotification) {
+  window.desktop.showMessageNotification(notification);
+}
+
+/** 未读总数显示在 Dock（macOS）或任务栏（Windows，用下面画的覆盖图标）上；为 0 时清除。 */
+export function setUnreadBadge(count: number) {
+  window.desktop.setUnreadBadge(count, count > 0 ? badgeIcon(count > 99 ? "99+" : String(count)) : null);
+}
+
+/** Windows 任务栏覆盖图标：红底白字的圆形数字，32×32 PNG。 */
+function badgeIcon(text: string): string | null {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 32;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+  ctx.fillStyle = "#ef4444";
+  ctx.beginPath();
+  ctx.arc(16, 16, 16, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "#fff";
+  ctx.font = `bold ${text.length > 2 ? 12 : 18}px sans-serif`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(text, 16, 17);
+  return canvas.toDataURL("image/png");
+}
+
+/** 点击系统通知后打开对应会话。 */
+export function onOpenConversation(open: (conversationId: string) => void) {
+  window.desktop.onOpenConversation(open);
+}
