@@ -14,6 +14,15 @@ const desktop = {
   onOpenConversation(open: (conversationId: string) => void) {
     ipcRenderer.on("conversation:open", (_event, conversationId: string) => open(conversationId));
   },
+  /**
+   * refresh token 只有读、写、清除三个操作，由主进程加密保存（src/main/refreshToken.ts），渲染进程不保存它。
+   * 形状就是 api-client 的 TokenStorage，桌面端 platform 直接使用。
+   */
+  refreshToken: {
+    load: (): Promise<string | null> => ipcRenderer.invoke("refresh-token:load"),
+    save: (refreshToken: string): Promise<void> => ipcRenderer.invoke("refresh-token:save", refreshToken),
+    clear: (): Promise<void> => ipcRenderer.invoke("refresh-token:clear"),
+  },
 };
 
 export type DesktopBridge = typeof desktop;

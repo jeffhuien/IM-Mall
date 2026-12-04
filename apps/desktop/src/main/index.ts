@@ -1,7 +1,8 @@
-import { app, shell, BrowserWindow, ipcMain, Menu, nativeImage, Notification, Tray, type IpcMainEvent } from "electron";
+import { app, shell, BrowserWindow, ipcMain, Menu, nativeImage, Notification, Tray, type IpcMainEvent, type IpcMainInvokeEvent } from "electron";
 import { join } from "path";
 import { electronApp, optimizer, is } from "@electron-toolkit/utils";
 import icon from "../../resources/icon.png?asset";
+import { registerRefreshTokenIpc } from "./refreshToken";
 
 let mainWindow: BrowserWindow | null = null;
 let tray: Tray | null = null;
@@ -86,7 +87,7 @@ function setUnreadBadge(count: number, iconDataUrl: string | null): void {
 
 // ---- IPC：只接受主窗口页面发来的消息，参数逐个校验，不合法的直接忽略 ----
 
-function fromMainWindow(event: IpcMainEvent): boolean {
+function fromMainWindow(event: IpcMainEvent | IpcMainInvokeEvent): boolean {
   return !!mainWindow && event.senderFrame === mainWindow.webContents.mainFrame;
 }
 
@@ -127,6 +128,7 @@ app.whenReady().then(() => {
     optimizer.watchWindowShortcuts(window);
   });
 
+  registerRefreshTokenIpc(fromMainWindow);
   createTray();
   createWindow();
 
