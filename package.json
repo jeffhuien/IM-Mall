@@ -25,13 +25,15 @@
     "db:current": "pnpm --dir apps/server run db:current",
     "db:history": "pnpm --dir apps/server run db:history",
     "db:check": "pnpm --dir apps/server run db:check",
-    "lint": "oxlint apps/web/src apps/web/test apps/desktop/src packages/api-client/src packages/api-client/test",
-    "lint:fix": "oxlint --fix apps/web/src apps/web/test apps/desktop/src packages/api-client/src packages/api-client/test",
+    "check": "turbo run lint typecheck build test --filter=@im-mall/web... --filter=@im-mall/desktop...",
+    "lint": "turbo run lint --filter=@im-mall/web... --filter=@im-mall/desktop...",
+    "lint:fix": "turbo run lint --filter=@im-mall/web... --filter=@im-mall/desktop... -- --fix",
     "fmt": "oxfmt apps/web apps/desktop packages/api-client",
     "fmt:check": "oxfmt --check apps/web apps/desktop packages/api-client"
   },
   "devDependencies": {
     "oxfmt": "catalog:",
-    "oxlint": "catalog:"
+    "oxlint": "catalog:",
+    "turbo": "catalog:"
   }
 }

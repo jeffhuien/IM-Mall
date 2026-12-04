@@ -1,0 +1,30 @@
+{
+  "$schema": "https://turborepo.com/schema.json",
+  // 按依赖顺序执行前端的 build、lint、typecheck、test，并缓存结果（PRD 02 第 6 节）。
+  // 只给 web、desktop 及其依赖跑：根目录脚本和 CI 都用 --filter 限定，不跑商城（它的 lint 会改写文件）。
+  // 构建时读取的环境变量要写进 env，否则 turbo 的严格模式不会传给任务；Vite 的 VITE_* 已自动包含。
+  "tasks": {
+    "build": {
+      "dependsOn": ["^build"],
+      "outputs": ["dist/**", "out/**"]
+    },
+    // oxlint 的配置在仓库根目录，改了它也要重新检查。
+    "lint": {
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/.oxlintrc.json"]
+    },
+    "typecheck": {},
+    "test": {},
+    // web 的 src/auto-imports.d.ts 不提交，由 vite build 生成，vue-tsc 依赖它；缓存命中时随构建结果一起恢复。
+    "@im-mall/web#build": {
+      "dependsOn": ["^build"],
+      "outputs": ["dist/**", "src/auto-imports.d.ts"]
+    },
+    "@im-mall/web#typecheck": {
+      "dependsOn": ["build"]
+    },
+    // vitest 会把 auto-imports.d.ts 改写成只含用到的部分，排在类型检查之后，避免同时读写。
+    "@im-mall/web#test": {
+      "dependsOn": ["typecheck"]
+    }
+  }
+}
