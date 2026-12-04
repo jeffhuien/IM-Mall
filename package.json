@@ -9,8 +9,11 @@
     "dev:worker": "cd apps/server && uv run watchfiles --filter python 'python -m app.worker' app",
     "dev:web": "pnpm --filter @im-mall/web dev",
     "dev:mall": "pnpm --filter @im-mall/mksaas dev",
+    "dev:desktop": "pnpm --filter @im-mall/desktop dev",
     "build:web": "pnpm --filter @im-mall/web build",
+    "build:desktop": "pnpm --filter @im-mall/desktop build",
     "typecheck:web": "pnpm --filter @im-mall/web typecheck",
+    "typecheck:desktop": "pnpm --filter @im-mall/desktop typecheck",
     "test:web": "pnpm --filter @im-mall/web test --run",
     "typecheck:api-client": "pnpm --filter @im-mall/api-client typecheck",
     "test:api-client": "pnpm --filter @im-mall/api-client test --run",
@@ -22,10 +25,10 @@
     "db:current": "pnpm --dir apps/server run db:current",
     "db:history": "pnpm --dir apps/server run db:history",
     "db:check": "pnpm --dir apps/server run db:check",
-    "lint": "oxlint apps/web/src apps/web/test packages/api-client/src packages/api-client/test",
-    "lint:fix": "oxlint --fix apps/web/src apps/web/test packages/api-client/src packages/api-client/test",
-    "fmt": "oxfmt apps/web packages/api-client",
-    "fmt:check": "oxfmt --check apps/web packages/api-client"
+    "lint": "oxlint apps/web/src apps/web/test apps/desktop/src packages/api-client/src packages/api-client/test",
+    "lint:fix": "oxlint --fix apps/web/src apps/web/test apps/desktop/src packages/api-client/src packages/api-client/test",
+    "fmt": "oxfmt apps/web apps/desktop packages/api-client",
+    "fmt:check": "oxfmt --check apps/web apps/desktop packages/api-client"
   },
   "devDependencies": {
     "oxfmt": "catalog:",

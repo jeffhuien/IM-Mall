@@ -9,6 +9,7 @@ shellEmulator: true
 
 packages:
   - apps/web
+  - apps/desktop
   - apps/mksaas
   - packages/api-client
   - examples/vue-client
