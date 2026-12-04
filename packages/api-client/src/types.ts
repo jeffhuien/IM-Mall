@@ -71,3 +71,22 @@ export type AiAction = Schemas["AiActionOut"];
 /** pending、expired（按读取时间算出）、confirmed、cancelled、executing、succeeded、failed。 */
 export type AiActionStatus = AiAction["status"];
 export type AiActionTool = AiAction["tool"];
+
+// ---- 收藏（docs/design/F01-01） ----
+export type Favorite = Schemas["FavoriteOut"];
+/** note 笔记；text 文字；link 链接；image 图片；file 文件（audio、video 暂未使用）。 */
+export type FavoriteType = Schemas["FavoriteType"];
+export type FavoritePage = Schemas["CursorData_FavoriteOut_"];
+export type FavoriteSummary = Schemas["FavoriteSummary"];
+export type FavoriteTag = Schemas["FavoriteTagOut"];
+export type FavoriteTagCount = Schemas["TagCount"];
+export type FavoriteNoteInput = Schemas["CreateNote"];
+/** 列表筛选：type、tagId、q 关键词、sort（saved 最近收藏，used 最近使用）。 */
+export interface FavoriteQuery {
+  type?: FavoriteType;
+  tagId?: string;
+  q?: string;
+  sort?: "saved" | "used";
+  cursor?: string | null;
+  limit?: number;
+}

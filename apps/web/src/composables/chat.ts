@@ -42,6 +42,14 @@ export function formatClock(iso: string): string {
   return pad(date.getHours()) + ":" + pad(date.getMinutes());
 }
 
+/** 文件大小：B、KB、MB、GB，保留一位小数。 */
+export function formatFileSize(bytes: number): string {
+  if (bytes < 1024) return bytes + " B";
+  if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + " KB";
+  if (bytes < 1024 * 1024 * 1024) return (bytes / 1024 / 1024).toFixed(1) + " MB";
+  return (bytes / 1024 / 1024 / 1024).toFixed(1) + " GB";
+}
+
 /** 会话列表右侧的时间：今天“时:分”，昨天“昨天”，今年“月-日”，更早加年份。 */
 export function formatListTime(iso: string | null, now = new Date()): string {
   if (!iso) return "";

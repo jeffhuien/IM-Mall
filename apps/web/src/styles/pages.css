@@ -297,6 +297,15 @@
 :where(.page-favorites) .fav-card:focus-within .fav-actions {
   opacity: 1;
 }
+/* 标签列表：悬停或键盘聚焦时，数量换成删除按钮 */
+:where(.page-favorites) .tag-del {
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+:where(.page-favorites) .tag-row:hover .tag-del,
+:where(.page-favorites) .tag-row:focus-within .tag-del {
+  opacity: 1;
+}
 
 /* ---------- 商城（mall.html） ---------- */
 :where(.page-mall) .el-alert {

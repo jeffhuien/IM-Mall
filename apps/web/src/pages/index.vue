@@ -1,7 +1,21 @@
 <script setup lang="ts">
 import type { MentionSegment, MentionTarget } from "~/composables/chat";
 import type { PendingAttachment } from "~/stores/messages";
-import { ApiError, type ConversationDetail, type ConversationMember, type ConversationSummary, ErrorCode, type FriendRequest, getConversation, getFileUrl, type MemberUpdate, type Message, type MessageFile, type MessageType } from "@im-mall/api-client";
+import {
+  ApiError,
+  type ConversationDetail,
+  type ConversationMember,
+  type ConversationSummary,
+  ErrorCode,
+  favoriteMessage,
+  type FriendRequest,
+  getConversation,
+  getFileUrl,
+  type MemberUpdate,
+  type Message,
+  type MessageFile,
+  type MessageType,
+} from "@im-mall/api-client";
 import { ElMessageBox, type InputInstance } from "element-plus";
 
 // 由 ui-design/pages/chat.html 移植：布局与样式类与原型一致，会话、消息与发送接真实接口（docs/design/P1-04 7.4 节）。
@@ -219,7 +233,14 @@ const activeView = computed(() => {
   if (!c) return { avatarClass: "", avatarText: "", avatarUrl: null, title: "", subtitle: "", idLine: "" };
   const title = titleOf(c);
   if (c.type === "group") {
-    return { avatarClass: "rounded-2xl bg-primary-600 text-white", avatarText: initialOfName(title), avatarUrl: null, title, subtitle: c.memberCount + " 名成员", idLine: "共 " + c.memberCount + " 人" };
+    return {
+      avatarClass: "rounded-2xl bg-primary-600 text-white",
+      avatarText: initialOfName(title),
+      avatarUrl: null,
+      title,
+      subtitle: c.memberCount + " 名成员",
+      idLine: "共 " + c.memberCount + " 人",
+    };
   }
   if (c.peer?.isBot) {
     return { avatarClass: "rounded-full " + avatarClassOf(c.peer.id), avatarText: initialOf(c.peer.id, title), avatarUrl: null, title, subtitle: "回答由大模型生成，仅供参考", idLine: "" };
@@ -227,7 +248,14 @@ const activeView = computed(() => {
   const username = c.peer ? "@" + c.peer.username : "";
   // 只能看到好友的在线状态；canSend 为 false 表示已不是好友，不显示。
   const presence = c.canSend && c.peer ? (onlineIds.value.has(c.peer.id) ? " · 在线" : " · 离线") : "";
-  return { avatarClass: "rounded-full " + avatarClassOf(c.peer?.id ?? c.id), avatarText: initialOfName(title), avatarUrl: c.peer?.avatarUrl ?? null, title, subtitle: username + presence, idLine: username };
+  return {
+    avatarClass: "rounded-full " + avatarClassOf(c.peer?.id ?? c.id),
+    avatarText: initialOfName(title),
+    avatarUrl: c.peer?.avatarUrl ?? null,
+    title,
+    subtitle: username + presence,
+    idLine: username,
+  };
 });
 
 // ---------- 消息列表 ----------
@@ -323,15 +351,20 @@ function imageStyle(file: MessageFile) {
   const scale = Math.min(1, IMAGE_MAX / Math.max(w, h));
   return { width: Math.round(w * scale) + "px", height: Math.round(h * scale) + "px" };
 }
-function formatFileSize(bytes: number): string {
-  if (bytes < 1024) return bytes + " B";
-  if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + " KB";
-  return (bytes / 1024 / 1024).toFixed(1) + " MB";
-}
 /** 待发送的附件按已发送的样子显示：图片用本地预览，文件显示名称和大小。 */
 function pendingFile(clientMessageId: string, attachment: PendingAttachment): MessageFile {
   const file = attachment.file;
-  return { id: "p-" + clientMessageId, name: file.name, size: file.size, contentType: file.type, width: attachment.width, height: attachment.height, url: attachment.previewUrl, urlExpiresAt: null, thumbnailUrl: null };
+  return {
+    id: "p-" + clientMessageId,
+    name: file.name,
+    size: file.size,
+    contentType: file.type,
+    width: attachment.width,
+    height: attachment.height,
+    url: attachment.previewUrl,
+    urlExpiresAt: null,
+    thumbnailUrl: null,
+  };
 }
 
 // 选择图片、文件：先按服务端规则检查类型和大小（P2-01 5.1 节），不合格的不进入发送队列。
@@ -808,6 +841,28 @@ async function recallMessage(m: Message) {
   }
 }
 
+// ---------- 收藏消息（docs/design/F01-01） ----------
+/** 文字、图片、文件消息可以收藏；已撤回的、AI 助手的确认卡片不可以。 */
+function canFavoriteMessage(m: Message): boolean {
+  return !kicked.value && !m.recall && (m.type === "text" || m.type === "image" || m.type === "file");
+}
+
+async function favoriteMsg(m: Message) {
+  try {
+    await favoriteMessage(m.id);
+    toast("已收藏，可在左侧“收藏”中查看", "success");
+  } catch (error) {
+    // 重复收藏不算错误（F01 PRD D12）。
+    if (error instanceof ApiError && error.code === ErrorCode.CONFLICT && error.message === "已收藏") toast("已收藏", "info");
+    else toast(describeError(error), "error");
+  }
+}
+
+function onMessageCommand(command: string, m: Message) {
+  if (command === "favorite") void favoriteMsg(m);
+  if (command === "recall") void recallMessage(m);
+}
+
 // ---------- 群管理（docs/design/P2-03） ----------
 const ROLE_LABELS = { owner: "群主", admin: "管理员", member: "" } as const;
 /** 当前会话是本页面内被移出的群聊：只读。 */
@@ -919,8 +974,7 @@ watch(focused, value => {
 <template>
   <div class="contents page-chat">
     <!-- ===== 2. 会话列表 ===== -->
-    <section aria-labelledby="conv-title" class="w-full flex-none flex-col border-r bg-white md:flex md:w-[300px] xl:w-[320px]"
-             :class="activeId ? 'hidden' : 'flex'">
+    <section aria-labelledby="conv-title" class="w-full flex-none flex-col border-r bg-white md:flex md:w-[300px] xl:w-[320px]" :class="activeId ? 'hidden' : 'flex'">
       <header class="flex flex-col gap-3 px-3 pb-2 pt-4">
         <h1 id="conv-title" class="sr-only">消息</h1>
         <div class="flex items-center gap-2">
@@ -938,8 +992,14 @@ watch(focused, value => {
       </header>
 
       <!-- AI 助手的固定入口（docs/design/P3-06 第 3、6 节）：启用且还没有私聊时显示，点击创建并打开私聊 -->
-      <button v-if="showAiEntry && assistantId" type="button" class="mx-2 mb-1 flex items-center gap-3 rounded-xl px-2 py-2.5 text-left transition-colors hover:bg-violet-50"
-              :disabled="openingAi" data-test="ai-entry" @click="openAiChat">
+      <button
+        v-if="showAiEntry && assistantId"
+        type="button"
+        class="mx-2 mb-1 flex items-center gap-3 rounded-xl px-2 py-2.5 text-left transition-colors hover:bg-violet-50"
+        :disabled="openingAi"
+        data-test="ai-entry"
+        @click="openAiChat"
+      >
         <span class="flex h-10 w-10 flex-none items-center justify-center rounded-full text-sm font-bold" :class="avatarClassOf(assistantId)" aria-hidden="true">AI</span>
         <span class="flex min-w-0 flex-1 flex-col">
           <span class="flex items-center gap-1.5 text-[15px] font-semibold text-ink">AI 助手<span class="bot-tag">机器人</span></span>
@@ -967,7 +1027,7 @@ watch(focused, value => {
       <!-- 加载失败 -->
       <div v-else-if="listStatus === 'error' && !conversations.length" class="flex flex-1 flex-col items-center justify-center gap-3 px-6 pb-16 text-center">
         <p class="text-[15px] font-semibold text-ink">会话加载失败</p>
-        <el-button type="primary" @click="conversationsStore.refresh().catch((error) => toast(describeError(error), 'error'))">重试</el-button>
+        <el-button type="primary" @click="conversationsStore.refresh().catch(error => toast(describeError(error), 'error'))">重试</el-button>
       </div>
 
       <!-- 没有会话 -->
@@ -987,24 +1047,37 @@ watch(focused, value => {
       <!-- 会话 -->
       <ul v-else class="scroll-y flex-1 pb-3" aria-label="会话列表">
         <li v-for="c in listRows" :key="c.id">
-          <button type="button" @click="openConversation(c.id)" :aria-current="c.id === activeId ? 'true' : undefined"
-                  class="flex w-full items-center gap-3 px-3 py-3 text-left transition-colors"
-                  :class="c.id === activeId ? '!bg-primary-50' : 'hover:bg-slate-100'">
+          <button
+            type="button"
+            @click="openConversation(c.id)"
+            :aria-current="c.id === activeId ? 'true' : undefined"
+            class="flex w-full items-center gap-3 px-3 py-3 text-left transition-colors"
+            :class="c.id === activeId ? '!bg-primary-50' : 'hover:bg-slate-100'"
+          >
             <span class="relative flex-none">
-              <span class="flex h-12 w-12 items-center justify-center overflow-hidden text-base font-bold" :class="c.avatarClass" aria-hidden="true"><img v-if="c.avatarUrl" :src="c.avatarUrl" alt="" class="h-full w-full object-cover" /><template v-else>{{ c.avatarText }}</template></span>
+              <span class="flex h-12 w-12 items-center justify-center overflow-hidden text-base font-bold" :class="c.avatarClass" aria-hidden="true"
+                ><img v-if="c.avatarUrl" :src="c.avatarUrl" alt="" class="h-full w-full object-cover" /><template v-else>{{ c.avatarText }}</template></span
+              >
               <span v-if="c.online" class="absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-white bg-emerald-500" aria-hidden="true" data-test="online-dot"></span>
             </span>
             <span class="flex min-w-0 flex-1 flex-col gap-1">
               <span class="flex items-center justify-between gap-2">
-                <span class="flex min-w-0 items-center gap-1.5"><span class="truncate text-[15px] font-semibold" :class="c.id === activeId ? 'text-primary-800' : 'text-ink'">{{ c.title }}</span><span v-if="c.bot" class="bot-tag">机器人</span></span>
+                <span class="flex min-w-0 items-center gap-1.5"
+                  ><span class="truncate text-[15px] font-semibold" :class="c.id === activeId ? 'text-primary-800' : 'text-ink'">{{ c.title }}</span
+                  ><span v-if="c.bot" class="bot-tag">机器人</span></span
+                >
                 <span class="flex-none text-xs text-subtle">{{ c.time }}</span>
               </span>
               <span class="flex items-center gap-1.5">
                 <span class="min-w-0 flex-1 truncate text-[13px] text-subtle">
                   <span v-if="c.draftText" class="text-danger">[草稿] </span><span v-else-if="c.mentionedMe" class="text-danger">[有人@我] </span>{{ c.draftText || c.summary }}
                 </span>
-                <span v-if="c.unread" class="flex h-[18px] min-w-[18px] flex-none items-center justify-center rounded-full bg-danger px-1.5 text-[11px] font-semibold text-white"
-                      :aria-label="c.unread + ' 条未读'">{{ c.unread > 99 ? '99+' : c.unread }}</span>
+                <span
+                  v-if="c.unread"
+                  class="flex h-[18px] min-w-[18px] flex-none items-center justify-center rounded-full bg-danger px-1.5 text-[11px] font-semibold text-white"
+                  :aria-label="c.unread + ' 条未读'"
+                  >{{ c.unread > 99 ? "99+" : c.unread }}</span
+                >
               </span>
             </span>
           </button>
@@ -1014,10 +1087,13 @@ watch(focused, value => {
     </section>
 
     <!-- ===== 3. 消息区 ===== -->
-    <main class="relative min-w-0 flex-1 flex-col bg-canvas md:flex" :class="activeId ? 'flex' : 'hidden'"
-          @dragenter="onDragEnter" @dragover="onDragOver" @dragleave="onDragLeave" @drop="onDrop">
+    <main class="relative min-w-0 flex-1 flex-col bg-canvas md:flex" :class="activeId ? 'flex' : 'hidden'" @dragenter="onDragEnter" @dragover="onDragOver" @dragleave="onDragLeave" @drop="onDrop">
       <!-- 拖拽文件时的提示：pointer-events-none，不挡住 drop 事件 -->
-      <div v-if="dragging" class="pointer-events-none absolute inset-3 z-30 flex flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-primary-400 bg-primary-50/90 text-primary-700" role="status">
+      <div
+        v-if="dragging"
+        class="pointer-events-none absolute inset-3 z-30 flex flex-col items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-primary-400 bg-primary-50/90 text-primary-700"
+        role="status"
+      >
         <el-icon :size="36"><upload-filled></upload-filled></el-icon>
         <span class="text-[15px] font-semibold">松开添加到输入框</span>
         <span class="text-xs text-primary-600">图片最大 10 MB，文件最大 20 MB</span>
@@ -1073,7 +1149,11 @@ watch(focused, value => {
           </div>
           <div class="flex flex-none items-center gap-0.5" role="toolbar" aria-label="会话操作">
             <button type="button" class="icon-btn" aria-label="会话详情" title="会话详情" :aria-pressed="panel ? 'true' : 'false'" @click="togglePanel('info')">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1"></circle><circle cx="12" cy="12" r="1"></circle><circle cx="19" cy="12" r="1"></circle></svg>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="5" cy="12" r="1"></circle>
+                <circle cx="12" cy="12" r="1"></circle>
+                <circle cx="19" cy="12" r="1"></circle>
+              </svg>
             </button>
           </div>
         </header>
@@ -1088,7 +1168,7 @@ watch(focused, value => {
         <div ref="msgBox" class="scroll-y flex-1 px-3 py-4 md:px-5" aria-live="polite" aria-label="消息列表" @scroll="onScroll">
           <div class="mx-auto flex max-w-[820px] flex-col gap-4">
             <div class="flex justify-center">
-              <el-button v-if="thread.hasMoreBefore" link type="primary" :loading="thread.loadingBefore" @click="loadOlder">{{ thread.loadingBefore ? '加载中…' : '查看更早的消息' }}</el-button>
+              <el-button v-if="thread.hasMoreBefore" link type="primary" :loading="thread.loadingBefore" @click="loadOlder">{{ thread.loadingBefore ? "加载中…" : "查看更早的消息" }}</el-button>
               <span v-else-if="thread.status === 'loading' && !thread.messages.length" class="pt-16 text-sm text-subtle">加载中…</span>
               <span v-else-if="thread.messages.length" class="text-xs text-subtle">没有更早的消息了</span>
               <span v-else-if="!thread.pending.length" class="pt-16 text-sm text-subtle">还没有消息，打个招呼吧</span>
@@ -1106,8 +1186,15 @@ watch(focused, value => {
               </div>
 
               <!-- 消息：正文一律按纯文本显示，保留换行，不使用 v-html -->
-              <div v-else class="msg-row flex items-start gap-2.5 rounded-[14px] transition-shadow duration-500" :class="[row.mine ? 'flex-row-reverse' : '', row.message && flashId === row.message.id ? 'shadow-[0_0_0_3px_rgba(245,158,11,.45)]' : '']" :data-message-id="row.message?.id">
-                <span class="flex h-9 w-9 flex-none items-center justify-center overflow-hidden rounded-full text-xs font-bold" :class="row.avatarClass" aria-hidden="true"><img v-if="row.avatarUrl" :src="row.avatarUrl" alt="" class="h-full w-full object-cover" /><template v-else>{{ row.initial }}</template></span>
+              <div
+                v-else
+                class="msg-row flex items-start gap-2.5 rounded-[14px] transition-shadow duration-500"
+                :class="[row.mine ? 'flex-row-reverse' : '', row.message && flashId === row.message.id ? 'shadow-[0_0_0_3px_rgba(245,158,11,.45)]' : '']"
+                :data-message-id="row.message?.id"
+              >
+                <span class="flex h-9 w-9 flex-none items-center justify-center overflow-hidden rounded-full text-xs font-bold" :class="row.avatarClass" aria-hidden="true"
+                  ><img v-if="row.avatarUrl" :src="row.avatarUrl" alt="" class="h-full w-full object-cover" /><template v-else>{{ row.initial }}</template></span
+                >
 
                 <div class="flex min-w-0 max-w-[78%] flex-col gap-1" :class="row.mine ? 'items-end' : 'items-start'">
                   <span v-if="!row.mine && active.type === 'group'" class="flex items-center gap-1 text-xs text-muted">{{ row.name }}<span v-if="row.bot" class="bot-tag">机器人</span></span>
@@ -1115,10 +1202,27 @@ watch(focused, value => {
                   <div class="flex items-center gap-2" :class="row.mine ? 'flex-row-reverse' : ''">
                     <!-- 图片：按原图比例占位，有缩略图时显示缩略图（P3-02）；点击用 Element Plus 的图片查看器打开原图，可左右切换会话里的全部图片 -->
                     <div v-if="row.type === 'image' && row.file" class="overflow-hidden rounded-[10px] bg-slate-100" :style="imageStyle(row.file)">
-                      <el-image v-if="row.file.url" :src="row.file.thumbnailUrl ?? row.file.url" :alt="row.file.name" :preview-src-list="gallery.urls" :initial-index="gallery.indexOf.get(row.file.id) ?? 0" :infinite="false" fit="cover" loading="lazy" preview-teleported hide-on-click-modal class="block h-full w-full cursor-zoom-in" @error="refreshFileUrl(row.file)" />
+                      <el-image
+                        v-if="row.file.url"
+                        :src="row.file.thumbnailUrl ?? row.file.url"
+                        :alt="row.file.name"
+                        :preview-src-list="gallery.urls"
+                        :initial-index="gallery.indexOf.get(row.file.id) ?? 0"
+                        :infinite="false"
+                        fit="cover"
+                        loading="lazy"
+                        preview-teleported
+                        hide-on-click-modal
+                        class="block h-full w-full cursor-zoom-in"
+                        @error="refreshFileUrl(row.file)"
+                      />
                     </div>
                     <!-- 文件：以附件方式下载（服务端签名时已设置 Content-Disposition） -->
-                    <a v-else-if="row.type === 'file' && row.file" :href="row.file.url ?? undefined" class="flex min-w-[200px] items-center gap-3 rounded-[10px] bg-white px-3.5 py-2.5 shadow-[0_1px_2px_rgba(15,23,42,.06)] hover:bg-slate-50">
+                    <a
+                      v-else-if="row.type === 'file' && row.file"
+                      :href="row.file.url ?? undefined"
+                      class="flex min-w-[200px] items-center gap-3 rounded-[10px] bg-white px-3.5 py-2.5 shadow-[0_1px_2px_rgba(15,23,42,.06)] hover:bg-slate-50"
+                    >
                       <el-icon :size="28" class="flex-none text-primary-600"><document></document></el-icon>
                       <span class="flex min-w-0 flex-col">
                         <span class="truncate text-[15px] text-slate-900">{{ row.file.name }}</span>
@@ -1127,22 +1231,54 @@ watch(focused, value => {
                     </a>
                     <!-- AI 助手的确认卡片（docs/design/P3-07 第 9 节） -->
                     <AiActionCard v-else-if="row.type === 'ai_action' && row.message?.action" :message="row.message" @open="openConversation" />
-                    <div v-else class="min-w-0 whitespace-pre-wrap break-words px-3.5 py-2.5 text-[15px] leading-relaxed"
-                         :class="row.mine ? (row.status === 'failed' ? 'rounded-[14px_4px_14px_14px] bg-primary-200 text-primary-900' : 'rounded-[14px_4px_14px_14px] bg-primary-600 text-white') : row.mentionsMe ? 'rounded-[4px_14px_14px_14px] bg-amber-50 shadow-[0_0_0_1px_rgba(245,158,11,.35)]' : 'rounded-[4px_14px_14px_14px] bg-white shadow-[0_1px_2px_rgba(15,23,42,.06)]'"><template v-for="(seg, i) in row.segments" :key="i"><span v-if="seg.target" class="mention" :class="row.mine ? 'font-semibold' : seg.target.id === myId ? 'font-semibold text-primary-700' : 'text-primary-600'">{{ seg.text }}</span><template v-else>{{ seg.text }}</template></template></div>
+                    <div
+                      v-else
+                      class="min-w-0 whitespace-pre-wrap break-words px-3.5 py-2.5 text-[15px] leading-relaxed"
+                      :class="
+                        row.mine
+                          ? row.status === 'failed'
+                            ? 'rounded-[14px_4px_14px_14px] bg-primary-200 text-primary-900'
+                            : 'rounded-[14px_4px_14px_14px] bg-primary-600 text-white'
+                          : row.mentionsMe
+                            ? 'rounded-[4px_14px_14px_14px] bg-amber-50 shadow-[0_0_0_1px_rgba(245,158,11,.35)]'
+                            : 'rounded-[4px_14px_14px_14px] bg-white shadow-[0_1px_2px_rgba(15,23,42,.06)]'
+                      "
+                    >
+                      <template v-for="(seg, i) in row.segments" :key="i"
+                        ><span v-if="seg.target" class="mention" :class="row.mine ? 'font-semibold' : seg.target.id === myId ? 'font-semibold text-primary-700' : 'text-primary-600'">{{
+                          seg.text
+                        }}</span
+                        ><template v-else>{{ seg.text }}</template></template
+                      >
+                    </div>
 
                     <!-- 发送状态 -->
                     <el-icon v-if="row.status === 'sending'" class="is-loading flex-none text-subtle" aria-label="发送中"><loading></loading></el-icon>
-                    <button v-if="row.status === 'failed'" type="button" class="flex h-8 w-8 flex-none items-center justify-center rounded-full text-danger hover:bg-red-50" aria-label="发送失败，点击重试" title="重新发送" @click="retry(row)">
+                    <button
+                      v-if="row.status === 'failed'"
+                      type="button"
+                      class="flex h-8 w-8 flex-none items-center justify-center rounded-full text-danger hover:bg-red-50"
+                      aria-label="发送失败，点击重试"
+                      title="重新发送"
+                      @click="retry(row)"
+                    >
                       <el-icon :size="20"><warning-filled></warning-filled></el-icon>
                     </button>
                     <!-- 悬停显示的操作菜单（docs/design/P2-04 6.2 节） -->
-                    <el-dropdown v-if="row.message && canRecallMessage(row.message)" class="msg-actions flex-none" trigger="click" :placement="row.mine ? 'bottom-end' : 'bottom-start'" @command="recallMessage(row.message)">
+                    <el-dropdown
+                      v-if="row.message && (canFavoriteMessage(row.message) || canRecallMessage(row.message))"
+                      class="msg-actions flex-none"
+                      trigger="click"
+                      :placement="row.mine ? 'bottom-end' : 'bottom-start'"
+                      @command="(command: string) => onMessageCommand(command, row.message!)"
+                    >
                       <button type="button" class="flex h-7 w-7 items-center justify-center rounded-full text-subtle hover:bg-slate-200/70" aria-label="消息操作" title="更多">
                         <el-icon :size="16"><more-filled></more-filled></el-icon>
                       </button>
                       <template #dropdown>
                         <el-dropdown-menu>
-                          <el-dropdown-item command="recall">撤回</el-dropdown-item>
+                          <el-dropdown-item v-if="canFavoriteMessage(row.message)" command="favorite">收藏</el-dropdown-item>
+                          <el-dropdown-item v-if="canRecallMessage(row.message)" command="recall">撤回</el-dropdown-item>
                         </el-dropdown-menu>
                       </template>
                     </el-dropdown>
@@ -1199,12 +1335,25 @@ watch(focused, value => {
                 <el-popover v-model:visible="emojiOpen" placement="top-start" :width="336" trigger="click">
                   <template #reference>
                     <button type="button" class="icon-btn" aria-label="表情" title="表情" :aria-expanded="emojiOpen ? 'true' : 'false'">
-                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="M8 14s1.5 2 4 2 4-2 4-2"></path><path d="M9 9h.01M15 9h.01"></path></svg>
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <circle cx="12" cy="12" r="10"></circle>
+                        <path d="M8 14s1.5 2 4 2 4-2 4-2"></path>
+                        <path d="M9 9h.01M15 9h.01"></path>
+                      </svg>
                     </button>
                   </template>
                   <p class="mb-2 text-xs text-subtle">常用表情</p>
                   <div class="grid grid-cols-8 gap-1">
-                    <button v-for="e in emojis" :key="e" type="button" class="flex h-9 w-9 items-center justify-center rounded-lg text-xl hover:bg-slate-100" :aria-label="'插入 ' + e" @click="insertText(e)">{{ e }}</button>
+                    <button
+                      v-for="e in emojis"
+                      :key="e"
+                      type="button"
+                      class="flex h-9 w-9 items-center justify-center rounded-lg text-xl hover:bg-slate-100"
+                      :aria-label="'插入 ' + e"
+                      @click="insertText(e)"
+                    >
+                      {{ e }}
+                    </button>
                   </div>
                 </el-popover>
                 <!-- 图片、文件：选好后放进待发送区域，点“发送”时先上传再发送（docs/design/P2-01） -->
@@ -1230,7 +1379,12 @@ watch(focused, value => {
                     <span class="text-[11px] text-muted">{{ formatFileSize(item.file.size) }}</span>
                   </span>
                 </div>
-                <button type="button" class="absolute -right-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-slate-700 text-white hover:bg-slate-900" :aria-label="'移除 ' + item.file.name" @click="removeStaged(item.key)">
+                <button
+                  type="button"
+                  class="absolute -right-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-slate-700 text-white hover:bg-slate-900"
+                  :aria-label="'移除 ' + item.file.name"
+                  @click="removeStaged(item.key)"
+                >
                   <el-icon :size="12"><close></close></el-icon>
                 </button>
               </li>
@@ -1239,14 +1393,36 @@ watch(focused, value => {
             <!-- 输入框：字数按服务端规则按码点计，不用 maxlength（它按 UTF-16 计，表情符号算 2 个） -->
             <div class="relative min-h-0 flex-1 px-1.5">
               <label for="composer" class="sr-only">输入消息</label>
-              <el-input id="composer" ref="composerRef" v-model="draft" type="textarea" resize="none"
-                        placeholder="输入消息…（可粘贴或拖入图片、文件，点发送后发出）" @keydown="onKeydown" @keyup="updateMention" @click="updateMention" @blur="closeMention" @paste="onPaste"></el-input>
+              <el-input
+                id="composer"
+                ref="composerRef"
+                v-model="draft"
+                type="textarea"
+                resize="none"
+                placeholder="输入消息…（可粘贴或拖入图片、文件，点发送后发出）"
+                @keydown="onKeydown"
+                @keyup="updateMention"
+                @click="updateMention"
+                @blur="closeMention"
+                @paste="onPaste"
+              ></el-input>
               <!-- 输入“@”时选择要提及的群成员（docs/design/P3-03 4.1 节） -->
-              <ul v-if="mentionOpen" role="listbox" aria-label="选择要 @ 的成员"
-                  class="absolute bottom-full left-1.5 z-20 mb-1 max-h-60 w-56 overflow-y-auto rounded-lg border bg-white py-1 shadow-lg">
-                <li v-for="(m, i) in mentionCandidates" :key="m.id" role="option" :aria-selected="i === mentionIndex"
-                    class="flex cursor-pointer items-center gap-2 px-3 py-1.5 text-sm" :class="i === mentionIndex ? 'bg-primary-50 text-primary-800' : 'text-ink hover:bg-slate-50'"
-                    @mousedown.prevent="pickMention(m)" @mouseenter="mentionIndex = i">
+              <ul
+                v-if="mentionOpen"
+                role="listbox"
+                aria-label="选择要 @ 的成员"
+                class="absolute bottom-full left-1.5 z-20 mb-1 max-h-60 w-56 overflow-y-auto rounded-lg border bg-white py-1 shadow-lg"
+              >
+                <li
+                  v-for="(m, i) in mentionCandidates"
+                  :key="m.id"
+                  role="option"
+                  :aria-selected="i === mentionIndex"
+                  class="flex cursor-pointer items-center gap-2 px-3 py-1.5 text-sm"
+                  :class="i === mentionIndex ? 'bg-primary-50 text-primary-800' : 'text-ink hover:bg-slate-50'"
+                  @mousedown.prevent="pickMention(m)"
+                  @mouseenter="mentionIndex = i"
+                >
                   <span class="flex h-6 w-6 flex-none items-center justify-center rounded-full text-xs" :class="avatarClassOf(m.id)">{{ initialOf(m.id, m.displayName) }}</span>
                   <span class="truncate">{{ m.displayName }}</span>
                   <span class="ml-auto truncate text-xs text-subtle">{{ m.username }}</span>
@@ -1300,7 +1476,9 @@ watch(focused, value => {
             <!-- 会话详情 -->
             <div v-if="panel === 'info'" class="scroll-y flex flex-1 flex-col gap-3 p-3">
               <div class="flex items-center gap-3 rounded-2xl bg-white p-4">
-                <span class="flex h-14 w-14 flex-none items-center justify-center overflow-hidden text-lg font-bold" :class="activeView.avatarClass" aria-hidden="true"><img v-if="activeView.avatarUrl" :src="activeView.avatarUrl" alt="" class="h-full w-full object-cover" /><template v-else>{{ activeView.avatarText }}</template></span>
+                <span class="flex h-14 w-14 flex-none items-center justify-center overflow-hidden text-lg font-bold" :class="activeView.avatarClass" aria-hidden="true"
+                  ><img v-if="activeView.avatarUrl" :src="activeView.avatarUrl" alt="" class="h-full w-full object-cover" /><template v-else>{{ activeView.avatarText }}</template></span
+                >
                 <div class="flex min-w-0 flex-1 flex-col gap-1">
                   <span class="truncate text-base font-semibold">{{ activeView.title }}</span>
                   <span class="truncate text-xs text-subtle">{{ activeView.idLine }}</span>
@@ -1316,11 +1494,18 @@ watch(focused, value => {
                 <div v-else class="rounded-2xl bg-white p-4">
                   <button type="button" class="flex w-full items-center justify-between rounded-lg text-left" @click="panel = 'members'">
                     <span class="text-[15px] font-semibold">群聊成员</span>
-                    <span class="flex items-center gap-0.5 text-[13px] text-subtle">查看 {{ active.memberCount }} 名群成员<el-icon><arrow-right></arrow-right></el-icon></span>
+                    <span class="flex items-center gap-0.5 text-[13px] text-subtle"
+                      >查看 {{ active.memberCount }} 名群成员<el-icon><arrow-right></arrow-right></el-icon
+                    ></span>
                   </button>
                   <ul class="mt-3 grid grid-cols-5 gap-x-1 gap-y-3">
                     <li class="flex min-w-0 flex-col items-center gap-1">
-                      <button type="button" class="flex h-11 w-11 items-center justify-center rounded-full border border-dashed border-slate-300 text-subtle hover:border-primary-400 hover:text-primary-600" aria-label="邀请好友入群" @click="inviting = true">
+                      <button
+                        type="button"
+                        class="flex h-11 w-11 items-center justify-center rounded-full border border-dashed border-slate-300 text-subtle hover:border-primary-400 hover:text-primary-600"
+                        aria-label="邀请好友入群"
+                        @click="inviting = true"
+                      >
                         <el-icon :size="18"><plus></plus></el-icon>
                       </button>
                       <span class="w-full truncate text-center text-xs text-muted">邀请</span>
@@ -1329,14 +1514,27 @@ watch(focused, value => {
                       <span class="relative flex h-11 w-11 items-center justify-center rounded-full text-sm font-bold" :class="avatarClassOf(m.id)" aria-hidden="true">
                         <img v-if="m.avatarUrl" :src="m.avatarUrl" alt="" class="h-full w-full rounded-full object-cover" />
                         <template v-else>{{ initialOf(m.id, m.displayName) }}</template>
-                        <span v-if="m.role === 'owner'" class="absolute -bottom-0.5 -right-0.5 flex h-4 w-4 items-center justify-center rounded-full border-2 border-white bg-amber-400 text-[8px] text-white" title="群主">★</span>
+                        <span
+                          v-if="m.role === 'owner'"
+                          class="absolute -bottom-0.5 -right-0.5 flex h-4 w-4 items-center justify-center rounded-full border-2 border-white bg-amber-400 text-[8px] text-white"
+                          title="群主"
+                          >★</span
+                        >
                       </span>
                       <span class="w-full truncate text-center text-xs text-muted">{{ m.displayName }}</span>
                     </li>
                   </ul>
                 </div>
                 <div v-if="!kicked" class="overflow-hidden rounded-2xl bg-white">
-                  <el-popconfirm v-if="myRole !== 'owner'" title="退出后将不再收到这个群的消息，确定退出？" confirm-button-text="退出" cancel-button-text="取消" confirm-button-type="danger" width="260" @confirm="leaveGroup">
+                  <el-popconfirm
+                    v-if="myRole !== 'owner'"
+                    title="退出后将不再收到这个群的消息，确定退出？"
+                    confirm-button-text="退出"
+                    cancel-button-text="取消"
+                    confirm-button-type="danger"
+                    width="260"
+                    @confirm="leaveGroup"
+                  >
                     <template #reference>
                       <button type="button" class="info-row w-full text-left text-danger hover:bg-slate-50" :disabled="leavingGroup">退出群聊</button>
                     </template>
@@ -1355,19 +1553,36 @@ watch(focused, value => {
               <!-- 私聊：对方的好友信息 -->
               <template v-else-if="active.peer">
                 <dl class="overflow-hidden rounded-2xl bg-white" aria-label="好友信息">
-                  <div class="info-row"><dt>昵称</dt><dd class="truncate">{{ active.peer.displayName }}</dd></div>
-                  <div class="info-row"><dt>用户名</dt><dd class="truncate text-muted">@{{ active.peer.username }}</dd></div>
+                  <div class="info-row">
+                    <dt>昵称</dt>
+                    <dd class="truncate">{{ active.peer.displayName }}</dd>
+                  </div>
+                  <div class="info-row">
+                    <dt>用户名</dt>
+                    <dd class="truncate text-muted">@{{ active.peer.username }}</dd>
+                  </div>
                   <div class="info-row">
                     <dt>状态</dt>
                     <dd class="flex items-center gap-1.5" :class="peerStatus === '在线' ? 'text-emerald-600' : 'text-muted'">
                       <span v-if="canSend" class="h-2 w-2 rounded-full" :class="peerStatus === '在线' ? 'bg-emerald-500' : 'bg-slate-300'" aria-hidden="true"></span>{{ peerStatus }}
                     </dd>
                   </div>
-                  <div v-if="peerFriend" class="info-row"><dt>成为好友</dt><dd class="text-muted">{{ formatDate(peerFriend.friendSince) }}</dd></div>
+                  <div v-if="peerFriend" class="info-row">
+                    <dt>成为好友</dt>
+                    <dd class="text-muted">{{ formatDate(peerFriend.friendSince) }}</dd>
+                  </div>
                 </dl>
                 <div class="overflow-hidden rounded-2xl bg-white">
                   <button type="button" class="info-row w-full text-left text-primary-700 hover:bg-slate-50" @click="go('/friends?u=' + active.peer.id)">在联系人中查看</button>
-                  <el-popconfirm v-if="canSend" title="删除后双方将解除好友关系，这个私聊仅可查看历史，确定删除？" confirm-button-text="删除" cancel-button-text="取消" confirm-button-type="danger" width="280" @confirm="removePeerFriend">
+                  <el-popconfirm
+                    v-if="canSend"
+                    title="删除后双方将解除好友关系，这个私聊仅可查看历史，确定删除？"
+                    confirm-button-text="删除"
+                    cancel-button-text="取消"
+                    confirm-button-type="danger"
+                    width="280"
+                    @confirm="removePeerFriend"
+                  >
                     <template #reference>
                       <button type="button" class="info-row w-full text-left text-danger hover:bg-slate-50" :disabled="removingFriend">删除好友</button>
                     </template>
@@ -1386,7 +1601,9 @@ watch(focused, value => {
               </div>
               <ul class="scroll-y flex-1 rounded-2xl bg-white p-1.5">
                 <li v-for="m in memberList" :key="m.id" class="flex items-center gap-3 rounded-xl px-2.5 py-2">
-                  <span class="flex h-10 w-10 flex-none items-center justify-center overflow-hidden rounded-full text-sm font-bold" :class="avatarClassOf(m.id)" aria-hidden="true"><img v-if="m.avatarUrl" :src="m.avatarUrl" alt="" class="h-full w-full object-cover" /><template v-else>{{ initialOf(m.id, m.displayName) }}</template></span>
+                  <span class="flex h-10 w-10 flex-none items-center justify-center overflow-hidden rounded-full text-sm font-bold" :class="avatarClassOf(m.id)" aria-hidden="true"
+                    ><img v-if="m.avatarUrl" :src="m.avatarUrl" alt="" class="h-full w-full object-cover" /><template v-else>{{ initialOf(m.id, m.displayName) }}</template></span
+                  >
                   <span class="flex min-w-0 flex-1 flex-col">
                     <span class="truncate text-sm font-medium">{{ m.displayName }}<span v-if="m.id === myId" class="ml-1 text-xs font-normal text-subtle">（我）</span></span>
                     <span class="text-xs text-subtle">@{{ m.username }}</span>
@@ -1399,7 +1616,9 @@ watch(focused, value => {
                     </button>
                     <template #dropdown>
                       <el-dropdown-menu>
-                        <el-dropdown-item v-for="action in memberActions(m)" :key="action" :command="action" :class="action === 'remove' ? '!text-danger' : ''">{{ MEMBER_ACTIONS[action].label }}</el-dropdown-item>
+                        <el-dropdown-item v-for="action in memberActions(m)" :key="action" :command="action" :class="action === 'remove' ? '!text-danger' : ''">{{
+                          MEMBER_ACTIONS[action].label
+                        }}</el-dropdown-item>
                       </el-dropdown-menu>
                     </template>
                   </el-dropdown>
@@ -1422,8 +1641,7 @@ watch(focused, value => {
 
     <!-- ===== 重新添加好友弹窗：覆盖应用窗口 ===== -->
     <transition name="fade">
-      <add-friend-dialog v-if="reAdding && active?.peer" :target="active.peer" :avatar-class="avatarClassOf(active.peer.id)"
-                         @close="reAdding = false" @sent="onReAddSent"></add-friend-dialog>
+      <add-friend-dialog v-if="reAdding && active?.peer" :target="active.peer" :avatar-class="avatarClassOf(active.peer.id)" @close="reAdding = false" @sent="onReAddSent"></add-friend-dialog>
     </transition>
   </div>
 </template>

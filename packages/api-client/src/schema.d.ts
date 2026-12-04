@@ -356,6 +356,203 @@ export interface paths {
         patch: operations["handle_request_api_v1_friend_requests__requestId__patch"];
         trace?: never;
     };
+    "/api/v1/favorites": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 获取收藏列表
+         * @description 当前用户的收藏列表，按收藏时间（sort=saved）或最近使用时间（sort=used）倒序，游标分页。
+         */
+        get: operations["\u83B7\u53D6\u6536\u85CF\u5217\u8868_api_v1_favorites_get"];
+        put?: never;
+        /**
+         * 添加收藏
+         * @description 收藏一条消息。消息不存在、已撤回或不是该会话成员都返回 404；已收藏、数量或容量已满、
+         *     这类消息不能收藏时返回 409。
+         */
+        post: operations["\u6DFB\u52A0\u6536\u85CF_api_v1_favorites_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/favorites/notes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 新建笔记
+         * @description 新建笔记；标签不存在时 404，收藏数量已满时 409。
+         */
+        post: operations["\u65B0\u5EFA\u7B14\u8BB0_api_v1_favorites_notes_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/favorites/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 收藏汇总
+         * @description 各类型数量、标签及使用数、已用容量与上限。
+         */
+        get: operations["\u6536\u85CF\u6C47\u603B_api_v1_favorites_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/favorites/tag": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * 批量设置标签
+         * @description 覆盖这些收藏的标签，tagId 为 null 时清除；标签不是自己的返回 404。
+         */
+        put: operations["\u6279\u91CF\u8BBE\u7F6E\u6807\u7B7E_api_v1_favorites_tag_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/favorites/batch-delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 批量删除收藏
+         * @description 删除收藏本身，不影响原消息和原文件；不是自己的忽略。
+         */
+        post: operations["\u6279\u91CF\u5220\u9664\u6536\u85CF_api_v1_favorites_batch_delete_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/favorites/{favoriteId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 收藏详情
+         * @description 详情；图片、文件的地址重新签发，只签给收藏者本人。原消息已撤回时不返回内容和地址。
+         */
+        get: operations["\u6536\u85CF\u8BE6\u60C5_api_v1_favorites__favoriteId__get"];
+        put?: never;
+        post?: never;
+        /**
+         * 删除收藏
+         * @description 删除一条收藏；不存在或不是自己的同样返回成功。
+         */
+        delete: operations["\u5220\u9664\u6536\u85CF_api_v1_favorites__favoriteId__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * 编辑笔记
+         * @description 编辑笔记的标题与正文；不是笔记时 409。
+         */
+        patch: operations["\u7F16\u8F91\u7B14\u8BB0_api_v1_favorites__favoriteId__patch"];
+        trace?: never;
+    };
+    "/api/v1/favorites/{favoriteId}/use": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 记录使用
+         * @description 打开详情、复制、下载、查看原图时调用，用于“最近使用”排序；原消息已撤回时 404。
+         */
+        post: operations["\u8BB0\u5F55\u4F7F\u7528_api_v1_favorites__favoriteId__use_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/favorite-tags": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 获取收藏标签列表
+         * @description 获取当前用户的收藏标签列表，按创建顺序。
+         */
+        get: operations["\u83B7\u53D6\u6536\u85CF\u6807\u7B7E\u5217\u8868_api_v1_favorite_tags_get"];
+        put?: never;
+        /**
+         * 添加收藏标签
+         * @description 添加新的收藏标签。同名（不区分大小写）或数量已达上限时返回 409。
+         */
+        post: operations["\u6DFB\u52A0\u6536\u85CF\u6807\u7B7E_api_v1_favorite_tags_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/favorite-tags/{tagId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * 删除收藏标签
+         * @description 删除收藏标签，用到它的收藏变为无标签。不存在或不是自己的同样返回成功。
+         */
+        delete: operations["\u5220\u9664\u6536\u85CF\u6807\u7B7E_api_v1_favorite_tags__tagId__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/conversations": {
         parameters: {
             query?: never;
@@ -786,6 +983,14 @@ export interface components {
              */
             userIds: string[];
         };
+        /** AffectedCount */
+        AffectedCount: {
+            /**
+             * Count
+             * @description 实际处理的收藏数
+             */
+            count: number;
+        };
         /** AiActionItem */
         AiActionItem: {
             /** Label */
@@ -831,6 +1036,22 @@ export interface components {
              * @description AI 助手的用户 ID：打开私聊、邀请进群时使用
              */
             userId: string;
+        };
+        /** ApiResponse[AffectedCount] */
+        ApiResponse_AffectedCount_: {
+            /**
+             * Code
+             * @default 0
+             */
+            code: number;
+            data?: components["schemas"]["AffectedCount"] | null;
+            /**
+             * Msg
+             * @default ok
+             */
+            msg: string;
+            /** Requestid */
+            requestId: string;
         };
         /** ApiResponse[AiActionOut] */
         ApiResponse_AiActionOut_: {
@@ -912,6 +1133,22 @@ export interface components {
             /** Requestid */
             requestId: string;
         };
+        /** ApiResponse[CursorData[FavoriteOut]] */
+        ApiResponse_CursorData_FavoriteOut__: {
+            /**
+             * Code
+             * @default 0
+             */
+            code: number;
+            data?: components["schemas"]["CursorData_FavoriteOut_"] | null;
+            /**
+             * Msg
+             * @default ok
+             */
+            msg: string;
+            /** Requestid */
+            requestId: string;
+        };
         /** ApiResponse[CursorData[FriendRequestOut]] */
         ApiResponse_CursorData_FriendRequestOut__: {
             /**
@@ -968,6 +1205,54 @@ export interface components {
              */
             code: number;
             data?: components["schemas"]["DemoAccountsData"] | null;
+            /**
+             * Msg
+             * @default ok
+             */
+            msg: string;
+            /** Requestid */
+            requestId: string;
+        };
+        /** ApiResponse[FavoriteOut] */
+        ApiResponse_FavoriteOut_: {
+            /**
+             * Code
+             * @default 0
+             */
+            code: number;
+            data?: components["schemas"]["FavoriteOut"] | null;
+            /**
+             * Msg
+             * @default ok
+             */
+            msg: string;
+            /** Requestid */
+            requestId: string;
+        };
+        /** ApiResponse[FavoriteSummary] */
+        ApiResponse_FavoriteSummary_: {
+            /**
+             * Code
+             * @default 0
+             */
+            code: number;
+            data?: components["schemas"]["FavoriteSummary"] | null;
+            /**
+             * Msg
+             * @default ok
+             */
+            msg: string;
+            /** Requestid */
+            requestId: string;
+        };
+        /** ApiResponse[FavoriteTagOut] */
+        ApiResponse_FavoriteTagOut_: {
+            /**
+             * Code
+             * @default 0
+             */
+            code: number;
+            data?: components["schemas"]["FavoriteTagOut"] | null;
             /**
              * Msg
              * @default ok
@@ -1048,6 +1333,22 @@ export interface components {
              */
             code: number;
             data?: components["schemas"]["ListData_ConversationSummary_"] | null;
+            /**
+             * Msg
+             * @default ok
+             */
+            msg: string;
+            /** Requestid */
+            requestId: string;
+        };
+        /** ApiResponse[ListData[FavoriteTagOut]] */
+        ApiResponse_ListData_FavoriteTagOut__: {
+            /**
+             * Code
+             * @default 0
+             */
+            code: number;
+            data?: components["schemas"]["ListData_FavoriteTagOut_"] | null;
             /**
              * Msg
              * @default ok
@@ -1374,6 +1675,31 @@ export interface components {
              */
             userId: string;
         };
+        /**
+         * CreateFavorite
+         * @description 收藏一条消息：文字、图片、文件（AI 助手的确认卡片不能收藏）。
+         */
+        CreateFavorite: {
+            /**
+             * Messageid
+             * Format: uuid
+             * @description 消息 ID
+             */
+            messageId: string;
+            /**
+             * Tagid
+             * @description 标签 ID，须是自己的标签
+             */
+            tagId?: string | null;
+        };
+        /** CreateFavoriteTag */
+        CreateFavoriteTag: {
+            /**
+             * Name
+             * @description 标签名，去除首尾空白后 1～20 个字符；同一用户内不区分大小写唯一
+             */
+            name: string;
+        };
         /** CreateGroup */
         CreateGroup: {
             /**
@@ -1391,6 +1717,27 @@ export interface components {
              * @description 成员 ID，都必须是自己的好友；可以为空（只有自己）。重复与自己会被忽略
              */
             memberIds?: string[];
+        };
+        /**
+         * CreateNote
+         * @description 新建笔记。
+         */
+        CreateNote: {
+            /**
+             * Title
+             * @description 标题，1～40 个字符；不填时取正文第一行去掉列表符号后的前 40 字
+             */
+            title?: string | null;
+            /**
+             * Content
+             * @description 正文，去除首尾空白后 1～2000 个字符
+             */
+            content: string;
+            /**
+             * Tagid
+             * @description 标签 ID，须是自己的标签
+             */
+            tagId?: string | null;
         };
         /** CreateUploadRequest */
         CreateUploadRequest: {
@@ -1452,6 +1799,15 @@ export interface components {
              */
             readonly avatarUrl: string | null;
         };
+        /** CursorData[FavoriteOut] */
+        CursorData_FavoriteOut_: {
+            /** Rows */
+            rows: components["schemas"]["FavoriteOut"][];
+            /** Nextcursor */
+            nextCursor: string | null;
+            /** Hasmore */
+            hasMore: boolean;
+        };
         /** CursorData[FriendRequestOut] */
         CursorData_FriendRequestOut_: {
             /** Rows */
@@ -1509,6 +1865,100 @@ export interface components {
             /** Requestid */
             requestId: string;
         };
+        /** FavoriteIdsBody */
+        FavoriteIdsBody: {
+            /**
+             * Ids
+             * @description 收藏 ID，1～100 个；不是自己的忽略
+             */
+            ids: string[];
+        };
+        /** FavoriteOut */
+        FavoriteOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            type: components["schemas"]["FavoriteType"];
+            /** Title */
+            title: string;
+            /**
+             * Content
+             * @description 文字为正文、链接为网址、笔记为正文；图片、文件为空串；原消息已撤回时为 null
+             */
+            content: string | null;
+            /**
+             * Source
+             * @description 来源：收藏时的“会话名 · 发送者”；笔记为“我的笔记”
+             */
+            source: string;
+            /**
+             * Messageid
+             * @description 原消息 ID；笔记为 null
+             */
+            messageId: string | null;
+            tag: components["schemas"]["FavoriteTagOut"] | null;
+            /** @description 图片、文件收藏的文件，地址只签给收藏者本人；原消息已撤回时为 null */
+            file: components["schemas"]["FileOut"] | null;
+            /**
+             * Recalled
+             * @description 原消息已撤回：只显示“原消息已撤回”，只能删除、改标签
+             */
+            recalled: boolean;
+            /** Createdat */
+            createdAt: string;
+            /** Usedat */
+            usedAt: string;
+        };
+        /** FavoriteSummary */
+        FavoriteSummary: {
+            /** Total */
+            total: number;
+            /**
+             * Types
+             * @description 各类型的收藏数，没有的类型不列出
+             */
+            types: components["schemas"]["TypeCount"][];
+            /**
+             * Tags
+             * @description 自己的全部标签及使用数，按创建顺序
+             */
+            tags: components["schemas"]["TagCount"][];
+            /**
+             * Usedbytes
+             * @description 已用容量：图片、文件的大小之和
+             */
+            usedBytes: number;
+            /**
+             * Quotabytes
+             * @description 容量上限
+             */
+            quotaBytes: number;
+            /**
+             * Countlimit
+             * @description 收藏条数上限
+             */
+            countLimit: number;
+        };
+        /** FavoriteTagOut */
+        FavoriteTagOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Createdat */
+            createdAt: string;
+        };
+        /**
+         * FavoriteType
+         * @description 收藏的内容类型。新增取值追加在末尾并写迁移（audio、video 暂未使用）。
+         * @enum {string}
+         */
+        FavoriteType: "text" | "image" | "audio" | "video" | "file" | "note" | "link";
         /**
          * Features
          * @description 前端据此显示或隐藏依赖 worker 的功能（docs/design/P3-04 5.4 节）。
@@ -1652,6 +2102,11 @@ export interface components {
         ListData_ConversationSummary_: {
             /** Rows */
             rows: components["schemas"]["ConversationSummary"][];
+        };
+        /** ListData[FavoriteTagOut] */
+        ListData_FavoriteTagOut_: {
+            /** Rows */
+            rows: components["schemas"]["FavoriteTagOut"][];
         };
         /** ListData[Friend] */
         ListData_Friend_: {
@@ -1956,6 +2411,34 @@ export interface components {
              */
             message: string;
         };
+        /**
+         * SetFavoriteTag
+         * @description 批量设置标签：覆盖这些收藏原有的标签。
+         */
+        SetFavoriteTag: {
+            /**
+             * Ids
+             * @description 收藏 ID，1～100 个；不是自己的忽略
+             */
+            ids: string[];
+            /**
+             * Tagid
+             * @description 标签 ID；null 表示清除标签
+             */
+            tagId: string | null;
+        };
+        /** TagCount */
+        TagCount: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Count */
+            count: number;
+        };
         /** TokenPair */
         TokenPair: {
             /**
@@ -1982,6 +2465,12 @@ export interface components {
              */
             refreshToken: string;
         };
+        /** TypeCount */
+        TypeCount: {
+            type: components["schemas"]["FavoriteType"];
+            /** Count */
+            count: number;
+        };
         /** UnreadCount */
         UnreadCount: {
             /** Count */
@@ -2007,6 +2496,19 @@ export interface components {
              * @description 禁言或解除（群主、管理员；只能针对普通成员）
              */
             muted?: boolean | null;
+        };
+        /**
+         * UpdateNote
+         * @description 编辑笔记的标题与正文（只有笔记可以编辑）。
+         */
+        UpdateNote: {
+            /**
+             * Title
+             * @description 不填时取正文第一行
+             */
+            title?: string | null;
+            /** Content */
+            content: string;
         };
         /**
          * UpdateProfileRequest
@@ -2885,6 +3387,625 @@ export interface operations {
             };
             /** @description 409000 资源状态冲突 */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 422000 请求参数不正确 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    "\u83B7\u53D6\u6536\u85CF\u5217\u8868_api_v1_favorites_get": {
+        parameters: {
+            query?: {
+                /** @description 按类型筛选 */
+                type?: components["schemas"]["FavoriteType"] | null;
+                /** @description 按标签筛选 */
+                tagId?: string | null;
+                /** @description 关键词：匹配标题、正文、来源、标签名，不区分大小写；已撤回的不匹配正文 */
+                q?: string | null;
+                /** @description saved 最近收藏；used 最近使用 */
+                sort?: "saved" | "used";
+                /** @description 标题包含的文字 */
+                title?: string | null;
+                /** @description 收藏的起始时间（含） */
+                createdStart?: string | null;
+                /** @description 收藏的结束时间（含） */
+                createdEnd?: string | null;
+                /** @description 上一页的 nextCursor，首页不传 */
+                cursor?: string | null;
+                /** @description 每页条数 */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_CursorData_FavoriteOut__"];
+                };
+            };
+            /** @description 401000 请先登录；401001 登录已过期；401002 登录凭证无效 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 422000 请求参数不正确 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    "\u6DFB\u52A0\u6536\u85CF_api_v1_favorites_post": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateFavorite"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_FavoriteOut_"];
+                };
+            };
+            /** @description 401000 请先登录；401001 登录已过期；401002 登录凭证无效 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 404000 资源不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 409000 资源状态冲突 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 422000 请求参数不正确 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    "\u65B0\u5EFA\u7B14\u8BB0_api_v1_favorites_notes_post": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateNote"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_FavoriteOut_"];
+                };
+            };
+            /** @description 401000 请先登录；401001 登录已过期；401002 登录凭证无效 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 404000 资源不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 409000 资源状态冲突 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 422000 请求参数不正确 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    "\u6536\u85CF\u6C47\u603B_api_v1_favorites_summary_get": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_FavoriteSummary_"];
+                };
+            };
+            /** @description 401000 请先登录；401001 登录已过期；401002 登录凭证无效 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    "\u6279\u91CF\u8BBE\u7F6E\u6807\u7B7E_api_v1_favorites_tag_put": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetFavoriteTag"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_AffectedCount_"];
+                };
+            };
+            /** @description 401000 请先登录；401001 登录已过期；401002 登录凭证无效 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 404000 资源不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 422000 请求参数不正确 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    "\u6279\u91CF\u5220\u9664\u6536\u85CF_api_v1_favorites_batch_delete_post": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FavoriteIdsBody"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_AffectedCount_"];
+                };
+            };
+            /** @description 401000 请先登录；401001 登录已过期；401002 登录凭证无效 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 422000 请求参数不正确 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    "\u6536\u85CF\u8BE6\u60C5_api_v1_favorites__favoriteId__get": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                favoriteId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_FavoriteOut_"];
+                };
+            };
+            /** @description 401000 请先登录；401001 登录已过期；401002 登录凭证无效 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 404000 资源不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 422000 请求参数不正确 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    "\u5220\u9664\u6536\u85CF_api_v1_favorites__favoriteId__delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                favoriteId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_NoneType_"];
+                };
+            };
+            /** @description 401000 请先登录；401001 登录已过期；401002 登录凭证无效 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 422000 请求参数不正确 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    "\u7F16\u8F91\u7B14\u8BB0_api_v1_favorites__favoriteId__patch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                favoriteId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateNote"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_FavoriteOut_"];
+                };
+            };
+            /** @description 401000 请先登录；401001 登录已过期；401002 登录凭证无效 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 404000 资源不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 409000 资源状态冲突 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 422000 请求参数不正确 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    "\u8BB0\u5F55\u4F7F\u7528_api_v1_favorites__favoriteId__use_post": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                favoriteId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_NoneType_"];
+                };
+            };
+            /** @description 401000 请先登录；401001 登录已过期；401002 登录凭证无效 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 404000 资源不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 422000 请求参数不正确 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    "\u83B7\u53D6\u6536\u85CF\u6807\u7B7E\u5217\u8868_api_v1_favorite_tags_get": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_ListData_FavoriteTagOut__"];
+                };
+            };
+            /** @description 401000 请先登录；401001 登录已过期；401002 登录凭证无效 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    "\u6DFB\u52A0\u6536\u85CF\u6807\u7B7E_api_v1_favorite_tags_post": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateFavoriteTag"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_FavoriteTagOut_"];
+                };
+            };
+            /** @description 401000 请先登录；401001 登录已过期；401002 登录凭证无效 */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 409000 资源状态冲突 */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description 422000 请求参数不正确 */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    "\u5220\u9664\u6536\u85CF\u6807\u7B7E_api_v1_favorite_tags__tagId__delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                tagId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiResponse_NoneType_"];
+                };
+            };
+            /** @description 401000 请先登录；401001 登录已过期；401002 登录凭证无效 */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
