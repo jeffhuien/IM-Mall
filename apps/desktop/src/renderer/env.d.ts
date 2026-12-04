@@ -8,6 +8,6 @@ interface ImportMetaEnv {
 }
 
 interface Window {
-  /** preload 暴露的 refresh token 读、写、清除（src/preload/index.ts）。 */
-  readonly refreshTokenStorage: import("@im-mall/api-client").TokenStorage;
+  /** preload 暴露的主进程能力（src/preload/index.ts）。 */
+  readonly desktop: import("../preload/index").DesktopBridge;
 }

@@ -1,78 +1,142 @@
-import { app, shell, BrowserWindow } from "electron";
+import { app, shell, BrowserWindow, ipcMain, Menu, nativeImage, Notification, Tray, type IpcMainEvent, type IpcMainInvokeEvent } from "electron";
 import { join } from "path";
 import { electronApp, optimizer, is } from "@electron-toolkit/utils";
 import icon from "../../resources/icon.png?asset";
 import { registerRefreshTokenIpc } from "./refreshToken";
 
+let mainWindow: BrowserWindow | null = null;
+let tray: Tray | null = null;
+/** 托盘菜单“退出”或 Cmd+Q 时为 true：这时关闭窗口才真正关闭，否则只是隐藏到托盘。 */
+let quitting = false;
+/** 已弹出的通知：保留引用，避免被回收后点击事件丢失。 */
+const notifications = new Set<Notification>();
+
 function createWindow(): void {
-  // Create the browser window.
-  const mainWindow = new BrowserWindow({
+  const window = new BrowserWindow({
     width: 1200,
     height: 800,
     show: false,
     autoHideMenuBar: true,
     ...(process.platform === "linux" ? { icon } : {}),
     webPreferences: {
-      // preload 只暴露 refresh token 的读、写、清除（src/preload/index.ts），参数由主进程校验。
-      preload: join(__dirname, "../preload/index.js"),
       // 安全配置见 docs/PRD/02-多端规划.md 5.1 节；contextIsolation 与 nodeIntegration 为 Electron 默认值，这里显式写出。
+      // preload 只通过 contextBridge 暴露几个函数，参数在下面的 IPC 处理里再校验。
+      preload: join(__dirname, "../preload/index.js"),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
+      // 窗口隐藏到托盘后仍要及时收消息、断线重连，不让 Chromium 节流后台的定时器。
+      backgroundThrottling: false,
     },
   });
+  mainWindow = window;
 
-  mainWindow.on("ready-to-show", () => {
-    mainWindow.show();
+  window.on("ready-to-show", () => {
+    window.show();
   });
 
+  // 关闭窗口只是隐藏到托盘，应用继续运行、继续收消息；从托盘菜单“退出”才真正结束。
+  window.on("close", event => {
+    if (quitting) return;
+    event.preventDefault();
+    window.hide();
+  });
+  window.on("closed", () => {
+    mainWindow = null;
+  });
+
+  // 页面重新加载（退出登录、登录失效）时清掉角标；登录后的页面会重新同步未读数。
+  window.webContents.on("did-navigate", () => setUnreadBadge(0, null));
+
   // 新窗口（如商城“新窗口打开”）交给系统浏览器；只放行 http(s)，不打开 file: 等其他协议。
-  mainWindow.webContents.setWindowOpenHandler(details => {
+  window.webContents.setWindowOpenHandler(details => {
     if (/^https?:\/\//i.test(details.url)) void shell.openExternal(details.url);
     return { action: "deny" };
   });
 
-  // HMR for renderer base on electron-vite cli.
-  // Load the remote URL for development or the local html file for production.
+  // 开发时加载 electron-vite 的开发服务器（支持 HMR），正式构建加载打包进应用的页面。
   if (is.dev && process.env["ELECTRON_RENDERER_URL"]) {
-    mainWindow.loadURL(process.env["ELECTRON_RENDERER_URL"]);
+    window.loadURL(process.env["ELECTRON_RENDERER_URL"]);
   } else {
-    mainWindow.loadFile(join(__dirname, "../renderer/index.html"));
+    window.loadFile(join(__dirname, "../renderer/index.html"));
   }
 }
 
-// This method will be called when Electron has finished
-// initialization and is ready to create browser windows.
-// Some APIs can only be used after this event occurs.
+/** 显示并聚焦主窗口（托盘图标、托盘菜单、点击通知、点击 Dock 图标）。 */
+function showWindow(): void {
+  if (!mainWindow) return createWindow();
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.show();
+  mainWindow.focus();
+}
+
+function createTray(): void {
+  tray = new Tray(nativeImage.createFromPath(icon).resize({ width: 16, height: 16 }));
+  tray.setToolTip("IM Mall");
+  // 部分 Linux 桌面环境点击托盘图标不会触发 click，只弹菜单，所以菜单里也放“打开”。
+  tray.setContextMenu(Menu.buildFromTemplate([{ label: "打开 IM Mall", click: showWindow }, { type: "separator" }, { label: "退出", click: () => app.quit() }]));
+  tray.on("click", showWindow);
+}
+
+/** 未读总数：macOS 显示在 Dock 图标上，Windows 用任务栏覆盖图标（渲染进程画好的数字），托盘提示里也写上。 */
+function setUnreadBadge(count: number, iconDataUrl: string | null): void {
+  app.setBadgeCount(count);
+  if (process.platform === "win32") mainWindow?.setOverlayIcon(iconDataUrl ? nativeImage.createFromDataURL(iconDataUrl) : null, count ? `${count} 条未读消息` : "");
+  tray?.setToolTip(count ? `IM Mall（${count} 条未读）` : "IM Mall");
+}
+
+// ---- IPC：只接受主窗口页面发来的消息，参数逐个校验，不合法的直接忽略 ----
+
+function fromMainWindow(event: IpcMainEvent | IpcMainInvokeEvent): boolean {
+  return !!mainWindow && event.senderFrame === mainWindow.webContents.mainFrame;
+}
+
+function isShortText(value: unknown, max: number): value is string {
+  return typeof value === "string" && value.length <= max;
+}
+
+ipcMain.on("notification:show", (event, payload: unknown) => {
+  if (!fromMainWindow(event) || typeof payload !== "object" || payload === null) return;
+  const { conversationId, title, body } = payload as Record<string, unknown>;
+  if (!isShortText(conversationId, 64) || !conversationId || !isShortText(title, 200) || !isShortText(body, 500)) return;
+  // 窗口在前台时用户已经看得到新消息，不弹。
+  if (mainWindow?.isVisible() && mainWindow.isFocused()) return;
+  if (!Notification.isSupported()) return;
+  const notification = new Notification({ title, body });
+  notifications.add(notification);
+  notification.on("click", () => {
+    notifications.delete(notification);
+    showWindow();
+    mainWindow?.webContents.send("conversation:open", conversationId);
+  });
+  notification.on("close", () => notifications.delete(notification));
+  notification.show();
+});
+
+ipcMain.on("badge:set", (event, count: unknown, iconDataUrl: unknown) => {
+  if (!fromMainWindow(event) || typeof count !== "number" || !Number.isSafeInteger(count) || count < 0) return;
+  if (iconDataUrl !== null && !(isShortText(iconDataUrl, 20_000) && iconDataUrl.startsWith("data:image/png;base64,"))) return;
+  setUnreadBadge(count, iconDataUrl);
+});
+
 app.whenReady().then(() => {
-  // Set app user model id for windows
+  // Windows 的通知和任务栏分组按 AppUserModelId 区分（开发时 electron-toolkit 会改用 electron.exe 的路径）。
   electronApp.setAppUserModelId("com.electron");
 
-  // Default open or close DevTools by F12 in development
-  // and ignore CommandOrControl + R in production.
-  // see https://github.com/alex8088/electron-toolkit/tree/master/packages/utils
+  // 开发时 F12 打开 DevTools，正式构建屏蔽 Ctrl/Cmd+R（见 @electron-toolkit/utils）。
   app.on("browser-window-created", (_, window) => {
     optimizer.watchWindowShortcuts(window);
   });
 
-  registerRefreshTokenIpc();
+  registerRefreshTokenIpc(fromMainWindow);
+  createTray();
   createWindow();
 
-  app.on("activate", function () {
-    // On macOS it's common to re-create a window in the app when the
-    // dock icon is clicked and there are no other windows open.
-    if (BrowserWindow.getAllWindows().length === 0) createWindow();
-  });
+  // macOS 点击 Dock 图标：显示隐藏到托盘的窗口。
+  app.on("activate", showWindow);
 });
 
-// Quit when all windows are closed, except on macOS. There, it's common
-// for applications and their menu bar to stay active until the user quits
-// explicitly with Cmd + Q.
-app.on("window-all-closed", () => {
-  if (process.platform !== "darwin") {
-    app.quit();
-  }
+// 托盘菜单“退出”、Cmd+Q、系统关机都会先触发这里：之后关闭窗口不再拦截。
+app.on("before-quit", () => {
+  quitting = true;
 });
-
-// In this file you can include the rest of your app's specific main process
-// code. You can also put them in separate files and require them here.

@@ -26,11 +26,11 @@ apps/web/                  Vue 3 + TypeScript + Vite，基于 Vitesse Lite 模�
   src/pages/               文件路由：此目录下的 .vue 文件即页面，路由类型生成到 src/typed-router.d.ts
   src/composables/         组合式函数，导出内容自动引入（vue、@vueuse/core、vue-router 的 API 同样自动引入）
   src/stores/              Pinia store：auth、socket（实时连接）、friends、conversations、messages、shell，导出内容自动引入
-  src/platform/            Web 与桌面端不同的部分：接口地址、sessionStorage 令牌存储、重新加载应用
+  src/platform/            Web 与桌面端不同的部分：接口地址、sessionStorage 令牌存储、重新加载应用、系统通知与角标（Web 端为空实现）
   src/styles/              全局样式；element/ 下为 Element Plus 主题变量覆盖（SCSS）
   test/                    vitest 测试
   uno.config.ts            UnoCSS 配置（Wind4、属性化写法、图标）
-apps/desktop/              桌面端（Electron + Vue + TypeScript，electron-vite）：src/main 主进程；src/preload 只暴露 refresh token 的读、写、清除；渲染进程直接用 apps/web 的页面和 store 构建，
+apps/desktop/              桌面端（Electron + Vue + TypeScript，electron-vite）：src/main 主进程（托盘、系统通知、角标）、src/preload 暴露给渲染进程的接口；渲染进程直接用 apps/web 的页面和 store 构建，
                            只把 ~/platform 换成 src/renderer/platform.ts（后端绝对地址、经 preload 读写主进程加密保存的令牌）
 apps/mksaas/               商城（独立系统）：Next.js 15 + Better Auth + Drizzle + PostgreSQL
   src/integrations/im-mall/ 主站用户同步的契约、验签与 upsert（P1-05）
@@ -119,7 +119,7 @@ infra/local/mysql-init/    容器首次初始化时执行的 SQL（创建测试�
    pnpm dev:desktop           # 打开 Electron 窗口；渲染进程开发服务器在 http://localhost:5174
    ~~~
 
-   渲染进程与 API 不同源，直接访问后端地址，默认 http://127.0.0.1:8000；要连别的后端，复制 apps/desktop/.env.example 为 apps/desktop/.env 并修改 `VITE_API_URL`。正式构建（`pnpm build:desktop`）必须设置 `VITE_API_URL`。refresh token 由主进程用系统级加密（Electron safeStorage）保存在用户数据目录的 `refresh-token.bin`，重启应用后保持登录；Linux 没有密钥环（只能用 basic_text）时不落盘，只在本次运行内有效。可以和 Web 端同时运行，用两个账号互发消息。
+   渲染进程与 API 不同源，直接访问后端地址，默认 http://127.0.0.1:8000；要连别的后端，复制 apps/desktop/.env.example 为 apps/desktop/.env 并修改 `VITE_API_URL`。正式构建（`pnpm build:desktop`）必须设置 `VITE_API_URL`。refresh token 由主进程用系统级加密（Electron safeStorage）保存在用户数据目录的 `refresh-token.bin`，重启应用后保持登录；Linux 没有密钥环（只能用 basic_text）时不落盘，只在本次运行内有效。可以和 Web 端同时运行，用两个账号互发消息。关闭窗口只会隐藏到系统托盘，要结束进程请用托盘菜单的“退出”；窗口不在前台时收到新消息会弹系统通知，未读总数显示在任务栏（Windows）或 Dock（macOS）角标上。
 
 ### 演示账号
 

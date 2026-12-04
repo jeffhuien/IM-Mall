@@ -9,6 +9,13 @@ function newestFirst(a: ConversationSummary, b: ConversationSummary): number {
   return byTime || (b.id < a.id ? -1 : b.id > a.id ? 1 : 0);
 }
 
+/** 消息摘要，与服务端的一致（docs/design/P2-01 5.3 节）：图片、文件显示占位文字，文字截取前 60 个字符。 */
+export function messagePreview(message: Message): string {
+  if (message.type === "image") return "[图片]";
+  if (message.type === "file") return "[文件]";
+  return [...message.content].slice(0, PREVIEW_LENGTH).join("").replaceAll("\n", " ");
+}
+
 function summaryOf(detail: ConversationDetail): ConversationSummary {
   const { creatorId: _creatorId, members: _members, ...summary } = detail;
   return summary;
@@ -101,8 +108,7 @@ export const useConversationsStore = defineStore("conversations", () => {
         senderId: message.sender.id,
         senderName: message.sender.displayName,
         type: message.type,
-        // 与服务端的摘要一致（docs/design/P2-01 5.3 节）：图片、文件显示占位文字。
-        content: message.type === "image" ? "[图片]" : message.type === "file" ? "[文件]" : [...message.content].slice(0, PREVIEW_LENGTH).join("").replaceAll("\n", " "),
+        content: messagePreview(message),
         createdAt: message.createdAt,
         recalledBy: null,
         recalledByName: null,

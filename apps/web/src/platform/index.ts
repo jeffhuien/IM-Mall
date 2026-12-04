@@ -52,3 +52,19 @@ export const tokenStorage: TokenStorage = {
 export function reloadApp() {
   location.reload();
 }
+
+/** 新消息的系统通知内容；点击通知后打开 conversationId 对应的会话。 */
+export interface MessageNotification {
+  conversationId: string;
+  title: string;
+  body: string;
+}
+
+/** 别人发来新消息时调用。Web 端不弹系统通知；桌面端在窗口不在前台时弹。 */
+export function showMessageNotification(_notification: MessageNotification) {}
+
+/** 会话未读总数变化时调用。Web 端没有任务栏角标；桌面端显示在任务栏或 Dock 上。 */
+export function setUnreadBadge(_count: number) {}
+
+/** 注册“打开某个会话”的处理函数（桌面端点击系统通知时调用）。Web 端没有这个入口。 */
+export function onOpenConversation(_open: (conversationId: string) => void) {}

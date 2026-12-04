@@ -7,7 +7,7 @@ import { routes } from "vue-router/auto-routes";
 import App from "./App.vue";
 import { safeRedirectPath } from "./composables/navigation";
 // 用 ~/platform 而不是相对路径：桌面端构建时把这个路径换成自己的 platform 实现。
-import { apiBaseUrl, tokenStorage } from "~/platform";
+import { apiBaseUrl, onOpenConversation, tokenStorage } from "~/platform";
 import { useAuthStore } from "./stores/auth";
 
 // 样式加载顺序与 ui-design 原型一致：Element Plus 完整样式 → 全局重置与主题变量 → 各页样式 → UnoCSS 工具类。
@@ -33,6 +33,9 @@ const router = createRouter({
   routes,
   history: createWebHistory(import.meta.env.BASE_URL),
 });
+
+// 桌面端点击新消息的系统通知：打开对应会话（聊天页根据 ?c= 打开）。
+onOpenConversation(conversationId => void router.push({ path: "/", query: { c: conversationId } }));
 
 router.beforeEach(async to => {
   await restoring;
