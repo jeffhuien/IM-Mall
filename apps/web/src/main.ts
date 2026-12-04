@@ -6,7 +6,8 @@ import { createRouter, createWebHistory } from "vue-router";
 import { routes } from "vue-router/auto-routes";
 import App from "./App.vue";
 import { safeRedirectPath } from "./composables/navigation";
-import { apiBaseUrl, tokenStorage } from "./platform";
+// 用 ~/platform 而不是相对路径：桌面端构建时把这个路径换成自己的 platform 实现。
+import { apiBaseUrl, tokenStorage } from "~/platform";
 import { useAuthStore } from "./stores/auth";
 
 // 样式加载顺序与 ui-design 原型一致：Element Plus 完整样式 → 全局重置与主题变量 → 各页样式 → UnoCSS 工具类。

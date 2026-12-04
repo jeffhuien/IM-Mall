@@ -25,6 +25,15 @@
     // vitest 会把 auto-imports.d.ts 改写成只含用到的部分，排在类型检查之后，避免同时读写。
     "@im-mall/web#test": {
       "dependsOn": ["typecheck"]
+    },
+    // 桌面端渲染进程用 apps/web 的源码和 Vite 配置构建，构建时同样会写 web 的 auto-imports.d.ts 等声明文件：
+    // 排在 web 的测试之后，避免和 web 的类型检查、vitest 同时读写；桌面端的类型检查要用到 web 的源码和这个文件，排在自己的构建之后。
+    "@im-mall/desktop#build": {
+      "dependsOn": ["^build", "@im-mall/web#test"],
+      "outputs": ["out/**"]
+    },
+    "@im-mall/desktop#typecheck": {
+      "dependsOn": ["build"]
     }
   }
 }

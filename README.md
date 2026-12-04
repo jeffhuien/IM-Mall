@@ -30,7 +30,8 @@ apps/web/                  Vue 3 + TypeScript + Vite，基于 Vitesse Lite 模�
   src/styles/              全局样式；element/ 下为 Element Plus 主题变量覆盖（SCSS）
   test/                    vitest 测试
   uno.config.ts            UnoCSS 配置（Wind4、属性化写法、图标）
-apps/desktop/              桌面端（Electron + Vue + TypeScript），electron-vite 的 vue-ts 模板脚手架；src/main 主进程、src/preload 预加载脚本、src/renderer 渲染进程
+apps/desktop/              桌面端（Electron + Vue + TypeScript，electron-vite）：src/main 主进程；渲染进程直接用 apps/web 的页面和 store 构建，
+                           只把 ~/platform 换成 src/renderer/platform.ts（后端绝对地址、内存中的令牌存储）
 apps/mksaas/               商城（独立系统）：Next.js 15 + Better Auth + Drizzle + PostgreSQL
   src/integrations/im-mall/ 主站用户同步的契约、验签与 upsert（P1-05）
   src/lib/auth.ts          Better Auth 配置：关闭自助注册，用户只能来自主站同步
@@ -110,6 +111,15 @@ infra/local/mysql-init/    容器首次初始化时执行的 SQL（创建测试�
    ~~~
 
    未登录时进入登录页，点击 Alice、Bob、Carol、Dave 即填入账号和密码，输入图形验证码后登录；首页显示当前用户、修改昵称与退出按钮、带待处理申请角标的“好友”入口，以及 API 存活与依赖（数据库、Redis）就绪状态。
+
+4. 启动桌面端（可选，仓库根目录）：
+
+   ~~~bash
+   # 先在 apps/server/.env 加上 CORS_ALLOWED_ORIGINS=http://localhost:5174 并重启 API
+   pnpm dev:desktop           # 打开 Electron 窗口；渲染进程开发服务器在 http://localhost:5174
+   ~~~
+
+   渲染进程与 API 不同源，直接访问后端地址，默认 http://127.0.0.1:8000；要连别的后端，复制 apps/desktop/.env.example 为 apps/desktop/.env 并修改 `VITE_API_URL`。正式构建（`pnpm build:desktop`）必须设置 `VITE_API_URL`。refresh token 目前只保存在内存里，关闭或重新加载窗口后需要重新登录。可以和 Web 端同时运行，用两个账号互发消息。
 
 ### 演示账号
 
@@ -223,7 +233,7 @@ infra/local/mysql-init/    容器首次初始化时执行的 SQL（创建测试�
 | pnpm typecheck:web | 根目录 | vue-tsc 类型检查。`src/auto-imports.d.ts` 不入库，新克隆后先运行一次 `pnpm dev:web`、`pnpm build:web` 或 `pnpm test:web` 生成它 |
 | pnpm test:web | 根目录 | vitest 测试（单次运行；在 apps/web 下执行 pnpm test 为监听模式） |
 | pnpm typecheck:api-client / pnpm test:api-client | 根目录 | packages/api-client 的类型检查与测试 |
-| pnpm dev:desktop / pnpm build:desktop / pnpm typecheck:desktop | 根目录 | 桌面端开发（打开 Electron 窗口，渲染进程开发服务器在 5174）/ 构建到 apps/desktop/out / 类型检查（主进程与渲染进程）。也可用 `pnpm --filter desktop dev`。Linux（含 WSL）需要系统库 libasound2 等 Electron 依赖 |
+| pnpm dev:desktop / pnpm build:desktop / pnpm typecheck:desktop | 根目录 | 桌面端开发（打开 Electron 窗口，渲染进程开发服务器在 5174）/ 构建到 apps/desktop/out / 类型检查（主进程，以及用桌面端 platform 检查 apps/web 的源码；与 typecheck:web 一样需要先构建一次，生成 auto-imports.d.ts）。也可用 `pnpm --filter desktop dev`。Linux（含 WSL）需要系统库 libasound2 等 Electron 依赖 |
 
 ## 约定
 
