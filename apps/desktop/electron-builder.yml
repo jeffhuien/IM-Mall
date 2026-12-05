@@ -1,4 +1,4 @@
-# 三平台安装包（docs/PRD/02-多端规划.md 5.1、6 节）：pnpm --filter @im-mall/desktop dist:win|dist:mac|dist:linux，输出到 apps/desktop/release。
+# 三平台安装包（docs/PRD/02-多端规划.md 5.1、6 节）：pnpm dist:desktop:win|mac|linux（根目录），输出到 apps/desktop/release。
 # 版本号来自 package.json，发布时 CI 用 --config.extraMetadata.version=X.Y.Z 按 tag 覆盖。
 # 不做自动更新和代码签名；只打 Windows NSIS、macOS dmg（universal，Intel 和 Apple Silicon 通用）、Linux AppImage（x64）。
 appId: com.immall.desktop # 与 src/main/index.ts 的 setAppUserModelId 相同，Windows 系统通知靠它找到应用
@@ -16,14 +16,14 @@ win:
   target: nsis
   icon: resources/icon.png
 nsis:
-  # 文件名固定，GitHub Release 里的安装包始终叫 IM-Mall-Setup.exe；版本号在 Release 的 tag 和安装程序的属性里。
-  artifactName: IM-Mall-Setup.exe
+  # 文件名带版本号和架构，格式参考 lx-music-desktop 的 Release。
+  artifactName: IM-Mall-v${version}-x64-Setup.${ext}
 mac:
   target: dmg
   icon: resources/icon.png
   category: public.app-category.social-networking
 dmg:
-  artifactName: IM-Mall.dmg
+  artifactName: IM-Mall-${version}-universal.${ext}
 linux:
   target:
     - target: AppImage
@@ -33,5 +33,5 @@ linux:
   # 默认取 package.json 的 name（@im-mall/desktop），其中的 @ 和 / 不能用在文件名里，AppImage 打包会失败。
   executableName: im-mall
 appImage:
-  artifactName: IM-Mall.AppImage
+  artifactName: IM-Mall_${version}_x64.${ext}
 publish: null

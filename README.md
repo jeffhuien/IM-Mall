@@ -125,9 +125,16 @@ infra/local/mysql-init/    容器首次初始化时执行的 SQL（创建测试�
 
 桌面端安装包（Windows NSIS、macOS dmg（Intel 和 Apple Silicon 通用）、Linux AppImage x64）连接线上后端（https://im.512800.xyz），由 GitHub Actions 构建并发布到同一个 GitHub Release；Web 登录页的“下载安装包”链接指向仓库的 [Releases 页面](https://github.com/jeffhuien/IM-Mall/releases/latest)。不做自动更新和代码签名，第一次打开的放行方法写在 Release 说明里。应用版本号取自 tag（`desktop-v1.2.3` → `1.2.3`），可在托盘菜单里看到。
 
-1. 发布：推送 `desktop-v*` tag（与部署用的 `v*` tag 分开），如 `git tag desktop-v0.1.0 && git push origin desktop-v0.1.0`。[desktop-release.yml](.github/workflows/desktop-release.yml) 分别在三个系统上构建 `IM-Mall-Setup.exe`、`IM-Mall.dmg`、`IM-Mall.AppImage`，全部成功后创建 Release。Actions 页面手动运行只上传构建产物，不发布。
+1. 发布：推送 `desktop-v*` tag（与部署用的 `v*` tag 分开），如 `git tag desktop-v0.1.0 && git push origin desktop-v0.1.0`。[desktop-release.yml](.github/workflows/desktop-release.yml) 分别在三个系统上构建 `IM-Mall-v{版本}-x64-Setup.exe`、`IM-Mall-{版本}-universal.dmg`、`IM-Mall_{版本}_x64.AppImage`，全部成功后创建 Release；Release 说明里有安装包表格（文件、平台、架构、说明）和首次打开说明。Actions 页面手动运行只上传构建产物，不发布。
 2. 后端放行安装版的来源：安装版经 `app://im-mall/` 加载页面（`apps/desktop/src/main/appProtocol.ts`），生产 `infra/prod/.env` 要有 `CORS_ALLOWED_ORIGINS=app://im-mall`，改完后重新部署或重启 api。
-3. 本地打包：在对应系统上运行 `pnpm --filter @im-mall/desktop dist:win`（或 `dist:mac`、`dist:linux`），输出到 `apps/desktop/release/`（版本号默认取 package.json，要指定加 `--config.extraMetadata.version=X.Y.Z`；配置见 `apps/desktop/electron-builder.yml`）；商城地址默认是本地的，要和线上一致时设置 `VITE_MALL_URL`。跨系统打包（如 Linux 上打 Windows 包）需要 Wine，一般交给 CI。
+3. 本地打包：在仓库根目录运行下表的命令，产物都输出到 `apps/desktop/release/`（配置见 `apps/desktop/electron-builder.yml`）。每个命令只能在对应系统上运行，macOS 的包只能在 macOS 上打；跨系统（如 Linux 上打 Windows 包）需要 Wine，一般交给 CI。版本号默认取 apps/desktop/package.json，要指定就在命令后加 `--config.extraMetadata.version=X.Y.Z`；商城地址默认是本地的，要和线上一致时设置 `VITE_MALL_URL`。
+
+   | 命令 | 运行系统 | 产物 |
+   |---|---|---|
+   | `pnpm dist:desktop:win` | Windows | `IM-Mall-v{版本}-x64-Setup.exe` |
+   | `pnpm dist:desktop:mac` | macOS | `IM-Mall-{版本}-universal.dmg` |
+   | `pnpm dist:desktop:linux` | Linux | `IM-Mall_{版本}_x64.AppImage` |
+
 4. 仓库是私有的时，只有有权限的账号能打开 Release 页面；要让演示站的访客下载，仓库（或至少这个 Release）需要公开。
 
 ### 演示账号
@@ -243,7 +250,7 @@ infra/local/mysql-init/    容器首次初始化时执行的 SQL（创建测试�
 | pnpm test:web | 根目录 | vitest 测试（单次运行；在 apps/web 下执行 pnpm test 为监听模式） |
 | pnpm typecheck:api-client / pnpm test:api-client | 根目录 | packages/api-client 的类型检查与测试 |
 | pnpm dev:desktop / pnpm build:desktop / pnpm typecheck:desktop | 根目录 | 桌面端开发（打开 Electron 窗口，渲染进程开发服务器在 5174）/ 构建到 apps/desktop/out / 类型检查（主进程，以及用桌面端 platform 检查 apps/web 的源码；与 typecheck:web 一样需要先构建一次，生成 auto-imports.d.ts）。也可用 `pnpm --filter desktop dev`。Linux（含 WSL）需要系统库 libasound2 等 Electron 依赖 |
-| pnpm --filter @im-mall/desktop dist:win | 根目录 | 打 Windows 安装包（连接线上后端），见“桌面端安装包” |
+| pnpm dist:desktop:win / dist:desktop:mac / dist:desktop:linux | 根目录 | 打对应系统的桌面端安装包（连接线上后端），要在对应系统上运行，见“桌面端安装包” |
 
 ## 约定
 
