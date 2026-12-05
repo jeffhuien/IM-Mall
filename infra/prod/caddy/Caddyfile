@@ -63,13 +63,6 @@
 		reverse_proxy minio:9000
 	}
 
-	# 桌面端安装包（docs/PRD/02-多端规划.md 第 7 节“分发”）：登录页的下载链接指向 /downloads/IM-Mall-Setup.exe。
-	# 文件不进镜像，发版时上传到服务器的 infra/prod/downloads/（compose 挂载到 /srv/downloads），见 README.md“桌面端安装包”。
-	handle /downloads/* {
-		root * /srv
-		file_server
-	}
-
 	handle {
 		root * /srv/web
 		try_files {path} /index.html
