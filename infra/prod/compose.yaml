@@ -59,6 +59,8 @@ services:
       - /etc/letsencrypt:/etc/letsencrypt:ro
       # Cloudflare 源站证书（P1-07 4.4 节），如 im.512800.xyz.pem、im.512800.xyz.key；没有时目录为空。
       - /etc/ssl/cloudflare:/etc/ssl/cloudflare:ro
+      # 桌面端安装包（Caddyfile 的 /downloads/），发版时手动上传，不进 git 和镜像。
+      - ./downloads:/srv/downloads:ro
     depends_on:
       api:
         condition: service_healthy

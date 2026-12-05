@@ -2,7 +2,13 @@ import { app, shell, BrowserWindow, ipcMain, Menu, nativeImage, Notification, Tr
 import { join } from "path";
 import { electronApp, optimizer, is } from "@electron-toolkit/utils";
 import icon from "../../resources/icon.png?asset";
+import { APP_URL, registerAppProtocol, serveRendererFromAppProtocol } from "./appProtocol";
 import { registerRefreshTokenIpc } from "./refreshToken";
+
+registerAppProtocol();
+
+/** 开发时（pnpm dev）是 electron-vite 的开发服务器地址；正式构建和 pnpm start 时没有，改为经 app:// 加载打包好的页面。 */
+const devServerUrl = is.dev ? process.env["ELECTRON_RENDERER_URL"] : undefined;
 
 let mainWindow: BrowserWindow | null = null;
 let tray: Tray | null = null;
@@ -54,12 +60,8 @@ function createWindow(): void {
     return { action: "deny" };
   });
 
-  // 开发时加载 electron-vite 的开发服务器（支持 HMR），正式构建加载打包进应用的页面。
-  if (is.dev && process.env["ELECTRON_RENDERER_URL"]) {
-    window.loadURL(process.env["ELECTRON_RENDERER_URL"]);
-  } else {
-    window.loadFile(join(__dirname, "../renderer/index.html"));
-  }
+  // 开发时加载开发服务器（支持 HMR），否则经 app:// 协议加载打包进应用的页面（src/main/appProtocol.ts）。
+  window.loadURL(devServerUrl ?? APP_URL);
 }
 
 /** 显示并聚焦主窗口（托盘图标、托盘菜单、点击通知、点击 Dock 图标）。 */
@@ -120,14 +122,16 @@ ipcMain.on("badge:set", (event, count: unknown, iconDataUrl: unknown) => {
 });
 
 app.whenReady().then(() => {
-  // Windows 的通知和任务栏分组按 AppUserModelId 区分（开发时 electron-toolkit 会改用 electron.exe 的路径）。
-  electronApp.setAppUserModelId("com.electron");
+  // Windows 的通知和任务栏分组按 AppUserModelId 区分，须与安装包的 appId（electron-builder.yml）相同，
+  // 否则安装版的系统通知不显示（开发时 electron-toolkit 会改用 electron.exe 的路径）。
+  electronApp.setAppUserModelId("com.immall.desktop");
 
   // 开发时 F12 打开 DevTools，正式构建屏蔽 Ctrl/Cmd+R（见 @electron-toolkit/utils）。
   app.on("browser-window-created", (_, window) => {
     optimizer.watchWindowShortcuts(window);
   });
 
+  if (!devServerUrl) serveRendererFromAppProtocol(join(__dirname, "../renderer"));
   registerRefreshTokenIpc(fromMainWindow);
   createTray();
   createWindow();

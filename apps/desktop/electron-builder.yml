@@ -1,0 +1,20 @@
+# Windows 安装包（docs/PRD/02-多端规划.md 5.1、6 节）：pnpm --filter @im-mall/desktop dist:win，输出到 apps/desktop/release。
+# 不做自动更新和代码签名，也不打 macOS/Linux 安装包。
+appId: com.immall.desktop # 与 src/main/index.ts 的 setAppUserModelId 相同，Windows 系统通知靠它找到应用
+productName: IM Mall
+directories:
+  output: release
+  buildResources: resources
+# 安装包里只有 electron-vite 的构建结果（主进程、preload、渲染进程）、托盘图标和主进程运行时需要的 dependencies；
+# devDependencies（包括 @im-mall/web、Vue、Vite 等）已经打包进 out/renderer，不会再放进去。
+files:
+  - out/**
+  - resources/icon.png
+  - package.json
+win:
+  target: nsis
+  icon: resources/icon.png
+nsis:
+  # 文件名固定，Web 演示页的下载链接（/downloads/IM-Mall-Setup.exe）不随版本变化；版本号在安装程序的属性里。
+  artifactName: IM-Mall-Setup.exe
+publish: null

@@ -12,7 +12,8 @@
     "lint": "oxlint src",
     "typecheck:node": "tsc --noEmit -p tsconfig.node.json --composite false",
     "typecheck:web": "vue-tsc --noEmit -p tsconfig.web.json --composite false",
-    "typecheck": "pnpm typecheck:node && pnpm typecheck:web"
+    "typecheck": "pnpm typecheck:node && pnpm typecheck:web",
+    "dist:win": "VITE_API_URL=https://im.512800.xyz VITE_MALL_URL=https://153.75.245.12:8081 electron-vite build && electron-builder --win"
   },
   "dependencies": {
     "@electron-toolkit/utils": "^4.0.0"
@@ -21,7 +22,8 @@
     "@electron-toolkit/tsconfig": "^2.0.0",
     "@im-mall/web": "workspace:*",
     "@types/node": "catalog:",
-    "electron": "^44.7.2",
+    "electron": "44.12.0",
+    "electron-builder": "^26.18.0",
     "electron-vite": "^6.0.0",
     "typescript": "catalog:",
     "vite": "catalog:",
