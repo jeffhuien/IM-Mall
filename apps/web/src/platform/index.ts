@@ -18,6 +18,9 @@ export const mallUrl: string | null = configuredMallUrl.trim().replace(/\/+$/, "
 /** Windows 桌面端安装包的下载页：GitHub Release（由 .github/workflows/desktop-release.yml 构建并发布），登录页显示链接。 */
 export const desktopDownloadUrl: string | null = "https://github.com/jeffhuien/IM-Mall/releases/latest";
 
+/** 是否允许用户调整“显示尺寸”。Web 端可以；桌面端窗口本身能调整大小，界面固定铺满窗口。 */
+export const canChangeWindowSize = true;
+
 const TOKEN_KEY = "im-mall.refresh_token";
 
 /**

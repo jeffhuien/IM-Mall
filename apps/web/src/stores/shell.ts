@@ -2,6 +2,9 @@
 // 发送快捷键、本地头像。在线状态由实时连接决定（socket store），不能手动切换。实时连接状态在 socket store，导航角标来自 conversations、friends store。原型里每页各存一份，这里集中为一个 store，切换页面时保持不变。
 // localStorage 存界面偏好（imMall.windowSize、imMall.sendMode），读写经 composables/storage.ts。
 // 会话草稿另存（stores/drafts.ts）。
+// 桌面端不能调整显示尺寸（platform 的 canChangeWindowSize），固定铺满窗口，不读取也不保存尺寸。
+
+import { canChangeWindowSize } from "~/platform";
 
 const SIZE_KEY = "imMall.windowSize";
 const SEND_KEY = "imMall.sendMode";
@@ -21,7 +24,7 @@ export const WINDOW_SIZES: WindowSizeOption[] = [
   { value: "compact", label: "紧凑", desc: "1100 × 720", w: 1100, h: 720 },
 ];
 
-const DEFAULT_SIZE = "standard";
+const DEFAULT_SIZE = canChangeWindowSize ? "standard" : "full";
 const DEFAULT_SEND_MODE = "enter";
 
 const prefs = localStore;
@@ -31,7 +34,7 @@ export const useShellStore = defineStore("shell", () => {
 
   // ---------- 界面偏好（持久化） ----------
   const savedSize = prefs.get(SIZE_KEY);
-  const winSize = ref(WINDOW_SIZES.some(x => x.value === savedSize) ? savedSize! : DEFAULT_SIZE);
+  const winSize = ref(canChangeWindowSize && WINDOW_SIZES.some(x => x.value === savedSize) ? savedSize! : DEFAULT_SIZE);
   watch(winSize, v => prefs.set(SIZE_KEY, v));
   const windowed = computed(() => winSize.value !== "full");
   const winStyle = computed(() => {

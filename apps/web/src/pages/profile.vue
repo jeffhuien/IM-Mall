@@ -33,6 +33,7 @@ function maskEmail(email: string | null | undefined): string {
 <script setup lang="ts">
 import { createUpload, type ProfileInput, uploadToStorage } from "@im-mall/api-client";
 import type { FormInstance, FormItemRule, FormRules } from "element-plus";
+import { canChangeWindowSize } from "~/platform";
 
 const route = useRoute();
 const router = useRouter();
@@ -618,7 +619,7 @@ function clearPrefs() {
 
           <!-- 通用 -->
           <template v-else-if="section === 'general'">
-            <div>
+            <div v-if="canChangeWindowSize">
               <p class="sec-title">显示尺寸</p>
               <div class="card p-5">
                 <p class="mb-3 text-[13px] text-subtle">界面在浏览器中的显示大小，浏览器宽度 ≥ 1024px 时生效</p>

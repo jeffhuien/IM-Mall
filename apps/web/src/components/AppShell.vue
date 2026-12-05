@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import * as icons from "@element-plus/icons-vue";
-import { setCurrentUser, setUnreadBadge } from "~/platform";
+import { canChangeWindowSize, setCurrentUser, setUnreadBadge } from "~/platform";
 
 // 应用外壳：照搬 ui-design/pages/chat.html 的导航栏与应用窗口容器。
 // 浏览器宽度 ≥ 1024px 时应用窗口按“显示尺寸”居中显示，更小时铺满；页面的侧边面板、通话、图片预览等浮层
@@ -94,7 +94,7 @@ watch(focused, value => {
             </el-badge>
           </button>
 
-          <el-popover placement="right-end" :width="300" trigger="click">
+          <el-popover v-if="canChangeWindowSize" placement="right-end" :width="300" trigger="click">
             <template #reference>
               <button
                 type="button"

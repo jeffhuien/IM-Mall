@@ -35,6 +35,9 @@ export const desktopDownloadUrl: string | null = null;
  */
 export const tokenStorage: TokenStorage = window.desktop.refreshToken;
 
+/** 桌面端窗口本身能调整大小，不提供“显示尺寸”，界面固定铺满窗口。 */
+export const canChangeWindowSize = false;
+
 /** 重新加载窗口：各个 store 和实时连接全部清空，路由守卫把未登录的用户带到登录页。 */
 export function reloadApp() {
   location.reload();
