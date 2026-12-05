@@ -26,6 +26,8 @@ logs/
 .env
 .env.*
 !.env.example
+# 桌面端正式构建的后端地址（不是机密），打包命令靠它在 Windows、macOS、Linux 上行为一致
+!apps/desktop/.env.production
 .claude/settings.local.json
 
 # Editors and operating systems
