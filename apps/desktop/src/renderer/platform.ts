@@ -79,3 +79,8 @@ function badgeIcon(text: string): string | null {
 export function onOpenConversation(open: (conversationId: string) => void) {
   window.desktop.onOpenConversation(open);
 }
+
+/** 窗口标题显示当前登录的用户名，方便区分同时运行的多个实例；退出登录后页面重新加载，标题恢复。 */
+export function setCurrentUser(username: string) {
+  document.title = `${username} - IM Mall`;
+}

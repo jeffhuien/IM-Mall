@@ -71,3 +71,6 @@ export function setUnreadBadge(_count: number) {}
 
 /** 注册“打开某个会话”的处理函数（桌面端点击系统通知时调用）。Web 端没有这个入口。 */
 export function onOpenConversation(_open: (conversationId: string) => void) {}
+
+/** 登录用户变化时调用。Web 端不处理；桌面端把用户名放进窗口标题，方便区分多个实例。 */
+export function setCurrentUser(_username: string) {}

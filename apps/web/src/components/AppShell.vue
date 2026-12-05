@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import * as icons from "@element-plus/icons-vue";
-import { setUnreadBadge } from "~/platform";
+import { setCurrentUser, setUnreadBadge } from "~/platform";
 
 // 应用外壳：照搬 ui-design/pages/chat.html 的导航栏与应用窗口容器。
 // 浏览器宽度 ≥ 1024px 时应用窗口按“显示尺寸”居中显示，更小时铺满；页面的侧边面板、通话、图片预览等浮层
@@ -16,6 +16,7 @@ const { winSize, windowed, winStyle, me } = storeToRefs(shell);
 const { totalUnread } = storeToRefs(useConversationsStore());
 // 会话未读总数同步到任务栏或 Dock 角标（桌面端；Web 端不处理）。
 watch(totalUnread, setUnreadBadge, { immediate: true });
+watch(() => me.value.username, setCurrentUser, { immediate: true });
 const onMeCommand = useMeCommand();
 const friendsStore = useFriendsStore();
 const { pendingReceived } = storeToRefs(friendsStore);
