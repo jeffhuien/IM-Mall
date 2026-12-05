@@ -13,7 +13,9 @@
     "typecheck:node": "tsc --noEmit -p tsconfig.node.json --composite false",
     "typecheck:web": "vue-tsc --noEmit -p tsconfig.web.json --composite false",
     "typecheck": "pnpm typecheck:node && pnpm typecheck:web",
-    "dist:win": "VITE_API_URL=https://im.512800.xyz electron-vite build && electron-builder --win"
+    "dist:win": "VITE_API_URL=https://im.512800.xyz electron-vite build && electron-builder --win",
+    "dist:mac": "VITE_API_URL=https://im.512800.xyz electron-vite build && electron-builder --mac --universal",
+    "dist:linux": "VITE_API_URL=https://im.512800.xyz electron-vite build && electron-builder --linux"
   },
   "dependencies": {
     "@electron-toolkit/utils": "^4.0.0"

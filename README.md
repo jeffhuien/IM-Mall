@@ -123,11 +123,11 @@ infra/local/mysql-init/    容器首次初始化时执行的 SQL（创建测试�
 
 ### 桌面端安装包
 
-Windows 安装包连接线上后端（https://im.512800.xyz），由 GitHub Actions 构建并发布到 GitHub Release；Web 登录页的“下载安装包”链接指向仓库的 [Releases 页面](https://github.com/jeffhuien/IM-Mall/releases/latest)。不做自动更新和代码签名，Windows 第一次运行时 SmartScreen 会提示“未知发布者”，点“仍要运行”。
+桌面端安装包（Windows NSIS、macOS dmg（Intel 和 Apple Silicon 通用）、Linux AppImage x64）连接线上后端（https://im.512800.xyz），由 GitHub Actions 构建并发布到同一个 GitHub Release；Web 登录页的“下载安装包”链接指向仓库的 [Releases 页面](https://github.com/jeffhuien/IM-Mall/releases/latest)。不做自动更新和代码签名，第一次打开的放行方法写在 Release 说明里。应用版本号取自 tag（`desktop-v1.2.3` → `1.2.3`），可在托盘菜单里看到。
 
-1. 发布：推送 `desktop-v*` tag（与部署用的 `v*` tag 分开），如 `git tag desktop-v0.1.0 && git push origin desktop-v0.1.0`。[desktop-release.yml](.github/workflows/desktop-release.yml) 在 Windows 上构建 `IM-Mall-Setup.exe` 并创建同名 Release。Actions 页面手动运行只上传构建产物，不发布。
+1. 发布：推送 `desktop-v*` tag（与部署用的 `v*` tag 分开），如 `git tag desktop-v0.1.0 && git push origin desktop-v0.1.0`。[desktop-release.yml](.github/workflows/desktop-release.yml) 分别在三个系统上构建 `IM-Mall-Setup.exe`、`IM-Mall.dmg`、`IM-Mall.AppImage`，全部成功后创建 Release。Actions 页面手动运行只上传构建产物，不发布。
 2. 后端放行安装版的来源：安装版经 `app://im-mall/` 加载页面（`apps/desktop/src/main/appProtocol.ts`），生产 `infra/prod/.env` 要有 `CORS_ALLOWED_ORIGINS=app://im-mall`，改完后重新部署或重启 api。
-3. 本地打包：在 Windows 上 `pnpm --filter @im-mall/desktop dist:win`，输出 `apps/desktop/release/IM-Mall-Setup.exe`（配置见 `apps/desktop/electron-builder.yml`）；商城地址默认是本地的，要和线上一致时设置 `VITE_MALL_URL`。Linux 或 macOS 上打 Windows 包需要 Wine。
+3. 本地打包：在对应系统上运行 `pnpm --filter @im-mall/desktop dist:win`（或 `dist:mac`、`dist:linux`），输出到 `apps/desktop/release/`（版本号默认取 package.json，要指定加 `--config.extraMetadata.version=X.Y.Z`；配置见 `apps/desktop/electron-builder.yml`）；商城地址默认是本地的，要和线上一致时设置 `VITE_MALL_URL`。跨系统打包（如 Linux 上打 Windows 包）需要 Wine，一般交给 CI。
 4. 仓库是私有的时，只有有权限的账号能打开 Release 页面；要让演示站的访客下载，仓库（或至少这个 Release）需要公开。
 
 ### 演示账号
