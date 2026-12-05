@@ -2,8 +2,9 @@
 node_modules/
 pnpm-debug.log*
 dist/
-# electron-vite 的构建输出（apps/desktop）
+# electron-vite 的构建输出与 electron-builder 的安装包（apps/desktop）
 out/
+apps/desktop/release/
 coverage/
 
 # Python

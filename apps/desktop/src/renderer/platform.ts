@@ -26,6 +26,9 @@ export const realtimeEndpoint = { url: apiUrl, path: "/api/socket.io" };
 const configuredMallUrl = import.meta.env.VITE_MALL_URL ?? "http://127.0.0.1:3000";
 export const mallUrl: string | null = configuredMallUrl.trim().replace(/\/+$/, "") || null;
 
+/** 已经在桌面端里，登录页不显示安装包下载链接。 */
+export const desktopDownloadUrl: string | null = null;
+
 /**
  * refresh token 由主进程加密保存（src/main/refreshToken.ts），经 preload 暴露的三个操作读写（src/preload/index.ts）；
  * 渲染进程不保存它，重启应用后仍保持登录。

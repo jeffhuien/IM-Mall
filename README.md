@@ -121,6 +121,14 @@ infra/local/mysql-init/    容器首次初始化时执行的 SQL（创建测试�
 
    渲染进程与 API 不同源，直接访问后端地址，默认 http://127.0.0.1:8000；要连别的后端，复制 apps/desktop/.env.example 为 apps/desktop/.env 并修改 `VITE_API_URL`。正式构建（`pnpm build:desktop`）必须设置 `VITE_API_URL`。refresh token 由主进程用系统级加密（Electron safeStorage）保存在用户数据目录的 `refresh-token.bin`，重启应用后保持登录；Linux 没有密钥环（只能用 basic_text）时不落盘，只在本次运行内有效。可以和 Web 端同时运行，用两个账号互发消息。关闭窗口只会隐藏到系统托盘，要结束进程请用托盘菜单的“退出”；窗口不在前台时收到新消息会弹系统通知，未读总数显示在任务栏（Windows）或 Dock（macOS）角标上。
 
+### 桌面端安装包
+
+Windows 安装包连接线上后端（https://im.512800.xyz），用户在 Web 登录页点“下载安装包”下载。不做自动更新和代码签名，Windows 第一次运行时 SmartScreen 会提示“未知发布者”，点“仍要运行”。
+
+1. 打包：在仓库根目录执行 `pnpm --filter @im-mall/desktop dist:win`，输出 `apps/desktop/release/IM-Mall-Setup.exe`（配置见 `apps/desktop/electron-builder.yml`）。在 Windows 上可以直接打包；在 Linux 或 macOS 上，electron-builder 要用 Wine 运行一次安装程序来生成卸载程序，需要先装好 Wine。
+2. 后端放行安装版的来源：安装版经 `app://im-mall/` 加载页面（`apps/desktop/src/main/appProtocol.ts`），生产 `infra/prod/.env` 要有 `CORS_ALLOWED_ORIGINS=app://im-mall`，改完后重新部署或重启 api。
+3. 上传：把安装包复制到服务器的 `/root/IM-Mall/infra/prod/downloads/IM-Mall-Setup.exe`，Caddy 在 `/downloads/` 下提供（不进 git 和镜像）。第一次启用这个目录要用包含它的版本部署一次（`deploy.sh` 会重建 caddy 容器，挂载这个目录）。
+
 ### 演示账号
 
 | 用户名 | 展示名 | 用途 |
@@ -234,6 +242,7 @@ infra/local/mysql-init/    容器首次初始化时执行的 SQL（创建测试�
 | pnpm test:web | 根目录 | vitest 测试（单次运行；在 apps/web 下执行 pnpm test 为监听模式） |
 | pnpm typecheck:api-client / pnpm test:api-client | 根目录 | packages/api-client 的类型检查与测试 |
 | pnpm dev:desktop / pnpm build:desktop / pnpm typecheck:desktop | 根目录 | 桌面端开发（打开 Electron 窗口，渲染进程开发服务器在 5174）/ 构建到 apps/desktop/out / 类型检查（主进程，以及用桌面端 platform 检查 apps/web 的源码；与 typecheck:web 一样需要先构建一次，生成 auto-imports.d.ts）。也可用 `pnpm --filter desktop dev`。Linux（含 WSL）需要系统库 libasound2 等 Electron 依赖 |
+| pnpm --filter @im-mall/desktop dist:win | 根目录 | 打 Windows 安装包（连接线上后端），见“桌面端安装包” |
 
 ## 约定
 

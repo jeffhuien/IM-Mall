@@ -62,6 +62,8 @@ allowBuilds:
   "@parcel/watcher": false
   '@swc/core': true
   core-js: true
+  # electron-builder 的 Squirrel.Windows 依赖；桌面端只打 NSIS 安装包，用不到它的安装脚本。
+  electron-winstaller: false
   esbuild: true
   sharp: true
 minimumReleaseAgeExclude:

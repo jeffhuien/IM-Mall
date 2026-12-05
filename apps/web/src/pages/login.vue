@@ -2,6 +2,7 @@
 import { ApiError, type DemoAccounts, ErrorCode, listDemoAccounts } from "@im-mall/api-client";
 import * as icons from "@element-plus/icons-vue";
 import type { FormInstance, FormRules } from "element-plus";
+import { desktopDownloadUrl } from "~/platform";
 
 // 由 ui-design/pages/login.html 移植：模板与样式类保持一致，图形验证码、演示账号与登录走真实接口。
 definePage({ meta: { public: true, guestOnly: true } });
@@ -258,6 +259,10 @@ onMounted(async () => {
             演示账号初始密码均为 <code class="rounded-md bg-primary-50 px-1.5 py-0.5 font-mono text-xs text-primary-800">{{ demo?.password }}</code>，填入后输入图形验证码即可登录。
           </p>
         </section>
+
+        <p v-if="desktopDownloadUrl" class="text-center text-sm text-muted">
+          也可以用 Windows 桌面端：<el-link type="primary" :href="desktopDownloadUrl" download underline="never" class="!align-baseline !font-semibold">下载安装包</el-link>
+        </p>
       </div>
     </main>
   </div>

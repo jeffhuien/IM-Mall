@@ -24,6 +24,12 @@ export default defineConfig({
         { find: /^~\//, replacement: `${webRoot}/src/` },
       ],
     },
+    plugins: [
+      ...(webRenderer.plugins ?? []),
+      // 正式构建经 app://im-mall/ 加载（src/main/appProtocol.ts），资源和 Web 一样用绝对路径 /assets/...，
+      // 在 /login 等任意前端路由下重新加载都能找到。electron-vite 正式构建默认把 base 设为 ./（为 file:// 准备），这里改回 /。
+      { name: "im-mall:absolute-base", config: () => ({ base: "/" }) },
+    ],
     build: {
       rolldownOptions: { input: resolve(webRoot, "index.html") },
     },

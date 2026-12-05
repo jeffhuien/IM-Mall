@@ -220,4 +220,13 @@ describe("登录页", () => {
     expect(mocks.login).toHaveBeenCalledWith("alice", "im-mall-demo", { id: "cap-1", code: "AB3K" });
     wrapper.unmount();
   });
+
+  it("Web 端显示 Windows 桌面端安装包的下载链接", async () => {
+    mocks.demoAccounts.mockRejectedValue(new Error("offline"));
+    const wrapper = await mountPage(LoginPage, "/login");
+
+    const link = wrapper.findAll("a").find(item => item.text() === "下载安装包")!;
+    expect(link.attributes("href")).toBe("/downloads/IM-Mall-Setup.exe");
+    wrapper.unmount();
+  });
 });
