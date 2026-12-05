@@ -34,6 +34,8 @@ export default defineConfig({
       rolldownOptions: { input: resolve(webRoot, "index.html") },
     },
     // 5173 留给 apps/web（MinIO 预签名 URL 按 localhost:5173 签名），桌面端渲染进程开发服务器用 5174。
-    server: { port: 5174 },
+    // 主机固定为 127.0.0.1：默认的 localhost 在部分 Windows 机器上，Vite 监听的地址（IPv6 ::1）和 Electron 连接的地址（IPv4）不一致，
+    // 窗口报 ERR_CONNECTION_REFUSED 打不开。窗口来源因此是 http://127.0.0.1:5174，后端 CORS_ALLOWED_ORIGINS 要写这个。
+    server: { host: "127.0.0.1", port: 5174 },
   },
 });
