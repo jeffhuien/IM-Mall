@@ -1,5 +1,20 @@
 import { describe, expect, it } from "vitest";
-import { avatarClassOf, canRecall, dayKeyOf, formatClock, formatDayLabel, formatListTime, initialOfName, mentionedIds, mentionQuery, mentionSegments, messageLength, RECALL_WINDOW_MS, type RecallCheck, recallText } from "../src/composables/chat";
+import {
+  avatarClassOf,
+  canRecall,
+  dayKeyOf,
+  formatClock,
+  formatDayLabel,
+  formatListTime,
+  initialOfName,
+  mentionedIds,
+  mentionQuery,
+  mentionSegments,
+  messageLength,
+  RECALL_WINDOW_MS,
+  type RecallCheck,
+  recallText,
+} from "../src/composables/chat";
 
 // 固定“现在”为本地时间 2026-11-11 12:00，避免依赖运行时的时区与日期。
 const NOW = new Date(2026, 10, 11, 12, 0, 0);

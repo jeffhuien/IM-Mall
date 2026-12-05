@@ -45,7 +45,21 @@ function notification(id: string, overrides: Partial<Notification> = {}): Notifi
 const mention = (id: string, recalled = false) => notification(id, { type: "mention", message: { id: "m5", seq: 5, preview: recalled ? "" : "@Bob 下午几点？", recalled } });
 
 function conversation(id: string): ConversationSummary {
-  return { id, type: "group", title: "周末爬山", peer: null, memberCount: 3, lastSeq: 9, lastMessage: null, lastMessageAt: null, createdAt: "2026-01-01T00:00:00.000000Z", canSend: true, unreadCount: 0, myRole: "member", mentionedMe: false };
+  return {
+    id,
+    type: "group",
+    title: "周末爬山",
+    peer: null,
+    memberCount: 3,
+    lastSeq: 9,
+    lastMessage: null,
+    lastMessageAt: null,
+    createdAt: "2026-01-01T00:00:00.000000Z",
+    canSend: true,
+    unreadCount: 0,
+    myRole: "member",
+    mentionedMe: false,
+  };
 }
 
 function router() {
@@ -59,7 +73,9 @@ afterEach(() => {
 
 describe("notificationText", () => {
   it("各类型的文字；群名为空显示“群聊”；@ 撤回后不显示预览", () => {
-    const texts = (["group_invited", "group_removed", "group_admin_set", "group_admin_unset", "group_owner_transferred", "group_muted", "group_unmuted"] as const).map(type => notificationText(notification("n", { type })));
+    const texts = (["group_invited", "group_removed", "group_admin_set", "group_admin_unset", "group_owner_transferred", "group_muted", "group_unmuted"] as const).map(type =>
+      notificationText(notification("n", { type })),
+    );
     expect(texts).toEqual([
       "Alice 邀请你加入了「周末爬山」",
       "Alice 将你移出了「周末爬山」",
@@ -147,7 +163,9 @@ describe("通知面板", () => {
     expect(r.currentRoute.value.fullPath).toBe("/friends");
     expect(document.body.textContent).toContain("你已不在这个群聊中");
 
-    Array.from(document.querySelectorAll("button")).find(b => b.textContent!.includes("全部已读"))!.click();
+    Array.from(document.querySelectorAll("button"))
+      .find(b => b.textContent!.includes("全部已读"))!
+      .click();
     await flushPromises();
     expect(api.markAllNotificationsRead).toHaveBeenCalled();
     expect(store.items.every(n => n.readAt)).toBe(true);

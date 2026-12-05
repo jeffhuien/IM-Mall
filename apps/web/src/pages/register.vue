@@ -303,7 +303,16 @@ const steps = [
 
           <el-form-item label="邮箱验证码" prop="code" :error="serverErrors.code">
             <div class="flex w-full gap-2.5">
-              <el-input ref="codeInput" v-model="form.code" maxlength="6" inputmode="numeric" placeholder="6 位数字" autocomplete="one-time-code" class="min-w-0 flex-1" input-style="letter-spacing: 4px"></el-input>
+              <el-input
+                ref="codeInput"
+                v-model="form.code"
+                maxlength="6"
+                inputmode="numeric"
+                placeholder="6 位数字"
+                autocomplete="one-time-code"
+                class="min-w-0 flex-1"
+                input-style="letter-spacing: 4px"
+              ></el-input>
               <el-button class="!w-32 flex-none !text-sm" :type="countdown > 0 ? 'info' : 'primary'" plain :disabled="countdown > 0" :loading="sending" @click="sendCode">{{ sendLabel }}</el-button>
             </div>
             <p v-if="countdown > 0 && sentOnce" role="status" class="mt-1.5 flex w-full items-center gap-1.5 text-[13px] text-success">

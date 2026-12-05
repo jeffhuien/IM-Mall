@@ -72,10 +72,28 @@ function member(user: typeof ALICE, role: MemberRole = "member", muted = false):
 }
 
 function message(seq: number, overrides: Partial<Message> = {}): Message {
-  return { id: "m" + seq, conversationId: "c1", seq, sender: BOB, clientMessageId: "cm" + seq, type: "text", content: "消息 " + seq, file: null, createdAt: iso(60 - seq), recall: null, mentions: [], ...overrides };
+  return {
+    id: "m" + seq,
+    conversationId: "c1",
+    seq,
+    sender: BOB,
+    clientMessageId: "cm" + seq,
+    type: "text",
+    content: "消息 " + seq,
+    file: null,
+    createdAt: iso(60 - seq),
+    recall: null,
+    mentions: [],
+    ...overrides,
+  };
 }
 
-const GROUP = summary({ id: "c1", lastSeq: 2, lastMessageAt: iso(58), lastMessage: { seq: 2, senderId: BOB.id, senderName: "Bob", type: "text", content: "消息 2", createdAt: iso(58), recalledBy: null, recalledByName: null } });
+const GROUP = summary({
+  id: "c1",
+  lastSeq: 2,
+  lastMessageAt: iso(58),
+  lastMessage: { seq: 2, senderId: BOB.id, senderName: "Bob", type: "text", content: "消息 2", createdAt: iso(58), recalledBy: null, recalledByName: null },
+});
 const DIRECT = summary({
   id: "c2",
   type: "direct",
@@ -90,7 +108,9 @@ const DIRECT = summary({
 function setup(rows: ConversationSummary[] = [GROUP, DIRECT]) {
   // 每次返回副本：store 会就地修改会话（如 canSend），不能改到这里的常量。
   mocks.api.listConversations.mockImplementation(async () => rows.map(row => ({ ...row })));
-  mocks.api.getConversation.mockImplementation(async (id: string) => ({ ...rows.find(r => r.id === id)!, creatorId: ALICE.id, members: [member(ALICE, "owner"), member(BOB), member(CAROL)] }) as ConversationDetail);
+  mocks.api.getConversation.mockImplementation(
+    async (id: string) => ({ ...rows.find(r => r.id === id)!, creatorId: ALICE.id, members: [member(ALICE, "owner"), member(BOB), member(CAROL)] }) as ConversationDetail,
+  );
   mocks.api.listMessages.mockResolvedValue({ rows: [message(1), message(2)], hasMore: false, nextCursor: null });
 }
 
@@ -468,7 +488,9 @@ describe("聊天页：群管理", () => {
     expect(menuItems().map(item => item.textContent!.trim())).toEqual(["设为管理员", "禁言", "移出群聊", "转让群主"]);
 
     mocks.api.updateGroupMember.mockResolvedValue(member(BOB, "member", true));
-    menuItems().find(item => item.textContent!.trim() === "禁言")!.click();
+    menuItems()
+      .find(item => item.textContent!.trim() === "禁言")!
+      .click();
     await flushPromises();
     expect(mocks.api.updateGroupMember).toHaveBeenCalledWith("c1", BOB.id, { muted: true });
     // 操作后重新拉取详情
@@ -477,7 +499,9 @@ describe("聊天页：群管理", () => {
 
   it("管理员：可以改群名；对普通成员可以禁言、移出，对群主没有操作", async () => {
     setup([{ ...GROUP, myRole: "admin" }]);
-    mocks.api.getConversation.mockImplementation(async () => ({ ...GROUP, myRole: "admin", creatorId: BOB.id, members: [member(BOB, "owner"), member(ALICE, "admin"), member(CAROL)] }) as ConversationDetail);
+    mocks.api.getConversation.mockImplementation(
+      async () => ({ ...GROUP, myRole: "admin", creatorId: BOB.id, members: [member(BOB, "owner"), member(ALICE, "admin"), member(CAROL)] }) as ConversationDetail,
+    );
     await mountPage("?c=c1");
     document.querySelector<HTMLButtonElement>('button[aria-label="会话详情"]')!.click();
     await flushPromises();
@@ -685,16 +709,29 @@ describe("聊天页：粘贴、拖拽图片和文件到输入框", () => {
   });
 });
 
-const imageFile = (id: string, thumbnailUrl: string | null) => ({ id, name: id + ".png", size: 1000, contentType: "image/png", width: 800, height: 600, url: `https://files/${id}`, urlExpiresAt: iso(-60), thumbnailUrl });
+const imageFile = (id: string, thumbnailUrl: string | null) => ({
+  id,
+  name: id + ".png",
+  size: 1000,
+  contentType: "image/png",
+  width: 800,
+  height: 600,
+  url: `https://files/${id}`,
+  urlExpiresAt: iso(-60),
+  thumbnailUrl,
+});
 
 /** 图片查看器当前显示的图片地址。 */
 const shown = () => document.querySelector(".el-image-viewer__img")!.getAttribute("src");
 
 describe("图片缩略图（P3-02）", () => {
-
   it("有缩略图时显示缩略图，没有时显示原图；点击用图片查看器打开原图", async () => {
     setup();
-    mocks.api.listMessages.mockResolvedValue({ rows: [message(1, { type: "image", content: "", file: imageFile("f1", "https://files/f1.thumb.webp") }), message(2, { type: "image", content: "", file: imageFile("f2", null) })], hasMore: false, nextCursor: null });
+    mocks.api.listMessages.mockResolvedValue({
+      rows: [message(1, { type: "image", content: "", file: imageFile("f1", "https://files/f1.thumb.webp") }), message(2, { type: "image", content: "", file: imageFile("f2", null) })],
+      hasMore: false,
+      nextCursor: null,
+    });
     await mountPage("?c=c1");
 
     const images = Array.from(document.querySelectorAll<HTMLImageElement>(".el-image img"));

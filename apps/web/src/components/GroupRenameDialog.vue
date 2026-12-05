@@ -34,10 +34,18 @@ async function submit() {
 
 <template>
   <div class="absolute inset-0 z-40 flex items-center justify-center bg-slate-900/40 p-4" @click.self="emit('close')" @keydown.esc="emit('close')">
-    <form role="dialog" aria-modal="true" aria-labelledby="rename-title" class="flex w-full max-w-[400px] flex-col gap-5 rounded-2xl bg-white p-6 shadow-[0_24px_64px_rgba(15,23,42,.2)]" @submit.prevent="submit">
+    <form
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="rename-title"
+      class="flex w-full max-w-[400px] flex-col gap-5 rounded-2xl bg-white p-6 shadow-[0_24px_64px_rgba(15,23,42,.2)]"
+      @submit.prevent="submit"
+    >
       <div class="flex items-start justify-between gap-3">
         <h3 id="rename-title" class="text-lg font-semibold">修改群名</h3>
-        <button type="button" class="icon-btn -mr-2 -mt-2" aria-label="关闭" @click="emit('close')"><el-icon :size="18"><close></close></el-icon></button>
+        <button type="button" class="icon-btn -mr-2 -mt-2" aria-label="关闭" @click="emit('close')">
+          <el-icon :size="18"><close></close></el-icon>
+        </button>
       </div>
       <div class="flex flex-col gap-1">
         <el-input ref="inputRef" v-model="value" placeholder="群名称" aria-label="群名称"></el-input>
