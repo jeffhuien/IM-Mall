@@ -30,6 +30,8 @@ linux:
       arch: x64
   icon: resources/icon.png
   category: Network
+  # 默认取 package.json 的 name（@im-mall/desktop），其中的 @ 和 / 不能用在文件名里，AppImage 打包会失败。
+  executableName: im-mall
 appImage:
   artifactName: IM-Mall.AppImage
 publish: null
