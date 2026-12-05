@@ -21,9 +21,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: Windows, os: windows-latest, script: "dist:win", file: IM-Mall-Setup.exe }
-          - { name: macOS, os: macos-latest, script: "dist:mac", file: IM-Mall.dmg }
-          - { name: Linux, os: ubuntu-latest, script: "dist:linux", file: IM-Mall.AppImage }
+          - { name: Windows, os: windows-latest, script: "dist:desktop:win", file: "IM-Mall-v*-x64-Setup.exe" }
+          - { name: macOS, os: macos-latest, script: "dist:desktop:mac", file: "IM-Mall-*-universal.dmg" }
+          - { name: Linux, os: ubuntu-latest, script: "dist:desktop:linux", file: "IM-Mall_*_x64.AppImage" }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
@@ -46,11 +46,11 @@ jobs:
         run: |
           VERSION=0.0.0
           if [ "$GITHUB_REF_TYPE" = tag ]; then VERSION="${GITHUB_REF_NAME#desktop-v}"; fi
-          pnpm --filter @im-mall/desktop ${{ matrix.script }} --config.extraMetadata.version="$VERSION"
+          pnpm ${{ matrix.script }} --config.extraMetadata.version="$VERSION"
 
       - uses: actions/upload-artifact@v7
         with:
-          name: ${{ matrix.file }}
+          name: desktop-${{ matrix.name }}
           path: apps/desktop/release/${{ matrix.file }}
           if-no-files-found: error
 
@@ -71,12 +71,25 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           cat > notes.md <<'EOF'
-          连接线上后端 https://im.512800.xyz。三个平台的安装包都没有签名，第一次打开需要手动放行：
+          连接线上后端 https://im.512800.xyz。
 
-          - **Windows**（`IM-Mall-Setup.exe`）：SmartScreen 提示“未知发布者”时，点“更多信息”→“仍要运行”。
-          - **macOS**（`IM-Mall.dmg`，Intel 和 Apple Silicon 通用）：打开 dmg，把应用拖进“应用程序”。第一次打开会提示无法验证开发者：在“应用程序”里右键应用选“打开”，再点“打开”；或到“系统设置 → 隐私与安全性”，在页面下方点“仍要打开”。仍提示“已损坏”时，终端执行 `xattr -cr "/Applications/IM Mall.app"`。
-          - **Linux**（`IM-Mall.AppImage`，x64）：先加执行权限再运行：`chmod +x IM-Mall.AppImage && ./IM-Mall.AppImage`。Ubuntu 22.04 及以上如果提示缺少 FUSE，安装 `libfuse2`（Ubuntu 24.04 为 `libfuse2t64`），或加参数 `--appimage-extract-and-run`。
+          ## 安装包
+
+          | 文件 | 平台 | 架构 | 说明 |
+          |---|---|---|---|
+          | `IM-Mall-v{{VERSION}}-x64-Setup.exe` | Windows | x64 | 安装程序（NSIS） |
+          | `IM-Mall-{{VERSION}}-universal.dmg` | macOS | Intel 和 Apple Silicon 通用 | 磁盘映像，拖进“应用程序”安装 |
+          | `IM-Mall_{{VERSION}}_x64.AppImage` | Linux | x64 | 免安装，加执行权限后直接运行 |
+
+          ## 第一次打开
+
+          三个平台的安装包都没有签名，第一次打开需要手动放行：
+
+          - **Windows**：SmartScreen 提示“未知发布者”时，点“更多信息”→“仍要运行”。
+          - **macOS**：打开 dmg，把应用拖进“应用程序”。第一次打开会提示无法验证开发者：在“应用程序”里右键应用选“打开”，再点“打开”；或到“系统设置 → 隐私与安全性”，在页面下方点“仍要打开”。仍提示“已损坏”时，终端执行 `xattr -cr "/Applications/IM Mall.app"`。
+          - **Linux**：先加执行权限再运行：`chmod +x IM-Mall_{{VERSION}}_x64.AppImage && ./IM-Mall_{{VERSION}}_x64.AppImage`。Ubuntu 22.04 及以上如果提示缺少 FUSE，安装 `libfuse2`（Ubuntu 24.04 为 `libfuse2t64`），或加参数 `--appimage-extract-and-run`。
           EOF
+          sed -i "s/{{VERSION}}/${GITHUB_REF_NAME#desktop-v}/g" notes.md
           gh release create "$GITHUB_REF_NAME" dist/* \
             --title "IM Mall 桌面端 ${GITHUB_REF_NAME#desktop-v}" \
             --notes-file notes.md
