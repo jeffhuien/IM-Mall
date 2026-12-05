@@ -7,6 +7,21 @@ import { registerRefreshTokenIpc } from "./refreshToken";
 
 registerAppProtocol();
 
+/**
+ * 最多同时运行 3 个实例，每个实例有自己的用户数据目录，所以登录状态（refresh token、localStorage）互不影响。
+ * 实例 1 用默认目录（保留升级前已有的登录），实例 2、3 用 “默认目录-2”“默认目录-3”。
+ * 单实例锁按用户数据目录区分：依次尝试 1、2、3，拿到哪个锁就是哪个实例；三个都被占用就是第 4 次打开。
+ * 只有尝试最后一个锁（3）失败时才通知对方切到前台，这样第 4 次打开只会唤起一个窗口。
+ */
+const MAX_INSTANCES = 3;
+const defaultUserData = app.getPath("userData");
+let instanceNumber = 0;
+for (let n = 1; n <= MAX_INSTANCES && !instanceNumber; n++) {
+  if (n > 1) app.setPath("userData", `${defaultUserData}-${n}`);
+  if (app.requestSingleInstanceLock({ activate: n === MAX_INSTANCES })) instanceNumber = n;
+}
+if (!instanceNumber) app.quit();
+
 /** 开发时（pnpm dev）是 electron-vite 的开发服务器地址；正式构建和 pnpm start 时没有，改为经 app:// 加载打包好的页面。 */
 const devServerUrl = is.dev ? process.env["ELECTRON_RENDERER_URL"] : undefined;
 
@@ -121,7 +136,13 @@ ipcMain.on("badge:set", (event, count: unknown, iconDataUrl: unknown) => {
   setUnreadBadge(count, iconDataUrl);
 });
 
+// 第 4 次打开时，实例 3 收到通知，把自己的窗口切到前台。
+app.on("second-instance", (_event, _argv, _cwd, additionalData) => {
+  if ((additionalData as { activate?: boolean } | undefined)?.activate) showWindow();
+});
+
 app.whenReady().then(() => {
+  if (!instanceNumber) return; // 第 4 次打开：已经调用了 app.quit()，不再创建窗口。
   // Windows 的通知和任务栏分组按 AppUserModelId 区分，须与安装包的 appId（electron-builder.yml）相同，
   // 否则安装版的系统通知不显示（开发时 electron-toolkit 会改用 electron.exe 的路径）。
   electronApp.setAppUserModelId("com.immall.desktop");
