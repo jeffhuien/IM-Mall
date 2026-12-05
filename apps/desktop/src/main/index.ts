@@ -38,7 +38,7 @@ function createWindow(): void {
     height: 800,
     show: false,
     autoHideMenuBar: true,
-    ...(process.platform === "linux" ? { icon } : {}),
+    icon, // Windows 窗口/任务栏、Linux 窗口用；macOS 忽略，用应用包的图标
     webPreferences: {
       // 安全配置见 docs/PRD/02-多端规划.md 5.1 节；contextIsolation 与 nodeIntegration 为 Electron 默认值，这里显式写出。
       // preload 只通过 contextBridge 暴露几个函数，参数在下面的 IPC 处理里再校验。
@@ -91,7 +91,7 @@ function createTray(): void {
   tray = new Tray(nativeImage.createFromPath(icon).resize({ width: 16, height: 16 }));
   tray.setToolTip("IM Mall");
   // 部分 Linux 桌面环境点击托盘图标不会触发 click，只弹菜单，所以菜单里也放“打开”。
-  tray.setContextMenu(Menu.buildFromTemplate([{ label: "打开 IM Mall", click: showWindow }, { type: "separator" }, { label: "退出", click: () => app.quit() }]));
+  tray.setContextMenu(Menu.buildFromTemplate([{ label: "打开 IM Mall", click: showWindow }, { label: `版本 ${app.getVersion()}`, enabled: false }, { type: "separator" }, { label: "退出", click: () => app.quit() }]));
   tray.on("click", showWindow);
 }
 

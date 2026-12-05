@@ -1,5 +1,6 @@
-# Windows 安装包（docs/PRD/02-多端规划.md 5.1、6 节）：pnpm --filter @im-mall/desktop dist:win，输出到 apps/desktop/release。
-# 不做自动更新和代码签名，也不打 macOS/Linux 安装包。
+# 三平台安装包（docs/PRD/02-多端规划.md 5.1、6 节）：pnpm --filter @im-mall/desktop dist:win|dist:mac|dist:linux，输出到 apps/desktop/release。
+# 版本号来自 package.json，发布时 CI 用 --config.extraMetadata.version=X.Y.Z 按 tag 覆盖。
+# 不做自动更新和代码签名；只打 Windows NSIS、macOS dmg（universal，Intel 和 Apple Silicon 通用）、Linux AppImage（x64）。
 appId: com.immall.desktop # 与 src/main/index.ts 的 setAppUserModelId 相同，Windows 系统通知靠它找到应用
 productName: IM Mall
 directories:
@@ -17,4 +18,18 @@ win:
 nsis:
   # 文件名固定，GitHub Release 里的安装包始终叫 IM-Mall-Setup.exe；版本号在 Release 的 tag 和安装程序的属性里。
   artifactName: IM-Mall-Setup.exe
+mac:
+  target: dmg
+  icon: resources/icon.png
+  category: public.app-category.social-networking
+dmg:
+  artifactName: IM-Mall.dmg
+linux:
+  target:
+    - target: AppImage
+      arch: x64
+  icon: resources/icon.png
+  category: Network
+appImage:
+  artifactName: IM-Mall.AppImage
 publish: null

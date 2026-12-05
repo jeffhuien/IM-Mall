@@ -1,5 +1,6 @@
-# 桌面端 Windows 安装包的构建与发布（docs/PRD/02-多端规划.md 第 6、7 节）。
-# 推送 desktop-v* tag 时在 Windows 上构建 IM-Mall-Setup.exe，并发布到该 tag 的 GitHub Release；
+# 桌面端安装包的构建与发布（docs/PRD/02-多端规划.md 第 6、7 节）。
+# 推送 desktop-v* tag 时在 Windows、macOS、Linux 上分别构建安装包，汇总到该 tag 的同一个 GitHub Release；
+# tag 里的 X.Y.Z 就是应用版本号（构建时写入，不用改 package.json）；
 # Web 登录页的“下载安装包”链接指向仓库的 Releases 页面。与 ci.yml 的 v* 发版 tag（镜像、部署）互不影响。
 #   git tag desktop-v0.1.0 && git push origin desktop-v0.1.0
 # 不做代码签名和自动更新。
@@ -14,9 +15,16 @@ permissions:
   contents: write
 
 jobs:
-  windows:
-    name: Windows 安装包
-    runs-on: windows-latest
+  build:
+    name: 构建 ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Windows, os: windows-latest, script: "dist:win", file: IM-Mall-Setup.exe }
+          - { name: macOS, os: macos-latest, script: "dist:mac", file: IM-Mall.dmg }
+          - { name: Linux, os: ubuntu-latest, script: "dist:linux", file: IM-Mall.AppImage }
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
@@ -29,23 +37,46 @@ jobs:
       # 只装根目录与 desktop 及其依赖（web、api-client）。
       - run: pnpm install --frozen-lockfile --filter im-mall-platform --filter "@im-mall/desktop..."
 
-      # dist:win 先用 electron-vite 构建（后端地址 VITE_API_URL 写在 apps/desktop/package.json 的脚本里），再用 electron-builder 打包。
-      - run: pnpm --filter @im-mall/desktop dist:win
-        env:
-          VITE_MALL_URL: ${{ vars.MALL_PUBLIC_URL || 'https://153.75.245.12:8081' }}
-
-      # 手动触发（workflow_dispatch）时没有 tag，只上传构建产物，不发布 Release。
-      - uses: actions/upload-artifact@v7
-        with:
-          name: IM-Mall-Setup
-          path: apps/desktop/release/IM-Mall-Setup.exe
-
-      - name: 发布 GitHub Release
-        if: github.ref_type == 'tag'
+      # 先用 electron-vite 构建（后端地址 VITE_API_URL 写在 apps/desktop/package.json 的脚本里），再用 electron-builder 打包。
+      # 版本号取 tag 去掉 desktop-v 前缀；手动触发没有 tag，用 0.0.0。
+      - name: 构建安装包
         shell: bash
         env:
-          GH_TOKEN: ${{ github.token }}
+          VITE_MALL_URL: ${{ vars.MALL_PUBLIC_URL || 'https://153.75.245.12:8081' }}
         run: |
-          gh release create "$GITHUB_REF_NAME" apps/desktop/release/IM-Mall-Setup.exe \
+          VERSION=0.0.0
+          if [ "$GITHUB_REF_TYPE" = tag ]; then VERSION="${GITHUB_REF_NAME#desktop-v}"; fi
+          pnpm --filter @im-mall/desktop ${{ matrix.script }} --config.extraMetadata.version="$VERSION"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.file }}
+          path: apps/desktop/release/${{ matrix.file }}
+          if-no-files-found: error
+
+  # 三个平台都构建成功后才创建 Release，避免只发出一部分安装包。手动触发（workflow_dispatch）时不发布，只保留构建产物。
+  release:
+    name: 发布 GitHub Release
+    needs: build
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          path: dist
+          merge-multiple: true
+      - name: 创建 Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          cat > notes.md <<'EOF'
+          连接线上后端 https://im.512800.xyz。三个平台的安装包都没有签名，第一次打开需要手动放行：
+
+          - **Windows**（`IM-Mall-Setup.exe`）：SmartScreen 提示“未知发布者”时，点“更多信息”→“仍要运行”。
+          - **macOS**（`IM-Mall.dmg`，Intel 和 Apple Silicon 通用）：打开 dmg，把应用拖进“应用程序”。第一次打开会提示无法验证开发者：在“应用程序”里右键应用选“打开”，再点“打开”；或到“系统设置 → 隐私与安全性”，在页面下方点“仍要打开”。仍提示“已损坏”时，终端执行 `xattr -cr "/Applications/IM Mall.app"`。
+          - **Linux**（`IM-Mall.AppImage`，x64）：先加执行权限再运行：`chmod +x IM-Mall.AppImage && ./IM-Mall.AppImage`。Ubuntu 22.04 及以上如果提示缺少 FUSE，安装 `libfuse2`（Ubuntu 24.04 为 `libfuse2t64`），或加参数 `--appimage-extract-and-run`。
+          EOF
+          gh release create "$GITHUB_REF_NAME" dist/* \
             --title "IM Mall 桌面端 ${GITHUB_REF_NAME#desktop-v}" \
-            --notes "Windows 安装包（未签名，首次运行 SmartScreen 提示“未知发布者”时点“仍要运行”）。连接线上后端 https://im.512800.xyz。"
+            --notes-file notes.md
