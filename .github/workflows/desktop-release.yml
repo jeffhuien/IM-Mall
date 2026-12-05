@@ -37,7 +37,7 @@ jobs:
       # 只装根目录与 desktop 及其依赖（web、api-client）。
       - run: pnpm install --frozen-lockfile --filter im-mall-platform --filter "@im-mall/desktop..."
 
-      # 先用 electron-vite 构建（后端地址 VITE_API_URL 写在 apps/desktop/package.json 的脚本里），再用 electron-builder 打包。
+      # 先用 electron-vite 构建（后端地址 VITE_API_URL 写在已提交的 apps/desktop/.env.production 里，各系统写法一致），再用 electron-builder 打包。
       # 版本号取 tag 去掉 desktop-v 前缀；手动触发没有 tag，用 0.0.0。
       - name: 构建安装包
         shell: bash
