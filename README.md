@@ -115,8 +115,8 @@ infra/local/mysql-init/    容器首次初始化时执行的 SQL（创建测试�
 4. 启动桌面端（可选，仓库根目录）：
 
    ~~~bash
-   # 先在 apps/server/.env 加上 CORS_ALLOWED_ORIGINS=http://localhost:5174 并重启 API
-   pnpm dev:desktop           # 打开 Electron 窗口；渲染进程开发服务器在 http://localhost:5174
+   # 先在 apps/server/.env 加上 CORS_ALLOWED_ORIGINS=http://127.0.0.1:5174 并重启 API
+   pnpm dev:desktop           # 打开 Electron 窗口；渲染进程开发服务器在 http://127.0.0.1:5174
    ~~~
 
    渲染进程与 API 不同源，直接访问后端地址，默认 http://127.0.0.1:8000；要连别的后端，复制 apps/desktop/.env.example 为 apps/desktop/.env 并修改 `VITE_API_URL`。正式构建（`pnpm build:desktop`）必须设置 `VITE_API_URL`。refresh token 由主进程用系统级加密（Electron safeStorage）保存在用户数据目录的 `refresh-token.bin`，重启应用后保持登录；Linux 没有密钥环（只能用 basic_text）时不落盘，只在本次运行内有效。可以和 Web 端同时运行，用两个账号互发消息。关闭窗口只会隐藏到系统托盘，要结束进程请用托盘菜单的“退出”；窗口不在前台时收到新消息会弹系统通知，未读总数显示在任务栏（Windows）或 Dock（macOS）角标上。

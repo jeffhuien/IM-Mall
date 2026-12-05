@@ -43,7 +43,7 @@ class Settings(BaseSettings):
     # 图形验证码开关（登录、发送注册邮箱验证码）；本地开发可在 .env 中设为 false。
     captcha_enabled: bool = True
 
-    # 允许跨域访问的来源（docs/PRD/02-多端规划.md 第 4 节），如桌面端渲染进程的 http://localhost:5174。
+    # 允许跨域访问的来源（docs/PRD/02-多端规划.md 第 4 节），如桌面端渲染进程的 http://127.0.0.1:5174。
     # 环境变量里用逗号分隔多个来源；REST 与 Socket.IO 握手都只放行这些来源和同源请求。
     # 为空时不开启 CORS：Web 端经同源代理访问，行为不变。
     cors_allowed_origins: Annotated[list[str], NoDecode] = []
