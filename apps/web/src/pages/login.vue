@@ -261,7 +261,7 @@ onMounted(async () => {
         </section>
 
         <p v-if="desktopDownloadUrl" class="text-center text-sm text-muted">
-          也可以用 Windows 桌面端：<el-link type="primary" :href="desktopDownloadUrl" download underline="never" class="!align-baseline !font-semibold">下载安装包</el-link>
+          也可以用 Windows 桌面端：<el-link type="primary" :href="desktopDownloadUrl" target="_blank" rel="noopener" underline="never" class="!align-baseline !font-semibold">下载安装包</el-link>
         </p>
       </div>
     </main>

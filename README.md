@@ -123,11 +123,12 @@ infra/local/mysql-init/    容器首次初始化时执行的 SQL（创建测试�
 
 ### 桌面端安装包
 
-Windows 安装包连接线上后端（https://im.512800.xyz），用户在 Web 登录页点“下载安装包”下载。不做自动更新和代码签名，Windows 第一次运行时 SmartScreen 会提示“未知发布者”，点“仍要运行”。
+Windows 安装包连接线上后端（https://im.512800.xyz），由 GitHub Actions 构建并发布到 GitHub Release；Web 登录页的“下载安装包”链接指向仓库的 [Releases 页面](https://github.com/jeffhuien/IM-Mall/releases/latest)。不做自动更新和代码签名，Windows 第一次运行时 SmartScreen 会提示“未知发布者”，点“仍要运行”。
 
-1. 打包：在仓库根目录执行 `pnpm --filter @im-mall/desktop dist:win`，输出 `apps/desktop/release/IM-Mall-Setup.exe`（配置见 `apps/desktop/electron-builder.yml`）。在 Windows 上可以直接打包；在 Linux 或 macOS 上，electron-builder 要用 Wine 运行一次安装程序来生成卸载程序，需要先装好 Wine。
+1. 发布：推送 `desktop-v*` tag（与部署用的 `v*` tag 分开），如 `git tag desktop-v0.1.0 && git push origin desktop-v0.1.0`。[desktop-release.yml](.github/workflows/desktop-release.yml) 在 Windows 上构建 `IM-Mall-Setup.exe` 并创建同名 Release。Actions 页面手动运行只上传构建产物，不发布。
 2. 后端放行安装版的来源：安装版经 `app://im-mall/` 加载页面（`apps/desktop/src/main/appProtocol.ts`），生产 `infra/prod/.env` 要有 `CORS_ALLOWED_ORIGINS=app://im-mall`，改完后重新部署或重启 api。
-3. 上传：把安装包复制到服务器的 `/root/IM-Mall/infra/prod/downloads/IM-Mall-Setup.exe`，Caddy 在 `/downloads/` 下提供（不进 git 和镜像）。第一次启用这个目录要用包含它的版本部署一次（`deploy.sh` 会重建 caddy 容器，挂载这个目录）。
+3. 本地打包：在 Windows 上 `pnpm --filter @im-mall/desktop dist:win`，输出 `apps/desktop/release/IM-Mall-Setup.exe`（配置见 `apps/desktop/electron-builder.yml`）；商城地址默认是本地的，要和线上一致时设置 `VITE_MALL_URL`。Linux 或 macOS 上打 Windows 包需要 Wine。
+4. 仓库是私有的时，只有有权限的账号能打开 Release 页面；要让演示站的访客下载，仓库（或至少这个 Release）需要公开。
 
 ### 演示账号
 

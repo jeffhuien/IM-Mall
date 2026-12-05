@@ -221,12 +221,12 @@ describe("登录页", () => {
     wrapper.unmount();
   });
 
-  it("Web 端显示 Windows 桌面端安装包的下载链接", async () => {
+  it("Web 端显示 Windows 桌面端安装包（GitHub Release）的下载链接", async () => {
     mocks.demoAccounts.mockRejectedValue(new Error("offline"));
     const wrapper = await mountPage(LoginPage, "/login");
 
     const link = wrapper.findAll("a").find(item => item.text() === "下载安装包")!;
-    expect(link.attributes("href")).toBe("/downloads/IM-Mall-Setup.exe");
+    expect(link.attributes("href")).toBe("https://github.com/jeffhuien/IM-Mall/releases/latest");
     wrapper.unmount();
   });
 });

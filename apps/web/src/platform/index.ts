@@ -15,8 +15,8 @@ export const realtimeEndpoint = { url: location.origin, path: "/api/socket.io" }
 const configuredMallUrl = import.meta.env.VITE_MALL_URL ?? "http://127.0.0.1:3000";
 export const mallUrl: string | null = configuredMallUrl.trim().replace(/\/+$/, "") || null;
 
-/** Windows 桌面端安装包的下载地址，登录页显示下载链接；文件由 Caddy 在 /downloads/ 下提供（infra/prod/caddy/Caddyfile）。 */
-export const desktopDownloadUrl: string | null = "/downloads/IM-Mall-Setup.exe";
+/** Windows 桌面端安装包的下载页：GitHub Release（由 .github/workflows/desktop-release.yml 构建并发布），登录页显示链接。 */
+export const desktopDownloadUrl: string | null = "https://github.com/jeffhuien/IM-Mall/releases/latest";
 
 const TOKEN_KEY = "im-mall.refresh_token";
 

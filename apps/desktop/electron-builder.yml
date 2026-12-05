@@ -15,6 +15,6 @@ win:
   target: nsis
   icon: resources/icon.png
 nsis:
-  # 文件名固定，Web 演示页的下载链接（/downloads/IM-Mall-Setup.exe）不随版本变化；版本号在安装程序的属性里。
+  # 文件名固定，GitHub Release 里的安装包始终叫 IM-Mall-Setup.exe；版本号在 Release 的 tag 和安装程序的属性里。
   artifactName: IM-Mall-Setup.exe
 publish: null
