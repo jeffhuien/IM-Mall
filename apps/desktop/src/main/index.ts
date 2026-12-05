@@ -150,6 +150,12 @@ app.whenReady().then(() => {
   // 开发时 F12 打开 DevTools，正式构建屏蔽 Ctrl/Cmd+R（见 @electron-toolkit/utils）。
   app.on("browser-window-created", (_, window) => {
     optimizer.watchWindowShortcuts(window);
+    // toolkit 只在开发时处理 F12；正式构建里补上，方便安装后排查问题。开发时不重复注册，否则一次按键会开了又关。
+    if (!is.dev) {
+      window.webContents.on("before-input-event", (_event, input) => {
+        if (input.type === "keyDown" && input.code === "F12") window.webContents.toggleDevTools();
+      });
+    }
   });
 
   if (!devServerUrl) serveRendererFromAppProtocol(join(__dirname, "../renderer"));
