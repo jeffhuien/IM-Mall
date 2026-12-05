@@ -38,7 +38,11 @@ const autoName = computed(() => {
   return names.length > 1 ? names.slice(0, 3).join("、") + (names.length > 3 ? "等" : "") : "";
 });
 // 去除首尾空白后按码点计，与服务端的规则一致
-const finalName = computed(() => Array.from(name.value.trim() || autoName.value).slice(0, GROUP_TITLE_MAX).join(""));
+const finalName = computed(() =>
+  Array.from(name.value.trim() || autoName.value)
+    .slice(0, GROUP_TITLE_MAX)
+    .join(""),
+);
 const canSubmit = computed(() => finalName.value.length >= 1);
 const hint = computed(() => (picked.value.length ? "群聊共 " + (picked.value.length + 1) + " 人" : "可以不选好友，只建一个人的群，以后再聊"));
 
@@ -96,7 +100,9 @@ onMounted(() => {
     <!-- ===== 2. 主体 ===== -->
     <main class="flex min-w-0 flex-1 flex-col">
       <header class="flex h-16 flex-none items-center gap-2 border-b px-3 md:px-6">
-        <a :href="backHref" class="icon-btn" aria-label="返回"><el-icon :size="20"><arrow-left></arrow-left></el-icon></a>
+        <a :href="backHref" class="icon-btn" aria-label="返回"
+          ><el-icon :size="20"><arrow-left></arrow-left></el-icon
+        ></a>
         <div class="flex min-w-0 flex-col">
           <h1 class="truncate text-[17px] font-semibold">发起群聊</h1>
           <p class="truncate text-xs text-subtle">从好友中选择成员，也可以只建一个人的群</p>
@@ -106,7 +112,9 @@ onMounted(() => {
       <!-- 完成 -->
       <div v-if="done" class="scroll-y flex flex-1 items-center justify-center px-4 py-10">
         <div class="flex w-full max-w-[440px] flex-col items-center gap-5 rounded-2xl bg-white px-6 py-10 text-center" role="status">
-          <span class="flex h-14 w-14 items-center justify-center rounded-full bg-emerald-50 text-success" aria-hidden="true"><el-icon :size="30"><circle-check-filled></circle-check-filled></el-icon></span>
+          <span class="flex h-14 w-14 items-center justify-center rounded-full bg-emerald-50 text-success" aria-hidden="true"
+            ><el-icon :size="30"><circle-check-filled></circle-check-filled></el-icon
+          ></span>
           <div class="flex flex-col gap-1.5">
             <p class="text-lg font-semibold">群聊已创建</p>
             <p class="text-sm text-muted">已通知其他成员，现在可以开始聊天了</p>
@@ -128,13 +136,12 @@ onMounted(() => {
       <!-- 选择成员 + 群资料 -->
       <div v-else class="scroll-y flex-1 px-3 py-4 md:px-6 md:py-6">
         <div class="mx-auto flex max-w-[1000px] flex-col gap-4 lg:flex-row lg:items-start">
-
           <!-- 左：好友 -->
           <section aria-labelledby="pick-title" class="flex min-w-0 flex-1 flex-col rounded-2xl bg-white lg:h-[calc(var(--win-h,100vh)_-_160px)] lg:max-h-[640px]">
             <div class="flex flex-col gap-3 border-b p-4">
               <div class="flex items-center justify-between">
                 <h2 id="pick-title" class="text-[15px] font-semibold">选择好友</h2>
-                <el-button link type="primary" :disabled="!filtered.length" @click="toggleAll">{{ allSelected ? '取消全选' : '全选' }}</el-button>
+                <el-button link type="primary" :disabled="!filtered.length" @click="toggleAll">{{ allSelected ? "取消全选" : "全选" }}</el-button>
               </div>
               <el-input v-model="keyword" placeholder="搜索好友昵称或用户名" :prefix-icon="icons.Search" clearable aria-label="搜索好友"></el-input>
             </div>
@@ -144,7 +151,9 @@ onMounted(() => {
                 <li v-for="f in filtered" :key="f.id" class="pick-row">
                   <el-checkbox :model-value="picked.includes(f.id)" @change="togglePick(f.id)">
                     <span class="flex items-center gap-3">
-                      <span class="flex h-10 w-10 flex-none items-center justify-center rounded-full text-sm font-bold" :class="avatarClassOf(f.id)" aria-hidden="true">{{ initialOfName(f.displayName) }}</span>
+                      <span class="flex h-10 w-10 flex-none items-center justify-center rounded-full text-sm font-bold" :class="avatarClassOf(f.id)" aria-hidden="true">{{
+                        initialOfName(f.displayName)
+                      }}</span>
                       <span class="flex min-w-0 flex-1 flex-col">
                         <span class="truncate text-[15px] font-medium text-ink">{{ f.displayName }}</span>
                         <span class="truncate text-xs text-subtle">@{{ f.username }}</span>
@@ -164,17 +173,29 @@ onMounted(() => {
           <section aria-labelledby="picked-title" class="flex w-full flex-col gap-4 lg:w-[400px] lg:flex-none">
             <div class="rounded-2xl bg-white p-4">
               <div class="flex items-center justify-between">
-                <h2 id="picked-title" class="text-[15px] font-semibold">已选择 <span class="text-primary-700">{{ picked.length }}</span> 人</h2>
+                <h2 id="picked-title" class="text-[15px] font-semibold">
+                  已选择 <span class="text-primary-700">{{ picked.length }}</span> 人
+                </h2>
                 <el-button v-if="picked.length" link type="primary" @click="picked = []">清空</el-button>
               </div>
               <ul class="mt-3 flex flex-wrap gap-2" aria-live="polite">
                 <li class="flex items-center gap-1.5 rounded-full bg-slate-100 py-1 pl-1 pr-3 text-[13px]">
-                  <span class="flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-bold" :class="avatarClassOf(user?.id ?? '')" aria-hidden="true">{{ initialOfName(user?.displayName ?? '') }}</span>{{ user?.displayName }}（我）
+                  <span class="flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-bold" :class="avatarClassOf(user?.id ?? '')" aria-hidden="true">{{
+                    initialOfName(user?.displayName ?? "")
+                  }}</span
+                  >{{ user?.displayName }}（我）
                 </li>
                 <li v-for="id in picked" :key="id" class="flex items-center gap-1.5 rounded-full bg-primary-50 py-1 pl-1 pr-1 text-[13px] text-primary-900">
-                  <span class="flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-bold" :class="avatarClassOf(id)" aria-hidden="true">{{ initialOfName(friendOf(id)?.displayName ?? '') }}</span>
+                  <span class="flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-bold" :class="avatarClassOf(id)" aria-hidden="true">{{
+                    initialOfName(friendOf(id)?.displayName ?? "")
+                  }}</span>
                   {{ friendOf(id)?.displayName }}
-                  <button type="button" class="flex h-6 w-6 items-center justify-center rounded-full text-primary-700 hover:bg-primary-100" :aria-label="'移除 ' + friendOf(id)?.displayName" @click="togglePick(id)">
+                  <button
+                    type="button"
+                    class="flex h-6 w-6 items-center justify-center rounded-full text-primary-700 hover:bg-primary-100"
+                    :aria-label="'移除 ' + friendOf(id)?.displayName"
+                    @click="togglePick(id)"
+                  >
                     <el-icon :size="12"><close></close></el-icon>
                   </button>
                 </li>
@@ -186,7 +207,9 @@ onMounted(() => {
             <div class="rounded-2xl bg-white p-4">
               <h2 class="mb-3 text-[15px] font-semibold">群资料</h2>
               <div class="mb-4 flex items-center gap-3">
-                <span class="flex h-14 w-14 flex-none items-center justify-center rounded-2xl bg-primary-600 text-xl font-bold text-white" aria-hidden="true">{{ initialOfName(finalName || '群') }}</span>
+                <span class="flex h-14 w-14 flex-none items-center justify-center rounded-2xl bg-primary-600 text-xl font-bold text-white" aria-hidden="true">{{
+                  initialOfName(finalName || "群")
+                }}</span>
                 <span class="text-xs text-subtle">使用群名称首字作为头像</span>
               </div>
               <el-form label-position="top" @submit.prevent="submit">

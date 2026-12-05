@@ -41,8 +41,7 @@ export const renameGroup = (conversationId: string, title: string) => patch<Conv
 export const addGroupMembers = async (conversationId: string, userIds: string[]) => (await post<Schemas["ListData_MemberOut_"]>(membersPath(conversationId), { userIds })).rows;
 
 /** 设置/取消管理员（role 为 admin、member）、转让群主（role 为 owner）、禁言或解除（muted）。 */
-export const updateGroupMember = (conversationId: string, userId: string, body: MemberUpdate) =>
-  patch<ConversationMember>(membersPath(conversationId) + "/" + encodeURIComponent(userId), body);
+export const updateGroupMember = (conversationId: string, userId: string, body: MemberUpdate) => patch<ConversationMember>(membersPath(conversationId) + "/" + encodeURIComponent(userId), body);
 
 /** 移除成员；userId 是自己时为退出群聊（群主须先转让，否则 409000）。 */
 export const removeGroupMember = (conversationId: string, userId: string) => del<null>(membersPath(conversationId) + "/" + encodeURIComponent(userId));

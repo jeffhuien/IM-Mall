@@ -62,7 +62,9 @@ describe("邀请 AI 助手进群", () => {
     expect(option?.textContent).toContain("AI 助手");
     option!.querySelector<HTMLInputElement>("input")!.click();
     await flushPromises();
-    Array.from(document.querySelectorAll("button")).find(b => b.textContent!.trim() === "邀请")!.click();
+    Array.from(document.querySelectorAll("button"))
+      .find(b => b.textContent!.trim() === "邀请")!
+      .click();
     await flushPromises();
     expect(api.addGroupMembers).toHaveBeenCalledWith("c1", [AI_ASSISTANT_ID]);
   });

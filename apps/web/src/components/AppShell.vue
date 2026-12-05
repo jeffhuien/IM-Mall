@@ -95,7 +95,12 @@ watch(focused, value => {
 
           <el-popover placement="right-end" :width="300" trigger="click">
             <template #reference>
-              <button type="button" aria-label="显示尺寸" title="显示尺寸" class="flex h-11 w-11 items-center justify-center rounded-xl text-primary-200 transition-colors hover:bg-white/10 hover:text-white">
+              <button
+                type="button"
+                aria-label="显示尺寸"
+                title="显示尺寸"
+                class="flex h-11 w-11 items-center justify-center rounded-xl text-primary-200 transition-colors hover:bg-white/10 hover:text-white"
+              >
                 <el-icon :size="22"><full-screen></full-screen></el-icon>
               </button>
             </template>

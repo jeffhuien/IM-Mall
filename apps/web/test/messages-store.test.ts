@@ -19,7 +19,19 @@ vi.mock("@im-mall/api-client", async importOriginal => ({
 const BOB = { id: "u-bob", username: "bob", displayName: "Bob", avatarUrl: null, isBot: false };
 
 function message(seq: number, clientMessageId = "cm" + seq): Message {
-  return { id: "m" + seq, conversationId: "c1", seq, sender: BOB, clientMessageId, type: "text", content: "消息 " + seq, file: null, createdAt: new Date(2026, 0, 1, 0, seq).toISOString(), recall: null, mentions: [] };
+  return {
+    id: "m" + seq,
+    conversationId: "c1",
+    seq,
+    sender: BOB,
+    clientMessageId,
+    type: "text",
+    content: "消息 " + seq,
+    file: null,
+    createdAt: new Date(2026, 0, 1, 0, seq).toISOString(),
+    recall: null,
+    mentions: [],
+  };
 }
 
 function page(seqs: number[], hasMore = false): MessagePage {
@@ -130,7 +142,21 @@ describe("发送", () => {
     const store = await openWith12();
     const conversations = useConversationsStore();
     conversations.conversations = [
-      { id: "c1", type: "direct", title: null, peer: BOB, memberCount: 2, lastSeq: 2, lastMessage: null, lastMessageAt: null, createdAt: "2026-01-01T00:00:00.000000Z", canSend: true, unreadCount: 0, myRole: "member", mentionedMe: false },
+      {
+        id: "c1",
+        type: "direct",
+        title: null,
+        peer: BOB,
+        memberCount: 2,
+        lastSeq: 2,
+        lastMessage: null,
+        lastMessageAt: null,
+        createdAt: "2026-01-01T00:00:00.000000Z",
+        canSend: true,
+        unreadCount: 0,
+        myRole: "member",
+        mentionedMe: false,
+      },
     ];
     vi.spyOn(useSocketStore(), "sendMessage").mockRejectedValue(new ApiError(403, ErrorCode.FORBIDDEN, "你们已不是好友，不能发送消息"));
 
@@ -160,7 +186,11 @@ describe("发送", () => {
   });
 });
 
-const ticket = (fileId: string) => ({ fileId, upload: { method: "PUT" as const, url: "https://storage.test/im-mall-files/tmp/" + fileId, headers: { "Content-Type": "image/png" } }, expiresAt: "2026-01-01T00:10:00.000000Z" });
+const ticket = (fileId: string) => ({
+  fileId,
+  upload: { method: "PUT" as const, url: "https://storage.test/im-mall-files/tmp/" + fileId, headers: { "Content-Type": "image/png" } },
+  expiresAt: "2026-01-01T00:10:00.000000Z",
+});
 const png = () => new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], "a.png", { type: "image/png" });
 
 describe("发送图片、文件", () => {

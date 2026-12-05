@@ -75,7 +75,18 @@ const isToday = (iso: string) => new Date(iso).toDateString() === new Date().toD
 </script>
 
 <script setup lang="ts">
-import { type ConversationDetail, type ConversationSummary, type FriendRequest, type FriendRequestStatus, getConversation, listDemoAccounts, listFriendRequests, type Relation, searchUsers, type UserSearchResult } from "@im-mall/api-client";
+import {
+  type ConversationDetail,
+  type ConversationSummary,
+  type FriendRequest,
+  type FriendRequestStatus,
+  getConversation,
+  listDemoAccounts,
+  listFriendRequests,
+  type Relation,
+  searchUsers,
+  type UserSearchResult,
+} from "@im-mall/api-client";
 
 type View = "friend" | "group" | "requests" | "add" | null;
 type RelationView = "self" | "friend" | "incoming" | "sent" | "none";
@@ -161,9 +172,7 @@ const friendGroups = computed(() => {
   const names = [...groupNames.value, BLOCKED];
   return names
     .map(name => {
-      const items = filteredFriends.value
-        .filter(f => f.group === name)
-        .toSorted((a, b) => Number(isOnline(b.id)) - Number(isOnline(a.id)) || users[a.id]!.name.localeCompare(users[b.id]!.name));
+      const items = filteredFriends.value.filter(f => f.group === name).toSorted((a, b) => Number(isOnline(b.id)) - Number(isOnline(a.id)) || users[a.id]!.name.localeCompare(users[b.id]!.name));
       return { name, items, blocked: name === BLOCKED, onlineCount: items.filter(f => isOnline(f.id)).length, open: openGroups.value.includes(name) || !!listKeyword.value };
     })
     .filter(g => !(g.blocked && !g.items.length) && !(listKeyword.value && !g.items.length));
@@ -486,8 +495,7 @@ onMounted(() => {
 <template>
   <div class="contents page-friends">
     <!-- ===== 2. 联系人列表 ===== -->
-    <section aria-labelledby="contacts-title" class="w-full flex-none flex-col border-r bg-white md:flex md:w-[300px] xl:w-[320px]"
-             :class="mobileDetail ? 'hidden' : 'flex'">
+    <section aria-labelledby="contacts-title" class="w-full flex-none flex-col border-r bg-white md:flex md:w-[300px] xl:w-[320px]" :class="mobileDetail ? 'hidden' : 'flex'">
       <header class="flex flex-col gap-3 px-3 pb-2 pt-4">
         <h1 id="contacts-title" class="sr-only">联系人</h1>
         <div class="flex items-center gap-2">
@@ -506,16 +514,35 @@ onMounted(() => {
 
       <!-- 入口：新的朋友、添加好友 -->
       <div class="flex flex-col px-2">
-        <button type="button" @click="select('requests')" :aria-current="view === 'requests' ? 'true' : undefined"
-                class="flex items-center gap-3 rounded-xl px-2 py-2.5 text-left transition-colors" :class="view === 'requests' ? 'bg-primary-50' : 'hover:bg-slate-100'">
-          <span class="flex h-11 w-11 flex-none items-center justify-center rounded-full bg-primary-600 text-white" aria-hidden="true"><el-icon :size="20"><user-filled></user-filled></el-icon></span>
+        <button
+          type="button"
+          @click="select('requests')"
+          :aria-current="view === 'requests' ? 'true' : undefined"
+          class="flex items-center gap-3 rounded-xl px-2 py-2.5 text-left transition-colors"
+          :class="view === 'requests' ? 'bg-primary-50' : 'hover:bg-slate-100'"
+        >
+          <span class="flex h-11 w-11 flex-none items-center justify-center rounded-full bg-primary-600 text-white" aria-hidden="true"
+            ><el-icon :size="20"><user-filled></user-filled></el-icon
+          ></span>
           <span class="flex-1 text-[15px] font-medium">新的朋友</span>
-          <span v-if="pendingCount" class="flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-danger px-1.5 text-[11px] font-semibold text-white" :aria-label="pendingCount + ' 条待处理申请'">{{ pendingCount }}</span>
+          <span
+            v-if="pendingCount"
+            class="flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-danger px-1.5 text-[11px] font-semibold text-white"
+            :aria-label="pendingCount + ' 条待处理申请'"
+            >{{ pendingCount }}</span
+          >
           <el-icon class="text-subtle"><arrow-right></arrow-right></el-icon>
         </button>
-        <button type="button" @click="select('add')" :aria-current="view === 'add' ? 'true' : undefined"
-                class="flex items-center gap-3 rounded-xl px-2 py-2.5 text-left transition-colors" :class="view === 'add' ? 'bg-primary-50' : 'hover:bg-slate-100'">
-          <span class="flex h-11 w-11 flex-none items-center justify-center rounded-full bg-emerald-600 text-white" aria-hidden="true"><el-icon :size="20"><plus></plus></el-icon></span>
+        <button
+          type="button"
+          @click="select('add')"
+          :aria-current="view === 'add' ? 'true' : undefined"
+          class="flex items-center gap-3 rounded-xl px-2 py-2.5 text-left transition-colors"
+          :class="view === 'add' ? 'bg-primary-50' : 'hover:bg-slate-100'"
+        >
+          <span class="flex h-11 w-11 flex-none items-center justify-center rounded-full bg-emerald-600 text-white" aria-hidden="true"
+            ><el-icon :size="20"><plus></plus></el-icon
+          ></span>
           <span class="flex-1 text-[15px] font-medium">添加好友</span>
           <el-icon class="text-subtle"><arrow-right></arrow-right></el-icon>
         </button>
@@ -558,18 +585,32 @@ onMounted(() => {
         </div>
         <template v-else>
           <div v-for="g in friendGroups" :key="g.name">
-            <button type="button" class="flex w-full items-center gap-1.5 px-3 py-2 text-left text-[13px] text-muted hover:bg-slate-50" :aria-expanded="g.open ? 'true' : 'false'" @click="toggleGroup(g.name)">
+            <button
+              type="button"
+              class="flex w-full items-center gap-1.5 px-3 py-2 text-left text-[13px] text-muted hover:bg-slate-50"
+              :aria-expanded="g.open ? 'true' : 'false'"
+              @click="toggleGroup(g.name)"
+            >
               <el-icon class="transition-transform" :class="g.open ? 'rotate-90' : ''" aria-hidden="true"><arrow-right></arrow-right></el-icon>
               <span class="flex-1 font-medium">{{ g.name }}</span>
-              <span class="text-xs text-subtle">{{ g.blocked ? g.items.length : g.onlineCount + '/' + g.items.length }}</span>
+              <span class="text-xs text-subtle">{{ g.blocked ? g.items.length : g.onlineCount + "/" + g.items.length }}</span>
             </button>
             <ul v-if="g.open">
               <li v-for="f in g.items" :key="f.id">
-                <button type="button" @click="select('friend', f.id)" :aria-current="view === 'friend' && selectedId === f.id ? 'true' : undefined"
-                        class="flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors"
-                        :class="view === 'friend' && selectedId === f.id ? 'bg-primary-50' : 'hover:bg-slate-100'">
+                <button
+                  type="button"
+                  @click="select('friend', f.id)"
+                  :aria-current="view === 'friend' && selectedId === f.id ? 'true' : undefined"
+                  class="flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors"
+                  :class="view === 'friend' && selectedId === f.id ? 'bg-primary-50' : 'hover:bg-slate-100'"
+                >
                   <span class="relative flex-none">
-                    <span class="flex h-10 w-10 items-center justify-center overflow-hidden rounded-full text-sm font-bold" :class="[users[f.id].avatar, f.group === BLOCKED ? 'opacity-50' : '']" aria-hidden="true"><img v-if="users[f.id]?.photo" :src="users[f.id]?.photo ?? undefined" alt="" class="h-full w-full object-cover" /><template v-else>{{ initialOf(f.id) }}</template></span>
+                    <span
+                      class="flex h-10 w-10 items-center justify-center overflow-hidden rounded-full text-sm font-bold"
+                      :class="[users[f.id].avatar, f.group === BLOCKED ? 'opacity-50' : '']"
+                      aria-hidden="true"
+                      ><img v-if="users[f.id]?.photo" :src="users[f.id]?.photo ?? undefined" alt="" class="h-full w-full object-cover" /><template v-else>{{ initialOf(f.id) }}</template></span
+                    >
                     <span v-if="isOnline(f.id) && f.group !== BLOCKED" class="absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-white bg-emerald-500" aria-hidden="true"></span>
                   </span>
                   <span class="flex min-w-0 flex-1 flex-col">
@@ -578,7 +619,7 @@ onMounted(() => {
                     </span>
                     <span class="truncate text-xs text-subtle">
                       <template v-if="f.group === BLOCKED">已加入黑名单</template>
-                      <template v-else>[{{ isOnline(f.id) ? '在线' : '离线' }}] {{ users[f.id].sign || '这个人很懒，什么都没写' }}</template>
+                      <template v-else>[{{ isOnline(f.id) ? "在线" : "离线" }}] {{ users[f.id].sign || "这个人很懒，什么都没写" }}</template>
                     </span>
                   </span>
                 </button>
@@ -593,9 +634,13 @@ onMounted(() => {
       <!-- 群聊 -->
       <ul v-else class="scroll-y flex-1 pb-3 pt-2" role="tabpanel" aria-label="群聊">
         <li v-for="g in filteredGroups" :key="g.id">
-          <button type="button" @click="select('group', g.id)" :aria-current="view === 'group' && selectedId === g.id ? 'true' : undefined"
-                  class="flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors"
-                  :class="view === 'group' && selectedId === g.id ? 'bg-primary-50' : 'hover:bg-slate-100'">
+          <button
+            type="button"
+            @click="select('group', g.id)"
+            :aria-current="view === 'group' && selectedId === g.id ? 'true' : undefined"
+            class="flex w-full items-center gap-3 px-4 py-2.5 text-left transition-colors"
+            :class="view === 'group' && selectedId === g.id ? 'bg-primary-50' : 'hover:bg-slate-100'"
+          >
             <span class="flex h-10 w-10 flex-none items-center justify-center rounded-xl bg-primary-600 text-sm font-bold text-white" aria-hidden="true">{{ groupName(g).charAt(0) }}</span>
             <span class="flex min-w-0 flex-1 flex-col">
               <span class="truncate text-[15px] font-medium">{{ groupName(g) }}</span>
@@ -619,27 +664,39 @@ onMounted(() => {
       </header>
 
       <div class="scroll-y flex-1 px-4 py-6 md:px-8">
-
         <!-- 好友资料 -->
         <div v-if="view === 'friend' && selectedFriend" class="mx-auto flex max-w-[600px] flex-col gap-4">
           <el-alert v-if="selectedFriend.group === BLOCKED" type="warning" :closable="false" show-icon title="已加入黑名单：你不会收到对方的消息和好友申请。"></el-alert>
 
           <div class="flex flex-col items-center gap-4 rounded-2xl bg-white px-6 py-7 text-center sm:flex-row sm:text-left">
             <span class="relative flex-none">
-              <span class="flex h-20 w-20 items-center justify-center overflow-hidden rounded-full text-2xl font-bold" :class="users[selectedId].avatar" aria-hidden="true"><img v-if="users[selectedId]?.photo" :src="users[selectedId]?.photo ?? undefined" alt="" class="h-full w-full object-cover" /><template v-else>{{ initialOf(selectedId) }}</template></span>
-              <span v-if="isOnline(selectedId) && selectedFriend.group !== BLOCKED" class="absolute bottom-1 right-1 h-4 w-4 rounded-full border-[3px] border-white bg-emerald-500" aria-hidden="true"></span>
+              <span class="flex h-20 w-20 items-center justify-center overflow-hidden rounded-full text-2xl font-bold" :class="users[selectedId].avatar" aria-hidden="true"
+                ><img v-if="users[selectedId]?.photo" :src="users[selectedId]?.photo ?? undefined" alt="" class="h-full w-full object-cover" /><template v-else>{{
+                  initialOf(selectedId)
+                }}</template></span
+              >
+              <span
+                v-if="isOnline(selectedId) && selectedFriend.group !== BLOCKED"
+                class="absolute bottom-1 right-1 h-4 w-4 rounded-full border-[3px] border-white bg-emerald-500"
+                aria-hidden="true"
+              ></span>
             </span>
             <div class="flex min-w-0 flex-1 flex-col gap-1">
               <p class="truncate font-display text-xl font-semibold">{{ selectedFriend.remark || users[selectedId].name }}</p>
               <p class="text-sm text-subtle">
-                <span v-if="selectedFriend.remark">昵称：{{ users[selectedId].name }} · </span>@{{ users[selectedId].username }} · {{ isOnline(selectedId) ? '在线' : '离线' }}
+                <span v-if="selectedFriend.remark">昵称：{{ users[selectedId].name }} · </span>@{{ users[selectedId].username }} · {{ isOnline(selectedId) ? "在线" : "离线" }}
               </p>
-              <p class="text-sm text-muted">{{ users[selectedId].sign || '这个人很懒，什么都没写' }}</p>
+              <p class="text-sm text-muted">{{ users[selectedId].sign || "这个人很懒，什么都没写" }}</p>
             </div>
           </div>
 
           <div v-if="selectedFriend.group !== BLOCKED" class="grid grid-cols-3 gap-3">
-            <button type="button" :disabled="opening" class="flex flex-col items-center gap-1.5 rounded-2xl bg-primary-600 py-3.5 text-sm font-semibold text-white transition-colors hover:bg-primary-700 disabled:opacity-60" @click="messageFriend(selectedId)">
+            <button
+              type="button"
+              :disabled="opening"
+              class="flex flex-col items-center gap-1.5 rounded-2xl bg-primary-600 py-3.5 text-sm font-semibold text-white transition-colors hover:bg-primary-700 disabled:opacity-60"
+              @click="messageFriend(selectedId)"
+            >
               <el-icon :size="22"><chat-dot-round></chat-dot-round></el-icon>发消息
             </button>
             <a href="/" class="flex flex-col items-center gap-1.5 rounded-2xl bg-white py-3.5 text-sm font-medium text-ink transition-colors hover:bg-slate-50">
@@ -663,18 +720,39 @@ onMounted(() => {
                 </el-select>
               </dd>
             </div>
-            <div class="info-row"><dt>来源</dt><dd class="text-muted">{{ selectedFriend.source }}</dd></div>
-            <div class="info-row"><dt>成为好友</dt><dd class="text-muted">{{ selectedFriend.since }}</dd></div>
+            <div class="info-row">
+              <dt>来源</dt>
+              <dd class="text-muted">{{ selectedFriend.source }}</dd>
+            </div>
+            <div class="info-row">
+              <dt>成为好友</dt>
+              <dd class="text-muted">{{ selectedFriend.since }}</dd>
+            </div>
           </dl>
 
           <div class="overflow-hidden rounded-2xl bg-white">
-            <el-popconfirm v-if="selectedFriend.group !== BLOCKED" title="加入黑名单后将不再收到对方的消息，确定？" confirm-button-text="加入" cancel-button-text="取消" confirm-button-type="danger" width="260" @confirm="block">
+            <el-popconfirm
+              v-if="selectedFriend.group !== BLOCKED"
+              title="加入黑名单后将不再收到对方的消息，确定？"
+              confirm-button-text="加入"
+              cancel-button-text="取消"
+              confirm-button-type="danger"
+              width="260"
+              @confirm="block"
+            >
               <template #reference>
                 <button type="button" class="info-row w-full text-left text-danger hover:bg-slate-50">加入黑名单</button>
               </template>
             </el-popconfirm>
             <button v-else type="button" class="info-row w-full text-left text-primary-700 hover:bg-slate-50" @click="unblock">移出黑名单</button>
-            <el-popconfirm title="删除后双方将解除好友关系，已有私聊仅可查看历史，确定删除？" confirm-button-text="删除" cancel-button-text="取消" confirm-button-type="danger" width="280" @confirm="removeFriend">
+            <el-popconfirm
+              title="删除后双方将解除好友关系，已有私聊仅可查看历史，确定删除？"
+              confirm-button-text="删除"
+              cancel-button-text="取消"
+              confirm-button-type="danger"
+              width="280"
+              @confirm="removeFriend"
+            >
               <template #reference>
                 <button type="button" class="info-row w-full text-left text-danger hover:bg-slate-50">删除好友</button>
               </template>
@@ -685,7 +763,9 @@ onMounted(() => {
         <!-- 群聊资料 -->
         <div v-else-if="view === 'group' && selectedGroup" class="mx-auto flex max-w-[600px] flex-col gap-4">
           <div class="flex flex-col items-center gap-4 rounded-2xl bg-white px-6 py-7 text-center sm:flex-row sm:text-left">
-            <span class="flex h-20 w-20 flex-none items-center justify-center rounded-3xl bg-primary-600 text-2xl font-bold text-white" aria-hidden="true">{{ groupName(selectedGroup).charAt(0) }}</span>
+            <span class="flex h-20 w-20 flex-none items-center justify-center rounded-3xl bg-primary-600 text-2xl font-bold text-white" aria-hidden="true">{{
+              groupName(selectedGroup).charAt(0)
+            }}</span>
             <div class="flex min-w-0 flex-1 flex-col gap-1">
               <p class="truncate font-display text-xl font-semibold">{{ groupName(selectedGroup) }}</p>
               <p class="text-sm text-subtle">{{ selectedGroup.memberCount }} 名成员</p>
@@ -698,7 +778,9 @@ onMounted(() => {
             <p class="text-[15px] font-semibold">群成员</p>
             <ul v-if="groupDetail" class="mt-3 grid grid-cols-4 gap-x-2 gap-y-3 sm:grid-cols-6">
               <li v-for="m in groupDetail.members" :key="m.id" class="flex min-w-0 flex-col items-center gap-1">
-                <span class="flex h-11 w-11 items-center justify-center overflow-hidden rounded-full text-sm font-bold" :class="users[m.id]?.avatar" aria-hidden="true"><img v-if="users[m.id]?.photo" :src="users[m.id]?.photo ?? undefined" alt="" class="h-full w-full object-cover" /><template v-else>{{ initialOf(m.id) }}</template></span>
+                <span class="flex h-11 w-11 items-center justify-center overflow-hidden rounded-full text-sm font-bold" :class="users[m.id]?.avatar" aria-hidden="true"
+                  ><img v-if="users[m.id]?.photo" :src="users[m.id]?.photo ?? undefined" alt="" class="h-full w-full object-cover" /><template v-else>{{ initialOf(m.id) }}</template></span
+                >
                 <span class="w-full truncate text-center text-xs text-muted">{{ users[m.id]?.name }}</span>
               </li>
             </ul>
@@ -709,21 +791,24 @@ onMounted(() => {
         <!-- 新的朋友 -->
         <div v-else-if="view === 'requests'" class="mx-auto flex max-w-[640px] flex-col gap-4">
           <div class="flex items-center justify-between gap-3">
-            <p class="px-1 text-[13px] font-medium text-subtle">{{ pendingCount ? pendingCount + ' 条待处理' : '好友申请' }}</p>
+            <p class="px-1 text-[13px] font-medium text-subtle">{{ pendingCount ? pendingCount + " 条待处理" : "好友申请" }}</p>
             <el-button type="primary" plain :icon="icons.Plus" @click="select('add')">添加好友</el-button>
           </div>
 
           <ul v-if="reqList.length" data-test="request-list" class="overflow-hidden rounded-2xl bg-white">
             <!-- 一行一条：右侧是状态文字（灰色，被拒绝为红色）和可点的操作 -->
             <li v-for="r in reqList" :key="r.id" class="flex items-center gap-3 px-4 py-3">
-              <span class="flex h-10 w-10 flex-none items-center justify-center overflow-hidden rounded-full text-sm font-bold" :class="users[r.user].avatar" aria-hidden="true"><img v-if="users[r.user]?.photo" :src="users[r.user]?.photo ?? undefined" alt="" class="h-full w-full object-cover" /><template v-else>{{ initialOf(r.user) }}</template></span>
+              <span class="flex h-10 w-10 flex-none items-center justify-center overflow-hidden rounded-full text-sm font-bold" :class="users[r.user].avatar" aria-hidden="true"
+                ><img v-if="users[r.user]?.photo" :src="users[r.user]?.photo ?? undefined" alt="" class="h-full w-full object-cover" /><template v-else>{{ initialOf(r.user) }}</template></span
+              >
               <div class="flex min-w-0 flex-1 flex-col gap-0.5">
                 <p class="flex min-w-0 items-center gap-2">
                   <span class="truncate text-sm font-semibold">{{ users[r.user].name }}</span>
                   <span class="flex-none text-xs text-subtle">@{{ users[r.user].username }} · {{ r.time }}</span>
                 </p>
                 <p class="line-clamp-2 text-xs leading-relaxed text-muted" :title="r.message || undefined">
-                  {{ r.dir === 'received' ? '请求添加你为好友' : '你请求添加对方为好友' }}<span v-if="r.via"> · 来自{{ r.via }}</span><template v-if="r.message">：“{{ r.message }}”</template>
+                  {{ r.dir === "received" ? "请求添加你为好友" : "你请求添加对方为好友" }}<span v-if="r.via"> · 来自{{ r.via }}</span
+                  ><template v-if="r.message">：“{{ r.message }}”</template>
                 </p>
               </div>
               <div v-if="r.status === 'pending' && r.dir === 'received'" class="flex flex-none items-center">
@@ -734,7 +819,11 @@ onMounted(() => {
                 <span class="whitespace-nowrap text-xs" :class="statusOf(r).danger ? 'text-danger' : 'text-subtle'">{{ statusOf(r).label }}</span>
                 <!-- 被拒绝的发出申请：“重新申请”收在更多菜单里（点击打开，触屏和键盘都能用） -->
                 <el-dropdown v-if="r.status === 'rejected' && r.dir === 'sent'" trigger="click" placement="bottom-end" @command="openAdd(r.user)">
-                  <button type="button" class="flex h-7 w-7 items-center justify-center rounded-md text-subtle transition-colors hover:bg-slate-100 hover:text-ink" :aria-label="'更多操作：' + users[r.user].name">
+                  <button
+                    type="button"
+                    class="flex h-7 w-7 items-center justify-center rounded-md text-subtle transition-colors hover:bg-slate-100 hover:text-ink"
+                    :aria-label="'更多操作：' + users[r.user].name"
+                  >
                     <el-icon><more-filled></more-filled></el-icon>
                   </button>
                   <template #dropdown>
@@ -753,8 +842,16 @@ onMounted(() => {
         <div v-else-if="view === 'add'" class="mx-auto flex max-w-[640px] flex-col gap-4">
           <form class="flex flex-col gap-3 rounded-2xl bg-white p-4" @submit.prevent="doSearch" role="search">
             <div class="flex gap-2">
-              <el-input v-model="searchText" size="large" maxlength="32" clearable :prefix-icon="icons.Search" aria-label="查找关键词"
-                        placeholder="输入昵称或完整用户名，例如 Mia / mia" class="flex-1"></el-input>
+              <el-input
+                v-model="searchText"
+                size="large"
+                maxlength="32"
+                clearable
+                :prefix-icon="icons.Search"
+                aria-label="查找关键词"
+                placeholder="输入昵称或完整用户名，例如 Mia / mia"
+                class="flex-1"
+              ></el-input>
               <el-button type="primary" size="large" native-type="submit" :loading="searching">查找</el-button>
             </div>
             <p v-if="searchError" class="text-[13px] text-danger">{{ searchError }}</p>
@@ -768,10 +865,14 @@ onMounted(() => {
             </div>
             <ul v-if="searchResults.length" data-test="search-results" class="overflow-hidden rounded-2xl bg-white">
               <li v-for="u in searchResults" :key="u.id" class="flex items-center gap-3 border-b px-4 py-3 last:border-b-0">
-                <span class="flex h-11 w-11 flex-none items-center justify-center overflow-hidden rounded-full text-sm font-bold" :class="users[u.id].avatar" aria-hidden="true"><img v-if="users[u.id]?.photo" :src="users[u.id]?.photo ?? undefined" alt="" class="h-full w-full object-cover" /><template v-else>{{ initialOf(u.id) }}</template></span>
+                <span class="flex h-11 w-11 flex-none items-center justify-center overflow-hidden rounded-full text-sm font-bold" :class="users[u.id].avatar" aria-hidden="true"
+                  ><img v-if="users[u.id]?.photo" :src="users[u.id]?.photo ?? undefined" alt="" class="h-full w-full object-cover" /><template v-else>{{ initialOf(u.id) }}</template></span
+                >
                 <span class="flex min-w-0 flex-1 flex-col">
                   <span class="truncate text-[15px] font-medium">{{ users[u.id].name }}</span>
-                  <span class="truncate text-xs text-subtle">@{{ users[u.id].username }}<span v-if="u.mutual"> · {{ u.mutual }}</span></span>
+                  <span class="truncate text-xs text-subtle"
+                    >@{{ users[u.id].username }}<span v-if="u.mutual"> · {{ u.mutual }}</span></span
+                  >
                 </span>
                 <el-button v-if="u.relation === 'self'" disabled>这是你自己</el-button>
                 <el-button v-else-if="u.relation === 'friend'" @click="select('friend', u.id)">查看资料</el-button>
@@ -781,7 +882,15 @@ onMounted(() => {
               </li>
             </ul>
             <el-empty v-else :image-size="88" :description="'没有昵称包含“' + lastQuery + '”或用户名为“' + lastQuery + '”的用户'"></el-empty>
-            <el-pagination v-if="searchTotal > pageSize" v-model:current-page="page" :page-size="pageSize" :total="searchTotal" layout="prev, pager, next" background class="justify-center"></el-pagination>
+            <el-pagination
+              v-if="searchTotal > pageSize"
+              v-model:current-page="page"
+              :page-size="pageSize"
+              :total="searchTotal"
+              layout="prev, pager, next"
+              background
+              class="justify-center"
+            ></el-pagination>
           </template>
 
           <!-- 可能认识的人 -->
@@ -789,7 +898,9 @@ onMounted(() => {
             <p class="px-1 text-[13px] font-medium text-subtle">可能认识的人</p>
             <ul class="grid gap-3 sm:grid-cols-2">
               <li v-for="u in recommends" :key="u.id" class="flex items-center gap-3 rounded-2xl bg-white p-4">
-                <span class="flex h-11 w-11 flex-none items-center justify-center overflow-hidden rounded-full text-sm font-bold" :class="users[u.id].avatar" aria-hidden="true"><img v-if="users[u.id]?.photo" :src="users[u.id]?.photo ?? undefined" alt="" class="h-full w-full object-cover" /><template v-else>{{ initialOf(u.id) }}</template></span>
+                <span class="flex h-11 w-11 flex-none items-center justify-center overflow-hidden rounded-full text-sm font-bold" :class="users[u.id].avatar" aria-hidden="true"
+                  ><img v-if="users[u.id]?.photo" :src="users[u.id]?.photo ?? undefined" alt="" class="h-full w-full object-cover" /><template v-else>{{ initialOf(u.id) }}</template></span
+                >
                 <span class="flex min-w-0 flex-1 flex-col">
                   <span class="truncate text-[15px] font-medium">{{ users[u.id].name }}</span>
                   <span class="truncate text-xs text-subtle">{{ u.reason }}</span>
@@ -812,8 +923,7 @@ onMounted(() => {
 
     <!-- ===== 添加好友弹窗：覆盖应用窗口 ===== -->
     <transition name="fade">
-      <add-friend-dialog v-if="addTargetUser" :target="addTargetUser" :avatar-class="users[addTargetUser.id]!.avatar"
-                         @close="addTarget = null" @sent="onRequestSent" @failed="onRequestFailed">
+      <add-friend-dialog v-if="addTargetUser" :target="addTargetUser" :avatar-class="users[addTargetUser.id]!.avatar" @close="addTarget = null" @sent="onRequestSent" @failed="onRequestFailed">
         <el-form-item label="备注名">
           <el-input v-model="addForm.remark" maxlength="32" placeholder="选填"></el-input>
         </el-form-item>

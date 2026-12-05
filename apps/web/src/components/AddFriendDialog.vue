@@ -36,10 +36,18 @@ async function submit() {
 
 <template>
   <div class="absolute inset-0 z-40 flex items-center justify-center bg-slate-900/40 p-4" @click.self="emit('close')" @keydown.esc="emit('close')">
-    <form role="dialog" aria-modal="true" aria-labelledby="add-title" class="flex w-full max-w-[440px] flex-col gap-5 rounded-2xl bg-white p-6 shadow-[0_24px_64px_rgba(15,23,42,.2)]" @submit.prevent="submit">
+    <form
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="add-title"
+      class="flex w-full max-w-[440px] flex-col gap-5 rounded-2xl bg-white p-6 shadow-[0_24px_64px_rgba(15,23,42,.2)]"
+      @submit.prevent="submit"
+    >
       <div class="flex items-start justify-between gap-3">
         <h3 id="add-title" class="text-lg font-semibold">添加好友</h3>
-        <button type="button" class="icon-btn -mr-2 -mt-2" aria-label="关闭" @click="emit('close')"><el-icon :size="18"><close></close></el-icon></button>
+        <button type="button" class="icon-btn -mr-2 -mt-2" aria-label="关闭" @click="emit('close')">
+          <el-icon :size="18"><close></close></el-icon>
+        </button>
       </div>
       <div class="flex items-center gap-3 rounded-xl bg-slate-50 p-3">
         <span class="flex h-11 w-11 flex-none items-center justify-center rounded-full text-sm font-bold" :class="avatarClass" aria-hidden="true">{{ initialOfName(target.displayName) }}</span>

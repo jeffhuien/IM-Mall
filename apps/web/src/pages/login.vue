@@ -37,9 +37,7 @@ const rules: FormRules<typeof form> = {
 const AVATARS = ["bg-primary-100 text-primary-800", "bg-teal-100 text-teal-800", "bg-amber-100 text-amber-800", "bg-violet-100 text-violet-800"];
 const NOTES: Record<string, string> = { alice: "已有好友", bob: "已有好友", carol: "已有好友", dave: "暂无好友" };
 const demo = ref<DemoAccounts | null>(null);
-const demos = computed(() =>
-  (demo.value?.rows ?? []).map((row, i) => ({ id: row.username, name: row.displayName, note: NOTES[row.username] ?? "演示账号", avatar: AVATARS[i % AVATARS.length] })),
-);
+const demos = computed(() => (demo.value?.rows ?? []).map((row, i) => ({ id: row.username, name: row.displayName, note: NOTES[row.username] ?? "演示账号", avatar: AVATARS[i % AVATARS.length] })));
 
 watch(
   () => form.captcha,
@@ -198,7 +196,14 @@ onMounted(async () => {
         <div v-if="alert.title" ref="alertRef" tabindex="-1">
           <el-alert :type="alert.type" :closable="false" show-icon>
             <template #title>
-              {{ alert.title }}<el-link v-if="alert.link" type="danger" :href="'/register' + (route.query.redirect ? '?redirect=' + encodeURIComponent(String(route.query.redirect)) : '')" class="!align-baseline !font-semibold">注册新账号</el-link>
+              {{ alert.title
+              }}<el-link
+                v-if="alert.link"
+                type="danger"
+                :href="'/register' + (route.query.redirect ? '?redirect=' + encodeURIComponent(String(route.query.redirect)) : '')"
+                class="!align-baseline !font-semibold"
+                >注册新账号</el-link
+              >
             </template>
           </el-alert>
         </div>
@@ -231,7 +236,13 @@ onMounted(async () => {
 
           <el-button type="primary" native-type="submit" size="large" :loading="loading" class="mt-1.5 w-full">{{ loading ? "登录中…" : "登录" }}</el-button>
           <p class="mt-4 text-center text-sm text-muted">
-            还没有账号？<el-link type="primary" :href="'/register' + (route.query.redirect ? '?redirect=' + encodeURIComponent(String(route.query.redirect)) : '')" underline="never" class="!align-baseline !font-semibold">注册</el-link>
+            还没有账号？<el-link
+              type="primary"
+              :href="'/register' + (route.query.redirect ? '?redirect=' + encodeURIComponent(String(route.query.redirect)) : '')"
+              underline="never"
+              class="!align-baseline !font-semibold"
+              >注册</el-link
+            >
           </p>
         </el-form>
 
@@ -256,7 +267,8 @@ onMounted(async () => {
             </button>
           </div>
           <p class="text-[13px] leading-relaxed text-subtle">
-            演示账号初始密码均为 <code class="rounded-md bg-primary-50 px-1.5 py-0.5 font-mono text-xs text-primary-800">{{ demo?.password }}</code>，填入后输入图形验证码即可登录。
+            演示账号初始密码均为 <code class="rounded-md bg-primary-50 px-1.5 py-0.5 font-mono text-xs text-primary-800">{{ demo?.password }}</code
+            >，填入后输入图形验证码即可登录。
           </p>
         </section>
 

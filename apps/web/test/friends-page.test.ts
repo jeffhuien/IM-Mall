@@ -194,7 +194,9 @@ describe("联系人页：新的朋友", () => {
     // “重新申请”收在更多菜单里
     document.querySelector<HTMLButtonElement>('[aria-label="更多操作：Bob"]')!.click();
     await settle();
-    Array.from(document.querySelectorAll<HTMLElement>(".el-dropdown-menu__item")).find(item => item.textContent!.trim() === "重新申请")!.click();
+    Array.from(document.querySelectorAll<HTMLElement>(".el-dropdown-menu__item"))
+      .find(item => item.textContent!.trim() === "重新申请")!
+      .click();
     await settle();
     const dialog = document.querySelector('[role="dialog"]')!;
     expect(dialog.textContent).toContain("@bob");
@@ -291,7 +293,10 @@ describe("联系人页：群聊", () => {
     };
     const direct = { ...group, id: "conv-d", type: "direct" as const, title: null, peer: bob, lastSeq: 1 };
     mocks.api.listConversations.mockResolvedValue([group, direct]);
-    mocks.api.getConversation.mockResolvedValue({ ...group, creatorId: ALICE.id, members: [
+    mocks.api.getConversation.mockResolvedValue({
+      ...group,
+      creatorId: ALICE.id,
+      members: [
         { ...ALICE, role: "owner" as const, muted: false, joinedAt: T },
         { ...bob, role: "member" as const, muted: false, joinedAt: T },
       ],

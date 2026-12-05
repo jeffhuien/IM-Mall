@@ -292,7 +292,7 @@ function clearPrefs() {
     <aside class="w-full flex-none flex-col border-r bg-white md:flex md:w-[260px]" :class="mobileDetail ? 'hidden' : 'flex'" aria-label="设置分区">
       <div class="flex items-center gap-3 border-b px-5 py-5">
         <span class="flex h-12 w-12 flex-none items-center justify-center overflow-hidden rounded-full bg-primary-100 text-lg font-bold text-primary-800" aria-hidden="true">
-          <img v-if="profile.avatar" :src="profile.avatar" alt="" class="h-full w-full object-cover">
+          <img v-if="profile.avatar" :src="profile.avatar" alt="" class="h-full w-full object-cover" />
           <template v-else>{{ profile.nickname.charAt(0) }}</template>
         </span>
         <span class="flex min-w-0 flex-col">
@@ -303,9 +303,13 @@ function clearPrefs() {
       <h1 class="sr-only">个人资料与设置</h1>
       <ul class="scroll-y flex-1 p-2">
         <li v-for="s in sections" :key="s.value">
-          <button type="button" @click="openSection(s.value)" :aria-current="section === s.value ? 'page' : undefined"
-                  class="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-[15px] transition-colors"
-                  :class="section === s.value ? 'bg-primary-50 font-semibold text-primary-800' : 'text-ink hover:bg-slate-100'">
+          <button
+            type="button"
+            @click="openSection(s.value)"
+            :aria-current="section === s.value ? 'page' : undefined"
+            class="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-[15px] transition-colors"
+            :class="section === s.value ? 'bg-primary-50 font-semibold text-primary-800' : 'text-ink hover:bg-slate-100'"
+          >
             <el-icon :size="18" :class="section === s.value ? 'text-primary-700' : 'text-subtle'"><component :is="icons[s.icon]"></component></el-icon>
             <span class="flex-1">{{ s.label }}</span>
             <el-icon class="text-subtle md:hidden" aria-hidden="true"><arrow-right></arrow-right></el-icon>
@@ -320,28 +324,29 @@ function clearPrefs() {
     <!-- ===== 3. 内容 ===== -->
     <main class="min-w-0 flex-1 flex-col md:flex" :class="mobileDetail ? 'flex' : 'hidden'">
       <header class="flex h-16 flex-none items-center gap-2 border-b px-3 md:px-8">
-        <button type="button" class="icon-btn md:hidden" aria-label="返回设置分区" @click="mobileDetail = false"><el-icon :size="20"><arrow-left></arrow-left></el-icon></button>
+        <button type="button" class="icon-btn md:hidden" aria-label="返回设置分区" @click="mobileDetail = false">
+          <el-icon :size="20"><arrow-left></arrow-left></el-icon>
+        </button>
         <h2 class="text-[17px] font-semibold">{{ currentSection.label }}</h2>
       </header>
 
       <div class="scroll-y flex-1 px-4 py-6 md:px-8">
         <div class="mx-auto flex max-w-[680px] flex-col gap-6">
-
           <!-- 个人资料 -->
           <template v-if="section === 'profile'">
             <div class="card flex flex-col items-center gap-4 p-6 sm:flex-row">
               <span class="flex h-24 w-24 flex-none items-center justify-center overflow-hidden rounded-full bg-primary-100 text-3xl font-bold text-primary-800" aria-hidden="true">
-                <img v-if="draft.avatar" :src="draft.avatar" alt="" class="h-full w-full object-cover">
-                <template v-else>{{ (draft.nickname.trim() || 'A').charAt(0) }}</template>
+                <img v-if="draft.avatar" :src="draft.avatar" alt="" class="h-full w-full object-cover" />
+                <template v-else>{{ (draft.nickname.trim() || "A").charAt(0) }}</template>
               </span>
               <div class="flex flex-col items-center gap-2 sm:items-start">
                 <p class="text-sm text-muted">支持 JPG、PNG，建议 400 × 400 以上</p>
                 <div class="flex gap-2">
-                  <el-button @click="avatarInput?.click()" :icon="icons.Upload">{{ draft.avatar ? '更换头像' : '上传头像' }}</el-button>
+                  <el-button @click="avatarInput?.click()" :icon="icons.Upload">{{ draft.avatar ? "更换头像" : "上传头像" }}</el-button>
                   <el-button v-if="draft.avatar" link type="danger" @click="removeAvatar">移除</el-button>
                 </div>
               </div>
-              <input ref="avatarInput" type="file" accept="image/jpeg,image/png,image/webp" class="hidden" aria-hidden="true" tabindex="-1" @change="onPickAvatar">
+              <input ref="avatarInput" type="file" accept="image/jpeg,image/png,image/webp" class="hidden" aria-hidden="true" tabindex="-1" @change="onPickAvatar" />
             </div>
 
             <div class="card p-6">
@@ -379,13 +384,22 @@ function clearPrefs() {
               <p class="sec-title">账号信息</p>
               <div class="card">
                 <div class="row">
-                  <div><p class="row-title">用户名</p><p class="row-desc">用于登录和被好友查找，不能修改</p></div>
-                  <span class="flex items-center gap-1 font-mono text-sm">@{{ me.username }}
-                    <button type="button" class="icon-btn !h-8 !min-w-8 text-subtle" aria-label="复制用户名" @click="copy(me.username)"><el-icon><copy-document></copy-document></el-icon></button>
+                  <div>
+                    <p class="row-title">用户名</p>
+                    <p class="row-desc">用于登录和被好友查找，不能修改</p>
+                  </div>
+                  <span class="flex items-center gap-1 font-mono text-sm"
+                    >@{{ me.username }}
+                    <button type="button" class="icon-btn !h-8 !min-w-8 text-subtle" aria-label="复制用户名" @click="copy(me.username)">
+                      <el-icon><copy-document></copy-document></el-icon>
+                    </button>
                   </span>
                 </div>
                 <div class="row">
-                  <div><p class="row-title">注册邮箱</p><p class="row-desc">仅自己可见，不会展示给其他用户</p></div>
+                  <div>
+                    <p class="row-title">注册邮箱</p>
+                    <p class="row-desc">仅自己可见，不会展示给其他用户</p>
+                  </div>
                   <span class="font-mono text-sm text-muted">{{ maskedEmail }}</span>
                 </div>
               </div>
@@ -396,15 +410,24 @@ function clearPrefs() {
           <template v-else-if="section === 'security'">
             <div class="card">
               <div class="row">
-                <div><p class="row-title">登录密码</p><p class="row-desc">上次修改：{{ pwChangedAt }}</p></div>
+                <div>
+                  <p class="row-title">登录密码</p>
+                  <p class="row-desc">上次修改：{{ pwChangedAt }}</p>
+                </div>
                 <el-button @click="openDialog('password')">修改密码</el-button>
               </div>
               <div class="row">
-                <div><p class="row-title">绑定邮箱</p><p class="row-desc">{{ maskedEmail }} · 可用于登录</p></div>
+                <div>
+                  <p class="row-title">绑定邮箱</p>
+                  <p class="row-desc">{{ maskedEmail }} · 可用于登录</p>
+                </div>
                 <el-button @click="openDialog('email')">更换邮箱</el-button>
               </div>
               <div class="row">
-                <div><p class="row-title">登录验证</p><p class="row-desc">登录时需要输入图形验证码，连续失败会暂时限制登录</p></div>
+                <div>
+                  <p class="row-title">登录验证</p>
+                  <p class="row-desc">登录时需要输入图形验证码，连续失败会暂时限制登录</p>
+                </div>
                 <el-tag type="success" effect="plain">已开启</el-tag>
               </div>
             </div>
@@ -412,8 +435,18 @@ function clearPrefs() {
               <p class="sec-title">危险操作</p>
               <div class="card">
                 <div class="row">
-                  <div><p class="row-title text-danger">注销账号</p><p class="row-desc">注销后好友关系、会话和聊天记录将被清除，且无法恢复</p></div>
-                  <el-popconfirm title="确定注销账号？此操作无法恢复" confirm-button-text="注销" cancel-button-text="取消" confirm-button-type="danger" width="240" @confirm="toast('已提交注销申请，7 天内可撤销', 'success')">
+                  <div>
+                    <p class="row-title text-danger">注销账号</p>
+                    <p class="row-desc">注销后好友关系、会话和聊天记录将被清除，且无法恢复</p>
+                  </div>
+                  <el-popconfirm
+                    title="确定注销账号？此操作无法恢复"
+                    confirm-button-text="注销"
+                    cancel-button-text="取消"
+                    confirm-button-type="danger"
+                    width="240"
+                    @confirm="toast('已提交注销申请，7 天内可撤销', 'success')"
+                  >
                     <template #reference><el-button type="danger" plain>注销账号</el-button></template>
                   </el-popconfirm>
                 </div>
@@ -427,10 +460,12 @@ function clearPrefs() {
             <ul class="card">
               <li v-for="d in devices" :key="d.id" class="row">
                 <div class="flex min-w-0 items-center gap-3">
-                  <span class="flex h-10 w-10 flex-none items-center justify-center rounded-xl bg-slate-100 text-muted" aria-hidden="true"><el-icon :size="20"><component :is="icons[d.icon]"></component></el-icon></span>
+                  <span class="flex h-10 w-10 flex-none items-center justify-center rounded-xl bg-slate-100 text-muted" aria-hidden="true"
+                    ><el-icon :size="20"><component :is="icons[d.icon]"></component></el-icon
+                  ></span>
                   <div class="min-w-0">
                     <p class="row-title flex flex-wrap items-center gap-2">{{ d.name }}<el-tag v-if="d.current" size="small" type="primary" effect="plain">本机</el-tag></p>
-                    <p class="row-desc">{{ d.place }} · {{ d.current ? '当前在线' : '最近活跃 ' + d.active }} · 有效期至 {{ d.expires }}</p>
+                    <p class="row-desc">{{ d.place }} · {{ d.current ? "当前在线" : "最近活跃 " + d.active }} · 有效期至 {{ d.expires }}</p>
                   </div>
                 </div>
                 <el-popconfirm v-if="!d.current" :title="'让 ' + d.name + ' 退出登录？'" confirm-button-text="下线" cancel-button-text="取消" width="240" @confirm="kick(d)">
@@ -438,7 +473,15 @@ function clearPrefs() {
                 </el-popconfirm>
               </li>
             </ul>
-            <el-popconfirm v-if="devices.length > 1" title="其他设备都将退出登录，确定？" confirm-button-text="全部下线" cancel-button-text="取消" confirm-button-type="danger" width="240" @confirm="kickOthers">
+            <el-popconfirm
+              v-if="devices.length > 1"
+              title="其他设备都将退出登录，确定？"
+              confirm-button-text="全部下线"
+              cancel-button-text="取消"
+              confirm-button-type="danger"
+              width="240"
+              @confirm="kickOthers"
+            >
               <template #reference><el-button type="danger" plain class="self-start">退出其他所有设备</el-button></template>
             </el-popconfirm>
           </template>
@@ -446,17 +489,56 @@ function clearPrefs() {
           <!-- 消息通知 -->
           <template v-else-if="section === 'notify'">
             <div class="card">
-              <div class="row"><div><p id="n1" class="row-title">新消息通知</p><p class="row-desc">收到消息时显示桌面通知</p></div><el-switch v-model="notify.enabled" aria-labelledby="n1"></el-switch></div>
-              <div class="row"><div><p id="n2" class="row-title">通知显示消息内容</p><p class="row-desc">关闭后只显示“你收到一条新消息”</p></div><el-switch v-model="notify.preview" :disabled="!notify.enabled" aria-labelledby="n2"></el-switch></div>
-              <div class="row"><div><p id="n3" class="row-title">提示音</p></div><el-switch v-model="notify.sound" :disabled="!notify.enabled" aria-labelledby="n3"></el-switch></div>
-              <div class="row"><div><p id="n4" class="row-title">群消息通知</p><p class="row-desc">已设为免打扰的群不受影响</p></div><el-switch v-model="notify.group" :disabled="!notify.enabled" aria-labelledby="n4"></el-switch></div>
-              <div class="row"><div><p id="n5" class="row-title">好友申请通知</p></div><el-switch v-model="notify.friend" :disabled="!notify.enabled" aria-labelledby="n5"></el-switch></div>
+              <div class="row">
+                <div>
+                  <p id="n1" class="row-title">新消息通知</p>
+                  <p class="row-desc">收到消息时显示桌面通知</p>
+                </div>
+                <el-switch v-model="notify.enabled" aria-labelledby="n1"></el-switch>
+              </div>
+              <div class="row">
+                <div>
+                  <p id="n2" class="row-title">通知显示消息内容</p>
+                  <p class="row-desc">关闭后只显示“你收到一条新消息”</p>
+                </div>
+                <el-switch v-model="notify.preview" :disabled="!notify.enabled" aria-labelledby="n2"></el-switch>
+              </div>
+              <div class="row">
+                <div><p id="n3" class="row-title">提示音</p></div>
+                <el-switch v-model="notify.sound" :disabled="!notify.enabled" aria-labelledby="n3"></el-switch>
+              </div>
+              <div class="row">
+                <div>
+                  <p id="n4" class="row-title">群消息通知</p>
+                  <p class="row-desc">已设为免打扰的群不受影响</p>
+                </div>
+                <el-switch v-model="notify.group" :disabled="!notify.enabled" aria-labelledby="n4"></el-switch>
+              </div>
+              <div class="row">
+                <div><p id="n5" class="row-title">好友申请通知</p></div>
+                <el-switch v-model="notify.friend" :disabled="!notify.enabled" aria-labelledby="n5"></el-switch>
+              </div>
             </div>
             <div class="card">
-              <div class="row"><div><p id="n6" class="row-title">免打扰时段</p><p class="row-desc">时段内不弹出通知、不播放提示音</p></div><el-switch v-model="notify.quiet" aria-labelledby="n6"></el-switch></div>
+              <div class="row">
+                <div>
+                  <p id="n6" class="row-title">免打扰时段</p>
+                  <p class="row-desc">时段内不弹出通知、不播放提示音</p>
+                </div>
+                <el-switch v-model="notify.quiet" aria-labelledby="n6"></el-switch>
+              </div>
               <div v-if="notify.quiet" class="row">
                 <span class="row-title">时间</span>
-                <el-time-picker v-model="notify.quietRange" is-range format="HH:mm" value-format="HH:mm" range-separator="至" start-placeholder="开始" end-placeholder="结束" class="!w-[240px]"></el-time-picker>
+                <el-time-picker
+                  v-model="notify.quietRange"
+                  is-range
+                  format="HH:mm"
+                  value-format="HH:mm"
+                  range-separator="至"
+                  start-placeholder="开始"
+                  end-placeholder="结束"
+                  class="!w-[240px]"
+                ></el-time-picker>
               </div>
             </div>
             <el-button class="self-start" :icon="icons.Bell" @click="testNotify">发送一条测试通知</el-button>
@@ -467,9 +549,21 @@ function clearPrefs() {
             <div>
               <p class="sec-title">谁可以找到我</p>
               <div class="card">
-                <div class="row"><div><p id="p1" class="row-title">允许通过昵称搜索到我</p></div><el-switch v-model="privacy.byNick" aria-labelledby="p1"></el-switch></div>
-                <div class="row"><div><p id="p2" class="row-title">允许通过用户名搜索到我</p></div><el-switch v-model="privacy.byUsername" aria-labelledby="p2"></el-switch></div>
-                <div class="row"><div><p class="row-title">通过邮箱查找</p><p class="row-desc">为保护隐私，任何人都无法通过邮箱找到你</p></div><el-tag type="info" effect="plain">不支持</el-tag></div>
+                <div class="row">
+                  <div><p id="p1" class="row-title">允许通过昵称搜索到我</p></div>
+                  <el-switch v-model="privacy.byNick" aria-labelledby="p1"></el-switch>
+                </div>
+                <div class="row">
+                  <div><p id="p2" class="row-title">允许通过用户名搜索到我</p></div>
+                  <el-switch v-model="privacy.byUsername" aria-labelledby="p2"></el-switch>
+                </div>
+                <div class="row">
+                  <div>
+                    <p class="row-title">通过邮箱查找</p>
+                    <p class="row-desc">为保护隐私，任何人都无法通过邮箱找到你</p>
+                  </div>
+                  <el-tag type="info" effect="plain">不支持</el-tag>
+                </div>
               </div>
             </div>
             <div>
@@ -493,14 +587,31 @@ function clearPrefs() {
                     <el-option label="所有人都不可见" value="none"></el-option>
                   </el-select>
                 </div>
-                <div class="row"><div><p id="p3" class="row-title">显示“正在输入”</p><p class="row-desc">关闭后对方看不到你的输入状态，你也看不到对方的</p></div><el-switch v-model="privacy.typing" aria-labelledby="p3"></el-switch></div>
-                <div class="row"><div><p id="p4" class="row-title">发送已读回执</p><p class="row-desc">关闭后对方看不到你是否已读</p></div><el-switch v-model="privacy.readReceipt" aria-labelledby="p4"></el-switch></div>
+                <div class="row">
+                  <div>
+                    <p id="p3" class="row-title">显示“正在输入”</p>
+                    <p class="row-desc">关闭后对方看不到你的输入状态，你也看不到对方的</p>
+                  </div>
+                  <el-switch v-model="privacy.typing" aria-labelledby="p3"></el-switch>
+                </div>
+                <div class="row">
+                  <div>
+                    <p id="p4" class="row-title">发送已读回执</p>
+                    <p class="row-desc">关闭后对方看不到你是否已读</p>
+                  </div>
+                  <el-switch v-model="privacy.readReceipt" aria-labelledby="p4"></el-switch>
+                </div>
               </div>
             </div>
             <div class="card">
               <a href="/friends" class="row hover:bg-slate-50">
-                <div><p class="row-title">黑名单</p><p class="row-desc">黑名单中的人无法给你发消息和好友申请</p></div>
-                <span class="flex items-center gap-1 text-sm text-subtle">1 人<el-icon><arrow-right></arrow-right></el-icon></span>
+                <div>
+                  <p class="row-title">黑名单</p>
+                  <p class="row-desc">黑名单中的人无法给你发消息和好友申请</p>
+                </div>
+                <span class="flex items-center gap-1 text-sm text-subtle"
+                  >1 人<el-icon><arrow-right></arrow-right></el-icon
+                ></span>
               </a>
             </div>
           </template>
@@ -525,14 +636,20 @@ function clearPrefs() {
               <p class="sec-title">聊天</p>
               <div class="card">
                 <div class="row">
-                  <div><p class="row-title">发送消息</p><p class="row-desc">与聊天输入框里的设置同步</p></div>
+                  <div>
+                    <p class="row-title">发送消息</p>
+                    <p class="row-desc">与聊天输入框里的设置同步</p>
+                  </div>
                   <el-select v-model="sendMode" class="!w-[180px]" aria-label="发送消息快捷键">
                     <el-option label="按 Enter 发送" value="enter"></el-option>
                     <el-option label="按 Ctrl + Enter 发送" value="ctrl"></el-option>
                   </el-select>
                 </div>
                 <div class="row">
-                  <div><p class="row-title">清除本地缓存</p><p class="row-desc">清除本浏览器保存的界面偏好，不影响聊天记录</p></div>
+                  <div>
+                    <p class="row-title">清除本地缓存</p>
+                    <p class="row-desc">清除本浏览器保存的界面偏好，不影响聊天记录</p>
+                  </div>
                   <el-popconfirm title="清除后显示尺寸等偏好恢复默认，确定？" confirm-button-text="清除" cancel-button-text="取消" width="240" @confirm="clearPrefs">
                     <template #reference><el-button>清除</el-button></template>
                   </el-popconfirm>
@@ -545,14 +662,19 @@ function clearPrefs() {
           <template v-else>
             <div class="card flex flex-col items-center gap-3 p-8 text-center">
               <span class="flex h-14 w-14 items-center justify-center rounded-2xl bg-primary-600" aria-hidden="true">
-                <svg class="h-7 w-7 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"></path><path d="M8.5 12h.01M12 12h.01M15.5 12h.01"></path></svg>
+                <svg class="h-7 w-7 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"></path>
+                  <path d="M8.5 12h.01M12 12h.01M15.5 12h.01"></path>
+                </svg>
               </span>
               <p class="font-display text-xl font-semibold">IM Mall</p>
               <p class="text-sm text-subtle">Web 版 · 在线演示</p>
               <p class="max-w-[440px] text-sm leading-relaxed text-muted">学习型演示项目：自研即时通讯，商城由 MKSaas 提供。演示数据对所有访客可见，请勿填写真实敏感信息。</p>
             </div>
             <div class="card">
-              <button type="button" class="row w-full text-left hover:bg-slate-50" @click="toast('当前已是最新版本', 'success')"><span class="row-title">检查更新</span><el-icon class="text-subtle"><arrow-right></arrow-right></el-icon></button>
+              <button type="button" class="row w-full text-left hover:bg-slate-50" @click="toast('当前已是最新版本', 'success')">
+                <span class="row-title">检查更新</span><el-icon class="text-subtle"><arrow-right></arrow-right></el-icon>
+              </button>
             </div>
           </template>
         </div>
@@ -564,8 +686,10 @@ function clearPrefs() {
       <div v-if="dialog" class="absolute inset-0 z-40 flex items-center justify-center bg-slate-900/40 p-4" @click.self="dialog = null" @keydown.esc="dialog = null">
         <div role="dialog" aria-modal="true" aria-labelledby="dlg-title" class="flex w-full max-w-[440px] flex-col gap-5 rounded-2xl bg-white p-6 shadow-[0_24px_64px_rgba(15,23,42,.2)]">
           <div class="flex items-start justify-between gap-3">
-            <h3 id="dlg-title" class="text-lg font-semibold">{{ dialog === 'password' ? '修改密码' : '更换邮箱' }}</h3>
-            <button type="button" class="icon-btn -mr-2 -mt-2" aria-label="关闭" @click="dialog = null"><el-icon :size="18"><close></close></el-icon></button>
+            <h3 id="dlg-title" class="text-lg font-semibold">{{ dialog === "password" ? "修改密码" : "更换邮箱" }}</h3>
+            <button type="button" class="icon-btn -mr-2 -mt-2" aria-label="关闭" @click="dialog = null">
+              <el-icon :size="18"><close></close></el-icon>
+            </button>
           </div>
 
           <!-- 修改密码：只校验必填、两次输入一致 -->
@@ -594,7 +718,9 @@ function clearPrefs() {
             <el-form-item label="邮箱验证码" prop="code">
               <div class="flex w-full gap-2.5">
                 <el-input v-model="em.code" maxlength="6" inputmode="numeric" placeholder="6 位数字" class="min-w-0 flex-1"></el-input>
-                <el-button class="!w-32 flex-none !text-sm" :type="countdown > 0 ? 'info' : 'primary'" plain :disabled="countdown > 0" :loading="sendingCode" @click="sendCode">{{ countdown > 0 ? countdown + ' 秒后重发' : '发送验证码' }}</el-button>
+                <el-button class="!w-32 flex-none !text-sm" :type="countdown > 0 ? 'info' : 'primary'" plain :disabled="countdown > 0" :loading="sendingCode" @click="sendCode">{{
+                  countdown > 0 ? countdown + " 秒后重发" : "发送验证码"
+                }}</el-button>
               </div>
             </el-form-item>
             <div class="flex justify-end gap-2">

@@ -76,6 +76,9 @@ jobs:
           key: turbo-${{ runner.os }}-${{ github.sha }}
           restore-keys: turbo-${{ runner.os }}-
 
+      # 格式检查（oxfmt）：格式不对时 CI 失败，本地用 pnpm fmt 修复。
+      - run: pnpm fmt:check
+
       # turbo 按 turbo.json 的依赖顺序执行 lint、typecheck、build、test；web 的类型检查排在构建之后（auto-imports.d.ts 由构建生成）。
       - run: pnpm check
 
