@@ -1,6 +1,6 @@
 # CI 与发版（docs/design/P1-07-部署.md 第 9 节）。
 #
-#   推送 main、提 PR：只跑检查（server、web 两个 job；web 用 turbo 检查 web、desktop、api-client）。
+#   推送 main、提 PR：只跑检查（server、web 两个 job；web 用 turbo 检查 web、desktop、mobile、api-client）。
 #   推送 v* tag：检查全部通过后才构建镜像推送到 GHCR（镜像标签等于 git tag）；
 #                配置了 secret DEPLOY_SSH_KEY 时，再 SSH 到服务器部署这个 tag（第 9.6 节）。
 #     git tag v26.1124.04 && git push origin v26.1124.04
@@ -53,7 +53,7 @@ jobs:
       - run: uv run pytest -q
 
   web:
-    name: web（turbo：web、desktop、api-client 的 oxlint、类型检查、构建、vitest）
+    name: web（turbo：web、desktop、mobile、api-client 的 oxlint、类型检查、构建、vitest）
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -66,8 +66,8 @@ jobs:
           node-version: 26
           cache: pnpm
 
-      # 只装根目录（oxlint、turbo）与 web、desktop 及其依赖（api-client），不装商城。
-      - run: pnpm install --frozen-lockfile --filter im-mall-platform --filter "@im-mall/web..." --filter "@im-mall/desktop..."
+      # 只装根目录（oxlint、turbo）与 web、desktop、mobile 及其依赖（api-client），不装商城。
+      - run: pnpm install --frozen-lockfile --filter im-mall-platform --filter "@im-mall/web..." --filter "@im-mall/desktop..." --filter "@im-mall/mobile..."
 
       # turbo 的本地缓存：按提交保存，恢复时取同一分支（或 main）最近的一份；代码没变的任务直接命中。
       - uses: actions/cache@v6

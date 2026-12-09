@@ -1,0 +1,4 @@
+.expo/
+expo-env.d.ts
+# 本机的开发配置（如指向局域网后端的 EXPO_PUBLIC_API_URL）
+.env.local

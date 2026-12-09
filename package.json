@@ -10,6 +10,7 @@
     "dev:web": "pnpm --filter @im-mall/web dev",
     "dev:mall": "pnpm --filter @im-mall/mksaas dev",
     "dev:desktop": "pnpm --filter @im-mall/desktop dev",
+    "dev:mobile": "pnpm --filter @im-mall/mobile dev",
     "build:web": "pnpm --filter @im-mall/web build",
     "build:desktop": "pnpm --filter @im-mall/desktop build",
     "dist:desktop:win": "pnpm --filter @im-mall/desktop dist:win",
@@ -28,11 +29,11 @@
     "db:current": "pnpm --dir apps/server run db:current",
     "db:history": "pnpm --dir apps/server run db:history",
     "db:check": "pnpm --dir apps/server run db:check",
-    "check": "turbo run lint typecheck build test --filter=@im-mall/web... --filter=@im-mall/desktop...",
-    "lint": "turbo run lint --filter=@im-mall/web... --filter=@im-mall/desktop...",
-    "lint:fix": "turbo run lint --filter=@im-mall/web... --filter=@im-mall/desktop... -- --fix",
-    "fmt": "oxfmt apps/web apps/desktop packages/api-client",
-    "fmt:check": "oxfmt --check apps/web apps/desktop packages/api-client"
+    "check": "turbo run lint typecheck build test --filter=@im-mall/web... --filter=@im-mall/desktop... --filter=@im-mall/mobile...",
+    "lint": "turbo run lint --filter=@im-mall/web... --filter=@im-mall/desktop... --filter=@im-mall/mobile...",
+    "lint:fix": "turbo run lint --filter=@im-mall/web... --filter=@im-mall/desktop... --filter=@im-mall/mobile... -- --fix",
+    "fmt": "oxfmt apps/web apps/desktop apps/mobile packages/api-client",
+    "fmt:check": "oxfmt --check apps/web apps/desktop apps/mobile packages/api-client"
   },
   "devDependencies": {
     "oxfmt": "catalog:",
