@@ -1,7 +1,7 @@
 import type { Message } from "@im-mall/api-client";
 import { describe, expect, it } from "vitest";
 import { buildChatRows } from "../src/chatRows";
-import type { PendingMessage } from "../src/stores/messages";
+import type { PendingAttachment, PendingMessage } from "../src/stores/messages";
 
 const me = { id: "me", displayName: "我", avatarUrl: null };
 const bob = { id: "bob", username: "bob", displayName: "Bob", avatarUrl: "http://a/b.png", isBot: false };
@@ -25,6 +25,7 @@ const msg = (seq: number, extra: Partial<Message> = {}, at = new Date(2026, 0, 3
 const pending = (id: string, extra: Partial<PendingMessage> = {}): PendingMessage => ({
   clientMessageId: id,
   content: `待发${id}`,
+  attachment: null,
   createdAt: new Date(2026, 0, 3, 11, 0).toISOString(),
   state: "sending",
   error: null,
@@ -56,5 +57,27 @@ describe("buildChatRows", () => {
   it("非文字消息先显示占位文字；撤回的消息显示撤回提示", () => {
     const rows = buildChatRows([msg(1, { type: "image", content: "" }), msg(2, { type: "file", content: "" }), msg(3, { recall: { by: bob, at: "2026-01-03T09:10:00Z" } })], [], me, NOW);
     expect(rows.filter(row => row.kind !== "day").map(row => (row.kind === "recalled" ? row.text : row.text))).toEqual(["[图片]", "[文件]", "Bob 撤回了一条消息"]);
+  });
+
+  it("图片、文件消息带文件信息；没有文件信息（存储未开启）时仍显示占位文字", () => {
+    const file = { id: "f1", name: "a.png", size: 10, contentType: "image/png", width: 80, height: 60, url: "https://x/a", urlExpiresAt: null, thumbnailUrl: "https://x/t" };
+    const rows = buildChatRows(
+      [msg(1, { type: "image", content: "", file }), msg(2, { type: "file", content: "", file: { ...file, id: "f2", name: "a.pdf" } }), msg(3, { type: "image", content: "", file: null })],
+      [],
+      me,
+      NOW,
+    );
+    const msgs = rows.filter(row => row.kind === "msg");
+    expect(msgs[0]).toMatchObject({ file: { kind: "image", info: { id: "f1" } } });
+    expect(msgs[1]).toMatchObject({ file: { kind: "file", info: { name: "a.pdf" } } });
+    expect(msgs[2]).toMatchObject({ file: null, text: "[图片]" });
+  });
+
+  it("发送中的附件按已发送的样子显示本地文件；上传中显示进度，上传完成后显示“发送中…”", () => {
+    const attachment: PendingAttachment = { kind: "image", uri: "file:///cache/a.jpg", name: "a.jpg", mimeType: "image/jpeg", size: 1000, width: 400, height: 300, progress: 40, fileId: null };
+    const rows = buildChatRows([], [pending("a", { content: "", attachment }), pending("b", { content: "", attachment: { ...attachment, fileId: "f1", progress: 100 } })], me, NOW);
+    const msgs = rows.filter(row => row.kind === "msg");
+    expect(msgs[0]).toMatchObject({ meta: "上传中 40%", file: { kind: "image", info: { id: "p-a", url: "file:///cache/a.jpg", thumbnailUrl: null, width: 400, height: 300, name: "a.jpg" } } });
+    expect(msgs[1]).toMatchObject({ meta: "发送中…" });
   });
 });

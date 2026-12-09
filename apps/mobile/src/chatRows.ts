@@ -1,7 +1,7 @@
 // 聊天页的消息列表：把已确认的消息和发送中的消息整理成一行行要显示的内容，对应 apps/web/src/pages/index.vue 的 rows。
-import type { Message } from "@im-mall/api-client";
+import type { Message, MessageFile } from "@im-mall/api-client";
 import { dayKeyOf, formatClock, formatDayLabel, recallText } from "./conversation";
-import type { PendingMessage } from "./stores/messages";
+import type { PendingAttachment, PendingMessage } from "./stores/messages";
 
 export type ChatRow =
   | { kind: "day"; key: string; label: string }
@@ -12,8 +12,10 @@ export type ChatRow =
       mine: boolean;
       senderName: string;
       avatarUrl: string | null;
-      /** 文字消息的正文；图片、文件在 M06、M07 之前显示占位文字。 */
+      /** 文字消息的正文；图片、文件取不到文件信息时显示占位文字。 */
       text: string;
+      /** 图片、文件消息的文件信息；发送中的显示本地文件（id 以 p- 开头，没有下载地址可刷新）。 */
+      file: { kind: "image" | "file"; info: MessageFile } | null;
       /** 气泡下方的小字：时间、“发送中…”或失败原因。 */
       meta: string;
       status: "sent" | "sending" | "failed";
@@ -22,6 +24,21 @@ export type ChatRow =
     };
 
 const PLACEHOLDERS: Record<string, string> = { image: "[图片]", file: "[文件]" };
+
+/** 待发送的附件按已发送的样子显示：图片用本地文件，文件显示名称和大小。 */
+function pendingFile(clientMessageId: string, attachment: PendingAttachment): MessageFile {
+  return {
+    id: `p-${clientMessageId}`,
+    name: attachment.name,
+    size: attachment.size,
+    contentType: attachment.mimeType,
+    width: attachment.width,
+    height: attachment.height,
+    url: attachment.uri,
+    urlExpiresAt: null,
+    thumbnailUrl: null,
+  };
+}
 
 /** 按时间从早到晚的行：已确认的消息在前，未确认的按发送顺序接在末尾；日期变化处插入日期分隔。 */
 export function buildChatRows(messages: Message[], pending: PendingMessage[], me: { id: string; displayName: string; avatarUrl: string | null }, now = new Date()): ChatRow[] {
@@ -50,6 +67,7 @@ export function buildChatRows(messages: Message[], pending: PendingMessage[], me
       senderName: m.sender.displayName,
       avatarUrl: m.sender.avatarUrl ?? null,
       text: PLACEHOLDERS[m.type] ?? m.content,
+      file: m.file && (m.type === "image" || m.type === "file") ? { kind: m.type, info: m.file } : null,
       meta: formatClock(m.createdAt),
       status: "sent",
       clientMessageId: null,
@@ -64,7 +82,8 @@ export function buildChatRows(messages: Message[], pending: PendingMessage[], me
       senderName: me.displayName,
       avatarUrl: me.avatarUrl,
       text: p.content,
-      meta: p.state === "failed" ? (p.error ?? "发送失败") : "发送中…",
+      file: p.attachment ? { kind: p.attachment.kind, info: pendingFile(p.clientMessageId, p.attachment) } : null,
+      meta: p.state === "failed" ? (p.error ?? "发送失败") : p.attachment && !p.attachment.fileId ? `上传中 ${p.attachment.progress}%` : "发送中…",
       status: p.state,
       clientMessageId: p.clientMessageId,
     });

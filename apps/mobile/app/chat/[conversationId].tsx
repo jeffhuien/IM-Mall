@@ -1,13 +1,14 @@
-// 聊天页（文字消息），对应 apps/web/src/pages/index.vue 的消息区与输入区：界面按手机习惯重新排版，规则与 Web 端相同。
-// 图片和文件（M06）、撤回和 @（M07）、AI 回复（M08）由后续 issue 补充。
+// 聊天页（文字、图片、文件消息），对应 apps/web/src/pages/index.vue 的消息区与输入区：界面按手机习惯重新排版，规则与 Web 端相同。
+// 撤回和 @（M07）、AI 回复（M08）由后续 issue 补充。
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, FlatList, KeyboardAvoidingView, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, FlatList, KeyboardAvoidingView, Linking, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { type ChatRow, buildChatRows } from "../../src/chatRows";
 import { MessageRow } from "../../src/components/MessageRow";
 import { MAX_LENGTH, messageLength, titleOf } from "../../src/conversation";
 import { describeError } from "../../src/errors";
+import { type PickResult, pickDocuments, pickFromLibrary, takePhoto } from "../../src/pickAttachments";
 import { useAuthStore } from "../../src/stores/auth";
 import { useConversationsStore } from "../../src/stores/conversations";
 import { useDraftsStore } from "../../src/stores/drafts";
@@ -41,6 +42,10 @@ export default function ChatScreen() {
   }
   const [text, setText] = useState("");
   const [draftReady, setDraftReady] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  /** 选择图片、文件后没通过检查的提示。 */
+  const [pickNotice, setPickNotice] = useState("");
+  const [cameraDenied, setCameraDenied] = useState(false);
 
   // 进入会话：加载最新一页（已加载过则补齐）。被移出的群聊只读，不再请求服务端（会返回 404）。
   const enter = useCallback(() => {
@@ -121,6 +126,24 @@ export default function ChatScreen() {
     useMessagesStore.getState().send(id, text.replace(/\r\n?/g, "\n").trim());
     onChangeText("");
     scrollToBottom();
+  }
+
+  /** 选择图片或文件：通过检查的按选择顺序逐条发送，其余提示原因，不上传。 */
+  async function pick(picker: () => Promise<PickResult>) {
+    setMenuOpen(false);
+    setPickNotice("");
+    setCameraDenied(false);
+    let result: PickResult;
+    try {
+      result = await picker();
+    } catch {
+      setPickNotice("无法读取所选文件，请重试");
+      return;
+    }
+    setCameraDenied(result.permissionDenied);
+    setPickNotice(result.errors.join("\n"));
+    for (const file of result.files) useMessagesStore.getState().sendAttachment(id, file);
+    if (result.files.length) scrollToBottom();
   }
 
   /** 不能发言的原因，文案与 Web 端相同；可以发言时为 null。 */
@@ -206,28 +229,59 @@ export default function ChatScreen() {
             <Text style={styles.blockedText}>{blocked}</Text>
           </View>
         ) : (
-          <View style={styles.composer}>
-            <TextInput
-              style={styles.input}
-              value={text}
-              onChangeText={onChangeText}
-              editable={draftReady}
-              multiline
-              placeholder="输入消息"
-              placeholderTextColor={colors.muted}
-              accessibilityLabel="消息输入框"
-            />
-            {length > 1800 && <Text style={[styles.count, length > MAX_LENGTH && styles.error]}>{`${length} / ${MAX_LENGTH}`}</Text>}
-            <Pressable
-              style={[styles.send, !canSubmit && styles.sendDisabled]}
-              onPress={submit}
-              disabled={!canSubmit}
-              accessibilityRole="button"
-              accessibilityLabel="发送"
-              accessibilityState={{ disabled: !canSubmit }}
-            >
-              <Text style={styles.sendText}>发送</Text>
-            </Pressable>
+          <View>
+            {menuOpen && (
+              <View style={styles.menu}>
+                <Pressable onPress={() => pick(pickFromLibrary)} accessibilityRole="button" accessibilityLabel="从相册选择">
+                  <Text style={styles.menuItem}>相册</Text>
+                </Pressable>
+                <Pressable onPress={() => pick(takePhoto)} accessibilityRole="button" accessibilityLabel="拍照">
+                  <Text style={styles.menuItem}>拍照</Text>
+                </Pressable>
+                <Pressable onPress={() => pick(pickDocuments)} accessibilityRole="button" accessibilityLabel="选择文件">
+                  <Text style={styles.menuItem}>文件</Text>
+                </Pressable>
+              </View>
+            )}
+            {cameraDenied && (
+              <View style={styles.pickNotice} accessibilityRole="alert">
+                <Text style={styles.error}>没有相机权限，请在系统设置中开启后重试</Text>
+                <Pressable onPress={() => Linking.openSettings()} accessibilityRole="button" accessibilityLabel="去系统设置">
+                  <Text style={styles.link}>去设置</Text>
+                </Pressable>
+              </View>
+            )}
+            {pickNotice ? (
+              <View style={styles.pickNotice} accessibilityRole="alert">
+                <Text style={styles.error}>{pickNotice}</Text>
+              </View>
+            ) : null}
+            <View style={styles.composer}>
+              <Pressable style={styles.attach} onPress={() => setMenuOpen(open => !open)} accessibilityRole="button" accessibilityLabel="添加图片或文件">
+                <Text style={styles.attachText}>+</Text>
+              </Pressable>
+              <TextInput
+                style={styles.input}
+                value={text}
+                onChangeText={onChangeText}
+                editable={draftReady}
+                multiline
+                placeholder="输入消息"
+                placeholderTextColor={colors.muted}
+                accessibilityLabel="消息输入框"
+              />
+              {length > 1800 && <Text style={[styles.count, length > MAX_LENGTH && styles.error]}>{`${length} / ${MAX_LENGTH}`}</Text>}
+              <Pressable
+                style={[styles.send, !canSubmit && styles.sendDisabled]}
+                onPress={submit}
+                disabled={!canSubmit}
+                accessibilityRole="button"
+                accessibilityLabel="发送"
+                accessibilityState={{ disabled: !canSubmit }}
+              >
+                <Text style={styles.sendText}>发送</Text>
+              </Pressable>
+            </View>
           </View>
         )}
       </KeyboardAvoidingView>
@@ -254,6 +308,11 @@ const styles = StyleSheet.create({
   blockedText: { textAlign: "center", fontSize: 14, color: colors.muted },
   composer: { flexDirection: "row", alignItems: "flex-end", gap: 8, borderTopWidth: 1, borderTopColor: colors.border, paddingHorizontal: 12, paddingVertical: 8 },
   input: { flex: 1, maxHeight: 120, borderRadius: 18, backgroundColor: colors.bubbleOther, paddingHorizontal: 14, paddingVertical: 8, fontSize: 15, color: colors.text },
+  menu: { flexDirection: "row", gap: 24, borderTopWidth: 1, borderTopColor: colors.border, paddingHorizontal: 16, paddingVertical: 12 },
+  menuItem: { fontSize: 15, color: colors.primary },
+  pickNotice: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingVertical: 6 },
+  attach: { width: 36, height: 36, alignItems: "center", justifyContent: "center", borderRadius: 18, backgroundColor: colors.bubbleOther },
+  attachText: { fontSize: 22, lineHeight: 24, color: colors.muted },
   count: { fontSize: 11, color: colors.muted },
   send: { borderRadius: 18, backgroundColor: colors.primary, paddingHorizontal: 16, paddingVertical: 9 },
   sendDisabled: { opacity: 0.4 },

@@ -1,17 +1,29 @@
 // 各会话的消息、发送状态与补齐，对应 apps/web/src/stores/messages.ts（规则见前端架构方案第 5 节）。
-// 只包含文字消息；图片和文件（M06）、撤回和 @（M07）、AI 确认卡片（M08）由后续 issue 补充。
+// 包含文字、图片、文件消息；撤回和 @（M07）、AI 确认卡片（M08）由后续 issue 补充。
 import * as api from "@im-mall/api-client";
 import type { Message } from "@im-mall/api-client";
 import { create } from "zustand";
+import type { PickedFile } from "../attachments";
 import { describeError } from "../errors";
 import { registerStoreReset } from "../platform";
 import { useConversationsStore } from "./conversations";
 import { useSocketStore } from "./socket";
 
+/** 待发送的图片或文件：先上传，上传成功后记下 fileId，再随消息发出。 */
+export type PendingAttachment = PickedFile & {
+  /** 上传进度 0～100。 */
+  progress: number;
+  /** 上传成功后才有；重试时已有则不再上传。 */
+  fileId: string | null;
+};
+
 /** 已发出、还没收到服务端确认的消息。 */
 export type PendingMessage = {
   clientMessageId: string;
+  /** 文字消息的正文；图片、文件消息为空。 */
   content: string;
+  /** 图片、文件消息有，文字消息为 null。 */
+  attachment: PendingAttachment | null;
   /** 本地时间，只用于显示。 */
   createdAt: string;
   state: "sending" | "failed";
@@ -74,6 +86,8 @@ type MessagesState = {
   receive: (message: Message) => void;
   /** 发送一条文字消息：先显示为“发送中”，排进这个会话的发送队列。 */
   send: (conversationId: string, content: string) => void;
+  /** 发送一张图片或一个文件：先显示为“上传中”，排进同一个发送队列，所以按选择顺序逐条发出。 */
+  sendAttachment: (conversationId: string, file: PickedFile) => void;
   /** 用原来的 clientMessageId 重发：服务端已经写入过时返回原消息，不会重复。 */
   retry: (conversationId: string, clientMessageId: string) => void;
   /** 删除一条发送失败的消息。 */
@@ -209,13 +223,46 @@ export const useMessagesStore = create<MessagesState>()((set, get) => {
     );
   }
 
+  /** 更新一条待发送附件的字段（进度、fileId）。 */
+  function updateAttachment(conversationId: string, clientMessageId: string, change: Partial<PendingAttachment>) {
+    update(conversationId, conv => ({
+      pending: conv.pending.map(item => (item.clientMessageId === clientMessageId && item.attachment ? { ...item, attachment: { ...item.attachment, ...change } } : item)),
+    }));
+  }
+
+  /** 申请上传并直传对象存储，返回 fileId。 */
+  async function upload(conversationId: string, clientMessageId: string, attachment: PendingAttachment): Promise<string> {
+    updateAttachment(conversationId, clientMessageId, { progress: 0 });
+    const blob = await (await fetch(attachment.uri)).blob();
+    const ticket = await api.createUpload({ purpose: attachment.kind, conversationId, fileName: attachment.name, contentType: attachment.mimeType, size: attachment.size });
+    let shown = 0;
+    await api.uploadToStorage(ticket.upload, blob, (loaded, total) => {
+      const percent = Math.round((loaded / total) * 100);
+      if (percent === shown) return;
+      shown = percent;
+      updateAttachment(conversationId, clientMessageId, { progress: percent });
+    });
+    updateAttachment(conversationId, clientMessageId, { fileId: ticket.fileId });
+    return ticket.fileId;
+  }
+
+  /** 发送载荷：文字消息与 P1 相同，不带 type。 */
+  async function payloadOf(conversationId: string, item: PendingMessage): Promise<api.SendMessageEvent> {
+    const base = { conversationId, clientMessageId: item.clientMessageId };
+    const attachment = item.attachment;
+    if (!attachment) return { ...base, content: item.content };
+    const fileId = attachment.fileId ?? (await upload(conversationId, item.clientMessageId, attachment));
+    if (attachment.kind === "file") return { ...base, type: "file", fileId };
+    return { ...base, type: "image", fileId, width: attachment.width ?? 1, height: attachment.height ?? 1 };
+  }
+
   /** 真正发送一条消息；不会抛错，队列里的下一条照常发送。 */
   async function deliver(conversationId: string, clientMessageId: string) {
     const started = generation;
     const pending = entryOf(conversationId)?.pending.find(item => item.clientMessageId === clientMessageId);
     if (!pending) return;
     try {
-      const message = await useSocketStore.getState().sendMessage({ conversationId, clientMessageId, content: pending.content });
+      const message = await useSocketStore.getState().sendMessage(await payloadOf(conversationId, pending));
       if (started !== generation) return;
       get().receive(message);
       useConversationsStore.getState().receive(message);
@@ -223,8 +270,10 @@ export const useMessagesStore = create<MessagesState>()((set, get) => {
       if (entryOf(conversationId)?.status !== "ready") update(conversationId, conv => ({ pending: conv.pending.filter(item => item.clientMessageId !== clientMessageId) }));
     } catch (error) {
       if (started !== generation) return;
-      const reason = error instanceof api.ApiError ? describeError(error) : "网络异常，消息未发送成功";
+      const reason = error instanceof api.ApiError ? describeError(error) : error instanceof api.StorageUploadError ? "上传失败" : "网络异常，消息未发送成功";
       update(conversationId, conv => ({ pending: conv.pending.map(item => (item.clientMessageId === clientMessageId ? { ...item, state: "failed", error: reason } : item)) }));
+      // 409700：对象不在了（如上传凭证过期后才发送、或临时对象已被清理），重试时重新上传。
+      if (error instanceof api.ApiError && error.code === api.ErrorCode.FILE_NOT_UPLOADED) updateAttachment(conversationId, clientMessageId, { fileId: null });
       // 403000：已不是好友，这个私聊不能再发送。
       if (error instanceof api.ApiError && error.code === api.ErrorCode.FORBIDDEN) useConversationsStore.getState().setCanSend(conversationId, false);
     }
@@ -251,7 +300,15 @@ export const useMessagesStore = create<MessagesState>()((set, get) => {
     send(conversationId, content) {
       const clientMessageId = newClientMessageId();
       ensure(conversationId);
-      update(conversationId, conv => ({ pending: [...conv.pending, { clientMessageId, content, createdAt: new Date().toISOString(), state: "sending", error: null }] }));
+      update(conversationId, conv => ({ pending: [...conv.pending, { clientMessageId, content, attachment: null, createdAt: new Date().toISOString(), state: "sending", error: null }] }));
+      enqueue(conversationId, clientMessageId);
+    },
+
+    sendAttachment(conversationId, file) {
+      const clientMessageId = newClientMessageId();
+      ensure(conversationId);
+      const attachment: PendingAttachment = { ...file, progress: 0, fileId: null };
+      update(conversationId, conv => ({ pending: [...conv.pending, { clientMessageId, content: "", attachment, createdAt: new Date().toISOString(), state: "sending", error: null }] }));
       enqueue(conversationId, clientMessageId);
     },
 

@@ -16,7 +16,12 @@ const config: ExpoConfig = {
     package: "com.immall.mobile",
     adaptiveIcon: { foregroundImage: "./assets/icon.png", backgroundColor: "#ffffff" },
   },
-  plugins: ["expo-router", "expo-secure-store", ["expo-build-properties", { android: { usesCleartextTraffic: allowCleartext } }]],
+  plugins: [
+    "expo-router",
+    "expo-secure-store",
+    ["expo-image-picker", { cameraPermission: "用于拍照发送给聊天对象", photosPermission: false, microphonePermission: false }],
+    ["expo-build-properties", { android: { usesCleartextTraffic: allowCleartext } }],
+  ],
   experiments: { typedRoutes: true },
 };
 
