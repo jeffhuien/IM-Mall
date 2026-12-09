@@ -28,6 +28,9 @@ export default function RootLayout() {
       <Stack.Protected guard={status === "authenticated"}>
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="chat/[conversationId]" />
+        <Stack.Screen name="friend/[userId]" />
+        <Stack.Screen name="new-friends" />
+        <Stack.Screen name="add-friend" />
       </Stack.Protected>
     </Stack>
   );
