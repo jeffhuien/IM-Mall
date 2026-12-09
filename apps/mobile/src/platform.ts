@@ -28,3 +28,18 @@ export const tokenStorage: TokenStorage = {
   save: refreshToken => SecureStore.setItemAsync(TOKEN_KEY, refreshToken),
   clear: () => SecureStore.deleteItemAsync(TOKEN_KEY),
 };
+
+// 退出登录与令牌失效时要重置的 store。Web 端靠重新加载页面清空状态，App 没有“重新加载”（技术方案 2.3 节）。
+// 每个 store 创建后调用 registerStoreReset(() => useXxxStore.setState(初始状态))，退出流程统一调用 resetAllStores()。
+// auth store 自己不登记：退出后它的状态是 anonymous，而不是启动时的 restoring。
+const storeResets: Array<() => void> = [];
+
+/** 登记一个 store 的重置函数。 */
+export function registerStoreReset(reset: () => void) {
+  storeResets.push(reset);
+}
+
+/** 退出登录或登录失效后调用：所有已登记的 store 回到初始状态。 */
+export function resetAllStores() {
+  for (const reset of storeResets) reset();
+}
