@@ -3,6 +3,9 @@ import { type CaptchaAnswer, type CaptchaData, createCaptcha } from "@im-mall/ap
 import { useCallback, useEffect, useRef, useState } from "react";
 import { describeError } from "./errors";
 
+// 开发构建不校验图形验证码（服务端 CAPTCHA_ENABLED=false），与 Web 端的 import.meta.env.DEV 相同。
+export const captchaRequired = !__DEV__;
+
 /**
  * 图形验证码：由服务端生成图片，校验一次即作废（无论对错），所以每次提交后都要 refresh()；过期前自动换一张。
  * code 是用户输入，refresh() 时清空。

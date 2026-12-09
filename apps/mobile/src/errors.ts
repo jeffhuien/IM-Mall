@@ -19,7 +19,7 @@ export function describeError(error: unknown): string {
   return "无法连接服务器，请稍后重试";
 }
 
-/** 登录失败的原因：限流时按 retryAfter 提示等待时间；账号不存在时提示检查账号（注册入口在 M03 加）。 */
+/** 登录失败的原因：限流时按 retryAfter 提示等待时间；账号不存在时提示检查账号（登录页在提示后附注册入口）。 */
 export function describeLoginError(error: unknown): string {
   if (error instanceof ApiError) {
     if (error.code === ErrorCode.AUTH_LOGIN_RATE_LIMITED) {

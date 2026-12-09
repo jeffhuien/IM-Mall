@@ -23,7 +23,8 @@ const fakeFetch = async (input: RequestInfo | URL, init?: RequestInit) => {
   const body = await request.text();
   const path = new URL(request.url).pathname;
   requests.push({ path, json: body ? JSON.parse(body) : null });
-  if (path.endsWith("/auth/login") || path.endsWith("/auth/refresh")) return ok({ accessToken: "access", tokenType: "Bearer", expiresIn: 900, refreshToken: "refresh-new" });
+  if (path.endsWith("/auth/login") || path.endsWith("/auth/register") || path.endsWith("/auth/refresh"))
+    return ok({ accessToken: "access", tokenType: "Bearer", expiresIn: 900, refreshToken: "refresh-new" });
   if (path.endsWith("/users/me")) return ok(ALICE);
   return ok(null);
 };
@@ -52,6 +53,17 @@ describe("login", () => {
 
     expect(useAuthStore.getState()).toMatchObject({ status: "authenticated", user: ALICE });
     expect(await tokenStorage.load()).toBe("refresh-new");
+  });
+});
+
+describe("register", () => {
+  it("注册成功：直接处于登录状态，refresh token 存进 SecureStore，请求体带上注册信息", async () => {
+    const input = { username: "alice", email: "alice@example.com", code: "123456", password: "pw123" };
+    await useAuthStore.getState().register(input);
+
+    expect(useAuthStore.getState()).toMatchObject({ status: "authenticated", user: ALICE });
+    expect(await tokenStorage.load()).toBe("refresh-new");
+    expect(requests.find(r => r.path.endsWith("/auth/register"))?.json).toEqual(input);
   });
 });
 

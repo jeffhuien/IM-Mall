@@ -1,6 +1,6 @@
 // 登录态，对应 apps/web/src/stores/auth.ts：当前用户是谁。令牌的保存与刷新在 @im-mall/api-client 中。
 import * as api from "@im-mall/api-client";
-import type { CaptchaAnswer, CurrentUser } from "@im-mall/api-client";
+import type { CaptchaAnswer, CurrentUser, RegisterInput } from "@im-mall/api-client";
 import { create } from "zustand";
 import { resetAllStores } from "../platform";
 
@@ -12,6 +12,8 @@ type AuthState = {
   restore: () => Promise<void>;
   /** username 可以是用户名或邮箱。失败抛 ApiError 或 NetworkError。 */
   login: (username: string, password: string, captcha: CaptchaAnswer | undefined) => Promise<void>;
+  /** 注册成功后直接处于登录状态。失败抛 ApiError 或 NetworkError。 */
+  register: (input: RegisterInput) => Promise<void>;
   /** 清除令牌 → 各 store 重置 → 回到登录页（路由根据 status 跳转）。 */
   logout: () => Promise<void>;
   /** refresh token 被服务端拒绝时由 api-client 调用（见 app/_layout.tsx 的 setupApi）。 */
@@ -36,6 +38,11 @@ export const useAuthStore = create<AuthState>()((set, get) => {
 
     async login(username, password, captcha) {
       const me = await api.login(username, password, captcha);
+      set({ status: "authenticated", user: me });
+    },
+
+    async register(input) {
+      const me = await api.register(input);
       set({ status: "authenticated", user: me });
     },
 
