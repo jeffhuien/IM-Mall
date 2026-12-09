@@ -27,6 +27,7 @@ export default function RootLayout() {
       </Stack.Protected>
       <Stack.Protected guard={status === "authenticated"}>
         <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="chat/[conversationId]" />
       </Stack.Protected>
     </Stack>
   );
