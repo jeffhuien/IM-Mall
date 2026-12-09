@@ -31,12 +31,14 @@ vi.mock("@im-mall/api-client", async importOriginal => ({
   ...(await importOriginal<typeof import("@im-mall/api-client")>()),
   listConversations: vi.fn(),
   getConversation: vi.fn(),
+  getFeatures: vi.fn(),
   getAccessToken: vi.fn(),
   refresh: vi.fn(),
 }));
 
 import * as api from "@im-mall/api-client";
 import { realtimeEndpoint, resetAllStores } from "../src/platform";
+import { useAiStore } from "../src/stores/ai";
 import { useAuthStore } from "../src/stores/auth";
 import { useConversationsStore } from "../src/stores/conversations";
 import { useMessagesStore } from "../src/stores/messages";
@@ -51,6 +53,7 @@ beforeEach(() => {
   fake = new FakeSocket();
   ioMock.mockReset().mockImplementation(() => fake);
   vi.mocked(api.listConversations).mockReset().mockResolvedValue([]);
+  vi.mocked(api.getFeatures).mockReset().mockResolvedValue({ notifications: false, aiAssistant: null } as never);
   vi.mocked(api.refresh)
     .mockReset()
     .mockResolvedValue(undefined as never);
@@ -280,5 +283,51 @@ describe("message.recalled 事件", () => {
     fake.fire("message.recalled", message);
     expect(applyMessages).toHaveBeenCalledWith(message);
     expect(applyConversations).toHaveBeenCalledWith(message);
+  });
+});
+
+describe("AI 助手事件", () => {
+  const ref = { conversationId: "c1", triggerMessageId: "t-1" };
+
+  it("流式回复、进度交给 ai store；机器人的正式回复到达后移除临时气泡", () => {
+    store().connect();
+    fake.fire("ai.reply.started", ref);
+    fake.fire("ai.agent.progress", { ...ref, text: "正在查看好友列表…" });
+    fake.fire("ai.reply.delta", { ...ref, text: "你好" });
+    expect(useAiStore.getState().streaming.c1).toEqual({ triggerMessageId: "t-1", text: "你好", progress: ["正在查看好友列表…"] });
+
+    fake.fire("message.created", { conversationId: "c1", seq: 1, sender: { id: "bot", displayName: "AI 助手", isBot: true }, clientMessageId: "ai:t1", type: "text", content: "你好", mentions: [], createdAt: "2026-02-01T00:00:00Z" });
+    expect(useAiStore.getState().streaming.c1).toBeUndefined();
+  });
+
+  it("生成失败（将要重试）时移除半截回复", () => {
+    store().connect();
+    fake.fire("ai.reply.delta", { ...ref, text: "半截" });
+    fake.fire("ai.reply.failed", ref);
+    expect(useAiStore.getState().streaming.c1).toBeUndefined();
+  });
+
+  it("人发的消息不会移除临时气泡", () => {
+    store().connect();
+    fake.fire("ai.reply.delta", { ...ref, text: "你好" });
+    fake.fire("message.created", { conversationId: "c1", seq: 1, sender: { id: "other", displayName: "Bob", isBot: false }, clientMessageId: "ai:t1", type: "text", content: "x", mentions: [], createdAt: "2026-02-01T00:00:00Z" });
+    expect(useAiStore.getState().streaming.c1).toBeDefined();
+  });
+
+  it("ai.action.updated 交给 messages store 更新卡片", () => {
+    const applyAction = vi.spyOn(useMessagesStore.getState(), "applyAction");
+    store().connect();
+    const data = { conversationId: "c1", messageId: "m1", action: { id: "a1", status: "confirmed" } };
+    fake.fire("ai.action.updated", data);
+    expect(applyAction).toHaveBeenCalledWith(data);
+  });
+
+  it("每次连上：读取功能开关，并丢掉断线期间留下的临时气泡", async () => {
+    vi.mocked(api.getFeatures).mockResolvedValue({ notifications: true, aiAssistant: { userId: "bot-1" } } as never);
+    store().connect();
+    fake.fire("ai.reply.delta", { ...ref, text: "半截" });
+    fake.fire("connect");
+    expect(useAiStore.getState().streaming).toEqual({});
+    await vi.waitFor(() => expect(useAiStore.getState().assistantId).toBe("bot-1"));
   });
 });

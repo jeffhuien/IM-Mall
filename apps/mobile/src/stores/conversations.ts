@@ -15,6 +15,8 @@ type ConversationsState = {
   kickedIds: string[];
   /** 拉取会话列表。已加载过时刷新期间保留旧数据；并发调用共用同一次请求；失败时抛错交给调用方。 */
   refresh: () => Promise<void>;
+  /** 创建或获取与某人的私聊。私聊有消息后才出现在列表中；失败时抛错交给调用方。 */
+  openDirect: (userId: string) => Promise<ConversationSummary>;
   /** 新消息（实时事件）：更新摘要、未读数、“[有人@我]”并排到最前。列表里没有这个会话时重新拉取列表。 */
   receive: (message: Message) => void;
   /** 被拉进新群聊（实时事件 conversation.created），也可能是被移出后重新被邀请。 */
@@ -91,6 +93,13 @@ export const useConversationsStore = create<ConversationsState>()((set, get) => 
         refreshing = null;
       });
       return refreshing;
+    },
+
+    async openDirect(userId) {
+      const detail = await api.createDirect(userId);
+      const summary = summaryOfDetail(detail);
+      if (detail.lastSeq > 0) upsert(summary);
+      return summary;
     },
 
     receive(message) {

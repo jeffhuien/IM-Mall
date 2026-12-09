@@ -7,6 +7,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { Avatar } from "../../src/components/Avatar";
 import { formatListTime, summaryOf, titleOf } from "../../src/conversation";
 import { describeError } from "../../src/errors";
+import { useAiStore } from "../../src/stores/ai";
 import { useAuthStore } from "../../src/stores/auth";
 import { useConversationsStore } from "../../src/stores/conversations";
 import { useSocketStore } from "../../src/stores/socket";
@@ -48,9 +49,13 @@ export default function MessagesTab() {
   const status = useConversationsStore(state => state.status);
   const conversations = useConversationsStore(state => state.conversations);
   const refresh = useConversationsStore(state => state.refresh);
+  const assistantId = useAiStore(state => state.assistantId);
   const disconnected = useSocketStore(state => state.disconnected);
   const [pulling, setPulling] = useState(false);
   const [error, setError] = useState("");
+  const [openingAi, setOpeningAi] = useState(false);
+  /** 已有 AI 助手私聊（发过消息才出现在列表里）后，它作为普通会话显示，不再重复显示入口。 */
+  const showAiEntry = !!assistantId && !conversations.some(item => item.type === "direct" && item.peer?.id === assistantId);
 
   // 进入页面时刷新一次（连接成功后 socket store 也会刷新，两者共用同一次请求）。
   useEffect(() => {
@@ -70,6 +75,21 @@ export default function MessagesTab() {
     setPulling(true);
     await reload();
     setPulling(false);
+  }
+
+  /** 点击固定入口：创建（或取得）与 AI 助手的私聊并进入，对照 Web 端 openAiChat。 */
+  async function openAiChat() {
+    if (!assistantId || openingAi) return;
+    setOpeningAi(true);
+    setError("");
+    try {
+      const conversation = await useConversationsStore.getState().openDirect(assistantId);
+      router.push(`/chat/${conversation.id}`);
+    } catch (e) {
+      setError(describeError(e));
+    } finally {
+      setOpeningAi(false);
+    }
   }
 
   function body() {
@@ -96,7 +116,20 @@ export default function MessagesTab() {
         renderItem={({ item }) => <ConversationRow conversation={item} myId={myId} onPress={() => router.push(`/chat/${item.id}`)} />}
         refreshControl={<RefreshControl refreshing={pulling} onRefresh={() => void pullToRefresh()} colors={[colors.primary]} />}
         contentContainerStyle={conversations.length ? undefined : styles.emptyList}
-        ListHeaderComponent={error !== "" ? <Text style={styles.error}>{error}</Text> : undefined}
+        ListHeaderComponent={
+          <>
+            {error !== "" && <Text style={styles.error}>{error}</Text>}
+            {showAiEntry && (
+              <Pressable style={styles.row} onPress={() => void openAiChat()} disabled={openingAi} accessibilityRole="button" accessibilityLabel="AI 助手">
+                <Avatar name="AI 助手" url={null} size={48} />
+                <View style={styles.body}>
+                  <Text style={styles.title}>AI 助手 机器人</Text>
+                  <Text style={styles.summary}>{openingAi ? "正在打开…" : "有问题随时问我"}</Text>
+                </View>
+              </Pressable>
+            )}
+          </>
+        }
         ListEmptyComponent={
           <View style={styles.center}>
             <Text style={styles.emptyTitle}>还没有会话</Text>

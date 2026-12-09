@@ -2,6 +2,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import type { Message } from "@im-mall/api-client";
 import type { ChatRow } from "../chatRows";
 import { colors } from "../theme";
+import { AiActionCard } from "./AiActionCard";
 import { Avatar } from "./Avatar";
 import { FileCard, ImageMessage } from "./FileMessage";
 
@@ -29,7 +30,15 @@ export function MessageRow({ row, group, myId, onLongPress, onRetry, onDiscard }
     <View style={[styles.line, row.mine && styles.lineMine]}>
       {showSender && <Avatar name={row.senderName} url={row.avatarUrl} size={36} />}
       <View style={[styles.column, row.mine && styles.columnMine]}>
-        {showSender && <Text style={styles.sender}>{row.senderName}</Text>}
+        {showSender && (
+          <Text style={styles.sender}>
+            {row.senderName}
+            {row.bot ? " 机器人" : ""}
+          </Text>
+        )}
+        {row.action && message ? (
+          <AiActionCard message={message} />
+        ) : (
         <Pressable
           style={[styles.bubble, row.mine ? styles.bubbleMine : styles.bubbleOther, row.mentionsMe && styles.bubbleMention]}
           onLongPress={longPress}
@@ -50,6 +59,7 @@ export function MessageRow({ row, group, myId, onLongPress, onRetry, onDiscard }
             </Text>
           )}
         </Pressable>
+        )}
         <Text style={[styles.meta, failed && styles.metaFailed]}>{row.meta}</Text>
         {failed && row.clientMessageId && (
           <View style={styles.actions}>

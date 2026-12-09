@@ -1,5 +1,5 @@
 // 聊天页（文字、图片、文件消息），对应 apps/web/src/pages/index.vue 的消息区与输入区：界面按手机习惯重新排版，规则与 Web 端相同。
-// 含长按菜单（复制、撤回）和群聊 @ 提及；AI 回复（M08）、收藏（M14）由后续 issue 补充。
+// 含长按菜单（复制、撤回）、群聊 @ 提及、AI 助手的流式回复与确认卡片；收藏（M14）由后续 issue 补充。
 import { type ConversationMember, type Message, getConversation } from "@im-mall/api-client";
 import * as Clipboard from "expo-clipboard";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -7,12 +7,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, FlatList, KeyboardAvoidingView, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { type ChatRow, buildChatRows } from "../../src/chatRows";
+import { AiStreamingBubble } from "../../src/components/AiStreaming";
 import { ConfirmDialog, type MenuItem, MessageMenu } from "../../src/components/Dialogs";
 import { MessageRow } from "../../src/components/MessageRow";
 import { MAX_LENGTH, canRecall, messageLength, titleOf } from "../../src/conversation";
 import { describeError } from "../../src/errors";
 import { mentionCandidates, mentionQuery, mentionedIds } from "../../src/mentions";
 import { type PickResult, pickDocuments, pickFromLibrary, takePhoto } from "../../src/pickAttachments";
+import { useAiStore } from "../../src/stores/ai";
 import { useAuthStore } from "../../src/stores/auth";
 import { useConversationsStore } from "../../src/stores/conversations";
 import { useDraftsStore } from "../../src/stores/drafts";
@@ -30,6 +32,8 @@ export default function ChatScreen() {
   const conversation = useConversationsStore(state => state.conversations.find(item => item.id === id));
   const kicked = useConversationsStore(state => state.kickedIds.includes(id));
   const thread = useMessagesStore(selectConversationMessages(id));
+  /** AI 助手正在生成的回复；没有时为 undefined。 */
+  const aiStreaming = useAiStore(state => state.streaming[id]);
 
   const list = useRef<FlatList<ChatRow>>(null);
   const atBottom = useRef(true);
@@ -311,6 +315,8 @@ export default function ChatScreen() {
               onDiscard={cid => useMessagesStore.getState().discard(id, cid)}
             />
           )}
+          // 倒置列表的“头部”在最底部：正在生成的 AI 回复显示在最新一条消息之后。
+          ListHeaderComponent={aiStreaming ? <AiStreamingBubble streaming={aiStreaming} group={isGroup} /> : undefined}
           onEndReached={loadOlder}
           onEndReachedThreshold={0.5}
           onScroll={event => {
