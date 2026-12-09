@@ -2,6 +2,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import type { ChatRow } from "../chatRows";
 import { colors } from "../theme";
 import { Avatar } from "./Avatar";
+import { FileCard, ImageMessage } from "./FileMessage";
 
 type Props = {
   row: ChatRow;
@@ -11,7 +12,7 @@ type Props = {
   onDiscard: (clientMessageId: string) => void;
 };
 
-/** 消息列表中的一行：日期分隔、撤回提示，或一条消息气泡（自己的靠右，别人的靠左）。文字按纯文本显示。 */
+/** 消息列表中的一行：日期分隔、撤回提示，或一条消息气泡（自己的靠右，别人的靠左）。文字按纯文本显示，图片、文件见 FileMessage。 */
 export function MessageRow({ row, group, onRetry, onDiscard }: Props) {
   if (row.kind === "day") return <Text style={styles.system}>{row.label}</Text>;
   if (row.kind === "recalled") return <Text style={styles.system}>{row.text}</Text>;
@@ -24,9 +25,15 @@ export function MessageRow({ row, group, onRetry, onDiscard }: Props) {
       <View style={[styles.column, row.mine && styles.columnMine]}>
         {showSender && <Text style={styles.sender}>{row.senderName}</Text>}
         <View style={[styles.bubble, row.mine ? styles.bubbleMine : styles.bubbleOther]}>
-          <Text style={[styles.text, row.mine && styles.textMine]} selectable>
-            {row.text}
-          </Text>
+          {row.file?.kind === "image" ? (
+            <ImageMessage file={row.file.info} />
+          ) : row.file?.kind === "file" ? (
+            <FileCard file={row.file.info} mine={row.mine} />
+          ) : (
+            <Text style={[styles.text, row.mine && styles.textMine]} selectable>
+              {row.text}
+            </Text>
+          )}
         </View>
         <Text style={[styles.meta, failed && styles.metaFailed]}>{row.meta}</Text>
         {failed && row.clientMessageId && (

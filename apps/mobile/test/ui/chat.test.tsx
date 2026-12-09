@@ -4,6 +4,9 @@ import { ApiError, ErrorCode, type ConversationSummary, type Message } from "@im
 import * as api from "@im-mall/api-client";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import * as DocumentPicker from "expo-document-picker";
+import * as ImagePicker from "expo-image-picker";
+import { Linking } from "react-native";
 import ChatScreen from "../../app/chat/[conversationId]";
 import { resetAllStores } from "../../src/platform";
 import { useAuthStore } from "../../src/stores/auth";
@@ -18,15 +21,27 @@ jest.mock("expo-router", () => ({
 }));
 jest.mock("expo-secure-store", () => ({ getItemAsync: async () => null, setItemAsync: async () => {}, deleteItemAsync: async () => {} }));
 jest.mock("@react-native-async-storage/async-storage", () => require("@react-native-async-storage/async-storage/jest/async-storage-mock"));
+jest.mock("expo-image-picker", () => ({ launchImageLibraryAsync: jest.fn(), launchCameraAsync: jest.fn(), requestCameraPermissionsAsync: jest.fn() }));
+jest.mock("expo-document-picker", () => ({ getDocumentAsync: jest.fn() }));
 jest.mock("@im-mall/api-client", () => ({
   ...jest.requireActual("@im-mall/api-client"),
   listMessages: jest.fn(),
   listConversations: jest.fn(),
   markRead: jest.fn(),
+  createUpload: jest.fn(),
+  uploadToStorage: jest.fn(),
+  getFileUrl: jest.fn(),
 }));
 
 const listMessages = jest.mocked(api.listMessages);
 const markRead = jest.mocked(api.markRead);
+const createUpload = jest.mocked(api.createUpload);
+const uploadToStorage = jest.mocked(api.uploadToStorage);
+const getFileUrl = jest.mocked(api.getFileUrl);
+const launchImageLibrary = jest.mocked(ImagePicker.launchImageLibraryAsync);
+const launchCamera = jest.mocked(ImagePicker.launchCameraAsync);
+const requestCameraPermission = jest.mocked(ImagePicker.requestCameraPermissionsAsync);
+const getDocument = jest.mocked(DocumentPicker.getDocumentAsync);
 const sendMessage = jest.fn();
 
 const ME = { id: "me", username: "me", displayName: "我", email: null, avatarUrl: null };
@@ -91,6 +106,16 @@ beforeEach(async () => {
   listMessages.mockReset();
   markRead.mockReset().mockResolvedValue(undefined as never);
   sendMessage.mockReset();
+  createUpload
+    .mockReset()
+    .mockImplementation(async request => ({ fileId: `f-${request.fileName}`, upload: { method: "PUT", url: "https://storage.test/put", headers: {} }, expiresAt: "2099-01-01T00:00:00Z" }));
+  uploadToStorage.mockReset().mockResolvedValue(undefined);
+  getFileUrl.mockReset();
+  launchImageLibrary.mockReset();
+  launchCamera.mockReset();
+  requestCameraPermission.mockReset().mockResolvedValue({ granted: true } as never);
+  getDocument.mockReset();
+  (global as { fetch: unknown }).fetch = jest.fn(async () => ({ blob: async () => ({ size: 1000 }) }));
 });
 
 describe("显示", () => {
@@ -399,5 +424,293 @@ describe("不能发言", () => {
     await screen.findByText("你们已不是好友，无法发送新消息，历史消息仍可查看。");
     expect(screen.queryByLabelText("消息输入框")).toBeNull();
     expect(screen.getByText("你们已不是好友，不能发送消息")).toBeTruthy(); // 失败的那条显示服务端的原因
+  });
+});
+
+const MB = 1024 * 1024;
+const asset = (name: string, extra: Record<string, unknown> = {}) => ({ uri: `file:///cache/${name}`, fileName: name, mimeType: "image/jpeg", fileSize: 1000, width: 400, height: 300, ...extra });
+const picked = (...assets: unknown[]) => ({ canceled: false, assets }) as never;
+const fileInfo = (extra: Record<string, unknown> = {}) => ({
+  id: "f1",
+  name: "a.png",
+  size: 2048,
+  contentType: "image/png",
+  width: 960,
+  height: 480,
+  url: "https://files.test/a.png",
+  urlExpiresAt: "2099-01-01T00:00:00Z",
+  thumbnailUrl: "https://files.test/a-thumb.webp",
+  ...extra,
+});
+/** 发送 ack：按发送的内容生成已确认的消息。 */
+const echo = () => {
+  let seq = 2;
+  sendMessage.mockImplementation(async body => message(++seq, { clientMessageId: body.clientMessageId, type: body.type, content: "", sender: { ...BOB, id: "me", displayName: "我" } }));
+};
+const openMenu = () => fireEvent.press(screen.getByRole("button", { name: "添加图片或文件" }));
+
+describe("发送图片和文件", () => {
+  it("附件按钮展开相册、拍照、文件三个入口", async () => {
+    await openChat(conversation());
+    expect(screen.queryByRole("button", { name: "从相册选择" })).toBeNull();
+    await openMenu();
+    expect(screen.getByRole("button", { name: "从相册选择" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "拍照" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "选择文件" })).toBeTruthy();
+  });
+
+  it("从相册选一张图片：申请上传、直传、带宽高发送；Web 端按这个载荷显示", async () => {
+    await openChat(conversation());
+    echo();
+    launchImageLibrary.mockResolvedValue(picked(asset("a.jpg")));
+
+    await openMenu();
+    await fireEvent.press(screen.getByRole("button", { name: "从相册选择" }));
+
+    await waitFor(() => expect(sendMessage).toHaveBeenCalledTimes(1));
+    expect(launchImageLibrary).toHaveBeenCalledWith(expect.objectContaining({ mediaTypes: ["images"], allowsMultipleSelection: true }));
+    expect(createUpload).toHaveBeenCalledWith({ purpose: "image", conversationId: "c1", fileName: "a.jpg", contentType: "image/jpeg", size: 1000 });
+    expect(uploadToStorage).toHaveBeenCalledWith({ method: "PUT", url: "https://storage.test/put", headers: {} }, { size: 1000 }, expect.any(Function));
+    expect(sendMessage).toHaveBeenCalledWith({ conversationId: "c1", clientMessageId: expect.any(String), type: "image", fileId: "f-a.jpg", width: 400, height: 300 });
+    expect(screen.queryByLabelText("从相册选择")).toBeNull(); // 选完后菜单收起
+  });
+
+  it("拍照：先申请相机权限，拍完发送一张图片", async () => {
+    await openChat(conversation());
+    echo();
+    launchCamera.mockResolvedValue(picked(asset("photo.jpg")));
+
+    await openMenu();
+    await fireEvent.press(screen.getByRole("button", { name: "拍照" }));
+
+    await waitFor(() => expect(sendMessage).toHaveBeenCalledTimes(1));
+    expect(requestCameraPermission).toHaveBeenCalled();
+    expect(sendMessage).toHaveBeenCalledWith(expect.objectContaining({ type: "image", fileId: "f-photo.jpg" }));
+  });
+
+  it("相机权限被拒绝：不打开相机，提示去系统设置开启，点“去设置”打开系统设置", async () => {
+    await openChat(conversation());
+    requestCameraPermission.mockResolvedValue({ granted: false, canAskAgain: false } as never);
+    const openSettings = jest.spyOn(Linking, "openSettings").mockResolvedValue(undefined);
+
+    await openMenu();
+    await fireEvent.press(screen.getByRole("button", { name: "拍照" }));
+
+    await screen.findByText("没有相机权限，请在系统设置中开启后重试");
+    expect(launchCamera).not.toHaveBeenCalled();
+    expect(sendMessage).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByRole("button", { name: "去系统设置" }));
+    expect(openSettings).toHaveBeenCalled();
+  });
+
+  it("选择 PDF 文件：purpose 为 file，发送 type 为 file", async () => {
+    await openChat(conversation());
+    echo();
+    getDocument.mockResolvedValue(picked({ uri: "file:///cache/报告.pdf", name: "报告.pdf", mimeType: "application/pdf", size: 5000 }));
+
+    await openMenu();
+    await fireEvent.press(screen.getByRole("button", { name: "选择文件" }));
+
+    await waitFor(() => expect(sendMessage).toHaveBeenCalledTimes(1));
+    expect(getDocument).toHaveBeenCalledWith(expect.objectContaining({ multiple: true, copyToCacheDirectory: true }));
+    expect(createUpload).toHaveBeenCalledWith({ purpose: "file", conversationId: "c1", fileName: "报告.pdf", contentType: "application/pdf", size: 5000 });
+    expect(sendMessage).toHaveBeenCalledWith({ conversationId: "c1", clientMessageId: expect.any(String), type: "file", fileId: "f-报告.pdf" });
+  });
+
+  it("一次选 3 张图片：按选择顺序逐条发送成 3 条消息", async () => {
+    await openChat(conversation());
+    echo();
+    launchImageLibrary.mockResolvedValue(picked(asset("1.jpg"), asset("2.jpg"), asset("3.jpg")));
+
+    await openMenu();
+    await fireEvent.press(screen.getByRole("button", { name: "从相册选择" }));
+
+    await waitFor(() => expect(sendMessage).toHaveBeenCalledTimes(3));
+    expect(sendMessage.mock.calls.map(call => call[0].fileId)).toEqual(["f-1.jpg", "f-2.jpg", "f-3.jpg"]);
+    expect(createUpload.mock.calls.map(call => call[0].fileName)).toEqual(["1.jpg", "2.jpg", "3.jpg"]);
+    expect(useMessagesStore.getState().byConversation.c1!.messages.filter(m => m.type === "image")).toHaveLength(3);
+  });
+
+  it("超过 10 MB 的图片、超过 20 MB 的文件：直接提示，不上传、不发送", async () => {
+    await openChat(conversation());
+    launchImageLibrary.mockResolvedValue(picked(asset("big.jpg", { fileSize: 10 * MB + 1 })));
+    getDocument.mockResolvedValue(picked({ uri: "file:///cache/big.zip", name: "big.zip", mimeType: "application/zip", size: 20 * MB + 1 }));
+
+    await openMenu();
+    await fireEvent.press(screen.getByRole("button", { name: "从相册选择" }));
+    await screen.findByText("“big.jpg”超过 10 MB");
+    await openMenu();
+    await fireEvent.press(screen.getByRole("button", { name: "选择文件" }));
+    await screen.findByText("“big.zip”超过 20 MB");
+
+    expect(screen.queryByText("“big.jpg”超过 10 MB")).toBeNull(); // 新的选择会换掉上一次的提示
+    expect(createUpload).not.toHaveBeenCalled();
+    expect(uploadToStorage).not.toHaveBeenCalled();
+    expect(sendMessage).not.toHaveBeenCalled();
+  });
+
+  it("不支持的图片格式提示原因；同时选的合格图片照常发送", async () => {
+    await openChat(conversation());
+    echo();
+    launchImageLibrary.mockResolvedValue(picked(asset("a.heic", { mimeType: "image/heic" }), asset("b.jpg")));
+
+    await openMenu();
+    await fireEvent.press(screen.getByRole("button", { name: "从相册选择" }));
+
+    await screen.findByText("“a.heic”不是支持的图片格式（JPEG、PNG、WebP、GIF）");
+    await waitFor(() => expect(sendMessage).toHaveBeenCalledTimes(1));
+    expect(createUpload).toHaveBeenCalledTimes(1);
+    expect(sendMessage).toHaveBeenCalledWith(expect.objectContaining({ fileId: "f-b.jpg" }));
+  });
+
+  it("系统没给出文件大小时读取文件得到大小，再检查", async () => {
+    await openChat(conversation());
+    (global as { fetch: unknown }).fetch = jest.fn(async () => ({ blob: async () => ({ size: 11 * MB }) }));
+    launchImageLibrary.mockResolvedValue(picked(asset("a.jpg", { fileSize: undefined })));
+
+    await openMenu();
+    await fireEvent.press(screen.getByRole("button", { name: "从相册选择" }));
+
+    await screen.findByText("“a.jpg”超过 10 MB");
+    expect(createUpload).not.toHaveBeenCalled();
+  });
+
+  it("取消选择：什么也不发生", async () => {
+    await openChat(conversation());
+    launchImageLibrary.mockResolvedValue({ canceled: true, assets: null } as never);
+
+    await openMenu();
+    await fireEvent.press(screen.getByRole("button", { name: "从相册选择" }));
+    await flush();
+
+    expect(createUpload).not.toHaveBeenCalled();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("上传过程中显示进度；断网上传失败后显示原因，点重试重新上传并发送成功", async () => {
+    await openChat(conversation());
+    let report!: (loaded: number, total: number) => void;
+    let fail!: (error: unknown) => void;
+    uploadToStorage.mockImplementationOnce((_form, _file, onProgress) => {
+      report = onProgress!;
+      return new Promise<void>((_resolve, reject) => (fail = reject));
+    });
+    launchImageLibrary.mockResolvedValue(picked(asset("a.jpg")));
+
+    await openMenu();
+    await fireEvent.press(screen.getByRole("button", { name: "从相册选择" }));
+    await screen.findByText("上传中 0%");
+    await act(async () => report(500, 1000));
+    expect(screen.getByText("上传中 50%")).toBeTruthy();
+
+    await act(async () => fail(new api.StorageUploadError(0, "")));
+    await screen.findByText("上传失败");
+    expect(sendMessage).not.toHaveBeenCalled();
+
+    echo();
+    await fireEvent.press(screen.getByRole("button", { name: "重试发送" }));
+    await waitFor(() => expect(sendMessage).toHaveBeenCalledTimes(1));
+    expect(createUpload).toHaveBeenCalledTimes(2);
+    expect(useMessagesStore.getState().byConversation.c1!.pending).toEqual([]);
+    expect(screen.queryByText("上传失败")).toBeNull();
+  });
+
+  it("服务端拒绝时显示原因，可以删除这条消息", async () => {
+    await openChat(conversation());
+    createUpload.mockRejectedValueOnce(new ApiError(422, ErrorCode.VALIDATION_FAILED, "图片类型不支持"));
+    launchImageLibrary.mockResolvedValue(picked(asset("a.jpg")));
+
+    await openMenu();
+    await fireEvent.press(screen.getByRole("button", { name: "从相册选择" }));
+    await screen.findByText("图片类型不支持");
+
+    await fireEvent.press(screen.getByRole("button", { name: "删除这条消息" }));
+    expect(screen.queryByText("图片类型不支持")).toBeNull();
+  });
+
+  it("不能发言（被禁言、被移出）时没有附件入口", async () => {
+    await openChat(conversation({ canSend: false }));
+    expect(screen.queryByRole("button", { name: "添加图片或文件" })).toBeNull();
+  });
+});
+
+describe("显示图片和文件", () => {
+  it("图片显示缩略图，按原图比例限制尺寸（最长边 240）；没有缩略图时显示原图", async () => {
+    await openChat(conversation(), [
+      message(1, { type: "image", content: "", file: fileInfo() as never }),
+      message(2, { type: "image", content: "", file: fileInfo({ id: "f2", thumbnailUrl: null, url: "https://files.test/b.gif" }) as never }),
+    ]);
+
+    const images = screen.getAllByTestId("message-image");
+    expect(images.map(node => node.props.source.uri).toSorted()).toEqual(["https://files.test/a-thumb.webp", "https://files.test/b.gif"]);
+    const thumbnail = images.find(node => node.props.source.uri.endsWith(".webp"));
+    expect(thumbnail!.props.style).toEqual(expect.arrayContaining([expect.objectContaining({ width: 240, height: 120 })]));
+  });
+
+  it("点击图片全屏查看原图，点关闭返回", async () => {
+    await openChat(conversation(), [message(1, { type: "image", content: "", file: fileInfo() as never })]);
+    expect(screen.queryByTestId("full-image")).toBeNull();
+
+    await fireEvent.press(screen.getByRole("imagebutton", { name: "查看图片 a.png" }));
+    expect(screen.getByTestId("full-image").props.source).toEqual({ uri: "https://files.test/a.png" });
+
+    await fireEvent.press(screen.getByRole("button", { name: "关闭" }));
+    expect(screen.queryByTestId("full-image")).toBeNull();
+  });
+
+  it("图片加载失败（地址过期）：重新获取一次地址并换成新的缩略图；再失败显示“图片无法显示”，不再请求", async () => {
+    await openChat(conversation(), [message(1, { type: "image", content: "", file: fileInfo() as never })]);
+    getFileUrl.mockResolvedValue({ url: "https://files.test/new.png", expiresAt: "2099-01-01T00:00:00Z", thumbnailUrl: "https://files.test/new-thumb.webp" });
+
+    await fireEvent(screen.getByTestId("message-image"), "error");
+    await waitFor(() => expect(screen.getByTestId("message-image").props.source).toEqual({ uri: "https://files.test/new-thumb.webp" }));
+    expect(getFileUrl).toHaveBeenCalledWith("f1");
+
+    await fireEvent(screen.getByTestId("message-image"), "error");
+    await screen.findByText("图片无法显示");
+    expect(getFileUrl).toHaveBeenCalledTimes(1);
+  });
+
+  it("重新获取地址失败：显示“图片无法显示”", async () => {
+    await openChat(conversation(), [message(1, { type: "image", content: "", file: fileInfo() as never })]);
+    getFileUrl.mockRejectedValue(new ApiError(404, ErrorCode.NOT_FOUND, "文件不存在"));
+
+    await fireEvent(screen.getByTestId("message-image"), "error");
+    await screen.findByText("图片无法显示");
+  });
+
+  it("文件显示文件名和大小，点击用系统打开下载地址", async () => {
+    await openChat(conversation(), [message(1, { type: "file", content: "", file: fileInfo({ name: "报告.pdf", size: 3 * MB, url: "https://files.test/report.pdf", thumbnailUrl: null }) as never })]);
+    const openURL = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined as never);
+
+    expect(screen.getByText("报告.pdf")).toBeTruthy();
+    expect(screen.getByText("3.0 MB")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "打开文件 报告.pdf" }));
+
+    expect(openURL).toHaveBeenCalledWith("https://files.test/report.pdf");
+    expect(getFileUrl).not.toHaveBeenCalled();
+  });
+
+  it("文件下载地址已过期：先重新获取，再打开新地址；获取失败提示原因", async () => {
+    await openChat(conversation(), [
+      message(1, { type: "file", content: "", file: fileInfo({ name: "a.pdf", url: "https://files.test/old.pdf", urlExpiresAt: "2000-01-01T00:00:00Z", thumbnailUrl: null }) as never }),
+    ]);
+    const openURL = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined as never);
+    getFileUrl
+      .mockRejectedValueOnce(new ApiError(404, ErrorCode.NOT_FOUND, "文件不存在"))
+      .mockResolvedValueOnce({ url: "https://files.test/new.pdf", expiresAt: "2099-01-01T00:00:00Z", thumbnailUrl: null });
+
+    await fireEvent.press(screen.getByRole("button", { name: "打开文件 a.pdf" }));
+    await screen.findByText("无法获取下载地址");
+    expect(openURL).not.toHaveBeenCalled();
+
+    await fireEvent.press(screen.getByRole("button", { name: "打开文件 a.pdf" }));
+    await waitFor(() => expect(openURL).toHaveBeenCalledWith("https://files.test/new.pdf"));
+    expect(getFileUrl).toHaveBeenCalledWith("f1");
+  });
+
+  it("没有文件信息的图片消息显示占位文字", async () => {
+    await openChat(conversation(), [message(1, { type: "image", content: "", file: null })]);
+    expect(screen.getByText("[图片]")).toBeTruthy();
   });
 });

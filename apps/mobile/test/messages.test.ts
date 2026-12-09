@@ -10,6 +10,8 @@ vi.mock("@im-mall/api-client", async importOriginal => ({
   listMessages: vi.fn(),
   listConversations: vi.fn(),
   markRead: vi.fn(),
+  createUpload: vi.fn(),
+  uploadToStorage: vi.fn(),
 }));
 
 import * as api from "@im-mall/api-client";
@@ -381,5 +383,161 @@ describe("被移出群聊与退出登录", () => {
 
     expect(stateOf().messages).toEqual([]);
     expect(store().byConversation).toEqual({});
+  });
+});
+
+describe("图片与文件消息", () => {
+  const sendMessage = vi.fn();
+  const createUpload = vi.mocked(api.createUpload);
+  const uploadToStorage = vi.mocked(api.uploadToStorage);
+  const blob = { size: 1000 } as Blob;
+  const photo = (name: string) => ({ kind: "image" as const, uri: `file:///cache/${name}`, name, mimeType: "image/jpeg", size: 1000, width: 400, height: 300 });
+  const pdf = { kind: "file" as const, uri: "file:///cache/a.pdf", name: "a.pdf", mimeType: "application/pdf", size: 1000, width: null, height: null };
+  const form = { method: "PUT" as const, url: "https://storage.test/put", headers: { "Content-Type": "image/jpeg" } };
+
+  beforeEach(() => {
+    sendMessage.mockReset();
+    createUpload.mockReset().mockImplementation(async input => ({ fileId: `f-${input.fileName}`, upload: form, expiresAt: "2026-01-01T00:00:00Z" }));
+    uploadToStorage.mockReset().mockResolvedValue(undefined);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => ({ blob: async () => blob })),
+    );
+    useSocketStore.setState({ sendMessage });
+  });
+
+  it("图片：createUpload（purpose、会话、文件名、类型、大小）→ 直传（地址、本地文件内容）→ 带 fileId、宽高发送，确认后成为正式消息", async () => {
+    await openWith12();
+    sendMessage.mockImplementation(async body => ({ ...message(3, body.clientMessageId), type: "image" }));
+
+    store().sendAttachment("c1", photo("a.jpg"));
+    await flush();
+
+    expect(fetch).toHaveBeenCalledWith("file:///cache/a.jpg");
+    expect(createUpload).toHaveBeenCalledWith({ purpose: "image", conversationId: "c1", fileName: "a.jpg", contentType: "image/jpeg", size: 1000 });
+    expect(uploadToStorage).toHaveBeenCalledWith(form, blob, expect.any(Function));
+    expect(sendMessage).toHaveBeenCalledWith({ conversationId: "c1", clientMessageId: expect.any(String), type: "image", fileId: "f-a.jpg", width: 400, height: 300 });
+    expect(seqs()).toEqual([1, 2, 3]);
+    expect(stateOf().pending).toEqual([]);
+  });
+
+  it("文件：purpose 为 file，发送 type 为 file、只带 fileId", async () => {
+    await openWith12();
+    sendMessage.mockImplementation(async body => ({ ...message(3, body.clientMessageId), type: "file" }));
+
+    store().sendAttachment("c1", pdf);
+    await flush();
+
+    expect(createUpload).toHaveBeenCalledWith(expect.objectContaining({ purpose: "file", fileName: "a.pdf", contentType: "application/pdf" }));
+    expect(sendMessage).toHaveBeenCalledWith({ conversationId: "c1", clientMessageId: expect.any(String), type: "file", fileId: "f-a.pdf" });
+  });
+
+  it("一次选 3 张图片：按选择顺序逐条发送成 3 条消息（上一条发完才上传、发送下一条）", async () => {
+    await openWith12();
+    const acks: ((m: Message) => void)[] = [];
+    sendMessage.mockImplementation(() => new Promise(resolve => acks.push(resolve)));
+
+    for (const name of ["1.jpg", "2.jpg", "3.jpg"]) store().sendAttachment("c1", photo(name));
+    await flush();
+    expect(createUpload).toHaveBeenCalledTimes(1);
+    expect(stateOf().pending.map(p => p.attachment?.name)).toEqual(["1.jpg", "2.jpg", "3.jpg"]);
+
+    for (const [index, name] of ["1.jpg", "2.jpg", "3.jpg"].entries()) {
+      await vi.waitFor(() => expect(sendMessage).toHaveBeenCalledTimes(index + 1));
+      expect(sendMessage.mock.calls[index]![0]).toMatchObject({ type: "image", fileId: `f-${name}` });
+      acks[index]!({ ...message(3 + index, sendMessage.mock.calls[index]![0].clientMessageId), type: "image" });
+      await flush();
+    }
+    expect(createUpload.mock.calls.map(call => call[0].fileName)).toEqual(["1.jpg", "2.jpg", "3.jpg"]);
+    expect(seqs()).toEqual([1, 2, 3, 4, 5]);
+    expect(stateOf().pending).toEqual([]);
+  });
+
+  it("上传过程中更新进度（只在百分比变化时），上传完成后记下 fileId", async () => {
+    await openWith12();
+    let report: (loaded: number, total: number) => void = () => {};
+    let finish: () => void = () => {};
+    uploadToStorage.mockImplementation((_form, _file, onProgress) => {
+      report = onProgress!;
+      return new Promise<void>(resolve => (finish = resolve));
+    });
+    sendMessage.mockReturnValue(new Promise(() => {}));
+
+    store().sendAttachment("c1", photo("a.jpg"));
+    await flush();
+    expect(stateOf().pending[0]!.attachment).toMatchObject({ progress: 0, fileId: null });
+    report(250, 1000);
+    expect(stateOf().pending[0]!.attachment!.progress).toBe(25);
+    report(1000, 1000);
+    expect(stateOf().pending[0]!.attachment!.progress).toBe(100);
+    finish();
+    await flush();
+    expect(stateOf().pending[0]!.attachment).toMatchObject({ fileId: "f-a.jpg" });
+  });
+
+  it("断网导致上传失败：显示失败；重试用原 clientMessageId 重新上传并发送，只有一条", async () => {
+    await openWith12();
+    uploadToStorage.mockRejectedValueOnce(new api.StorageUploadError(0, ""));
+
+    store().sendAttachment("c1", photo("a.jpg"));
+    await flush();
+    const failed = stateOf().pending[0]!;
+    expect(failed).toMatchObject({ state: "failed", error: "上传失败" });
+    expect(sendMessage).not.toHaveBeenCalled();
+
+    sendMessage.mockImplementationOnce(async body => ({ ...message(3, body.clientMessageId), type: "image" }));
+    store().retry("c1", failed.clientMessageId);
+    await flush();
+
+    expect(createUpload).toHaveBeenCalledTimes(2);
+    expect(sendMessage.mock.calls[0]![0].clientMessageId).toBe(failed.clientMessageId);
+    expect(seqs()).toEqual([1, 2, 3]);
+    expect(stateOf().pending).toEqual([]);
+  });
+
+  it("服务端拒绝申请上传：显示服务端给的原因，可以删除", async () => {
+    await openWith12();
+    createUpload.mockRejectedValueOnce(new ApiError(422, ErrorCode.VALIDATION_FAILED, "文件过大"));
+
+    store().sendAttachment("c1", pdf);
+    await flush();
+    expect(stateOf().pending[0]).toMatchObject({ state: "failed", error: "文件过大" });
+
+    store().discard("c1", stateOf().pending[0]!.clientMessageId);
+    expect(stateOf().pending).toEqual([]);
+  });
+
+  it("上传成功但发送失败：重试时不再上传，直接用已有的 fileId 发送", async () => {
+    await openWith12();
+    sendMessage.mockRejectedValueOnce(new api.NetworkError({ cause: new Error("未连接") }));
+
+    store().sendAttachment("c1", pdf);
+    await flush();
+    const failed = stateOf().pending[0]!;
+    expect(failed).toMatchObject({ state: "failed", error: "网络异常，消息未发送成功" });
+    expect(failed.attachment!.fileId).toBe("f-a.pdf");
+
+    sendMessage.mockImplementationOnce(async body => ({ ...message(3, body.clientMessageId), type: "file" }));
+    store().retry("c1", failed.clientMessageId);
+    await flush();
+
+    expect(createUpload).toHaveBeenCalledTimes(1);
+    expect(sendMessage.mock.calls[1]![0]).toMatchObject({ type: "file", fileId: "f-a.pdf" });
+    expect(stateOf().pending).toEqual([]);
+  });
+
+  it("409700（对象已不在）：清掉 fileId，重试时重新上传", async () => {
+    await openWith12();
+    sendMessage.mockRejectedValueOnce(new ApiError(409, ErrorCode.FILE_NOT_UPLOADED, "文件尚未上传"));
+
+    store().sendAttachment("c1", pdf);
+    await flush();
+    const failed = stateOf().pending[0]!;
+    expect(failed.attachment!.fileId).toBeNull();
+
+    sendMessage.mockImplementationOnce(async body => ({ ...message(3, body.clientMessageId), type: "file" }));
+    store().retry("c1", failed.clientMessageId);
+    await flush();
+    expect(createUpload).toHaveBeenCalledTimes(2);
   });
 });
