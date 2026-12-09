@@ -91,7 +91,9 @@ function createTray(): void {
   tray = new Tray(nativeImage.createFromPath(icon).resize({ width: 16, height: 16 }));
   tray.setToolTip("IM Mall");
   // 部分 Linux 桌面环境点击托盘图标不会触发 click，只弹菜单，所以菜单里也放“打开”。
-  tray.setContextMenu(Menu.buildFromTemplate([{ label: "打开 IM Mall", click: showWindow }, { label: `版本 ${app.getVersion()}`, enabled: false }, { type: "separator" }, { label: "退出", click: () => app.quit() }]));
+  tray.setContextMenu(
+    Menu.buildFromTemplate([{ label: "打开 IM Mall", click: showWindow }, { label: `版本 ${app.getVersion()}`, enabled: false }, { type: "separator" }, { label: "退出", click: () => app.quit() }]),
+  );
   tray.on("click", showWindow);
 }
 

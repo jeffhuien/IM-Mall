@@ -1,0 +1,33 @@
+{
+  "name": "@im-mall/mobile",
+  "version": "0.1.0",
+  "private": true,
+  "description": "IM-Mall 移动端（Expo + React Native，Android）",
+  "main": "expo-router/entry",
+  "scripts": {
+    "dev": "expo start",
+    "lint": "oxlint app src test",
+    "typecheck": "tsc",
+    "test": "vitest"
+  },
+  "dependencies": {
+    "@im-mall/api-client": "workspace:*",
+    "expo": "~58.1.2",
+    "expo-build-properties": "~58.0.12",
+    "expo-constants": "~58.0.16",
+    "expo-linking": "~58.0.17",
+    "expo-router": "~58.0.35",
+    "expo-secure-store": "~58.0.4",
+    "expo-status-bar": "~58.0.6",
+    "react": "19.3.0",
+    "react-native": "0.88.2",
+    "react-native-safe-area-context": "~5.11.1",
+    "react-native-screens": "~4.31.0"
+  },
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "@types/react": "~19.3.0",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

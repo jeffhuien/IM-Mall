@@ -32,6 +32,8 @@ apps/web/                  Vue 3 + TypeScript + Vite，基于 Vitesse Lite 模�
   uno.config.ts            UnoCSS 配置（Wind4、属性化写法、图标）
 apps/desktop/              桌面端（Electron + Vue + TypeScript，electron-vite）：src/main 主进程（托盘、系统通知、角标）、src/preload 暴露给渲染进程的接口；渲染进程直接用 apps/web 的页面和 store 构建，
                            只把 ~/platform 换成 src/renderer/platform.ts（后端绝对地址、经 preload 读写主进程加密保存的令牌）
+apps/mobile/               移动端（Expo + React Native + TypeScript，expo-router，目前只支持 Android）：app/ 页面，src/platform.ts 接口地址与 SecureStore 令牌存储；
+                           接口层直接 import packages/api-client，不复制。技术方案见 docs/design/P7-01-移动端.md
 apps/mksaas/               商城（独立系统）：Next.js 15 + Better Auth + Drizzle + PostgreSQL
   src/integrations/im-mall/ 主站用户同步的契约、验签与 upsert（P1-05）
   src/lib/auth.ts          Better Auth 配置：关闭自助注册，用户只能来自主站同步
@@ -136,6 +138,31 @@ infra/local/mysql-init/    容器首次初始化时执行的 SQL（创建测试�
    | `pnpm dist:desktop:linux` | Linux | `IM-Mall_{版本}_x64.AppImage` |
 
 4. 仓库是私有的时，只有有权限的账号能打开 Release 页面；要让演示站的访客下载，仓库（或至少这个 Release）需要公开。
+
+### 移动端
+
+移动端在 `apps/mobile`（Expo + React Native），目前只有脚手架：启动后首页显示后端返回的演示账号，证明 `packages/api-client` 能在 React Native 中使用。范围见 [P7 PRD](docs/PRD/P7-移动端.md)，技术方案见 [P7-01](docs/design/P7-01-移动端.md)。
+
+1. 启动（仓库根目录）：
+
+   ~~~bash
+   pnpm install
+   pnpm dev:mobile            # 启动 Expo 开发服务器，终端里有二维码
+   ~~~
+
+   用手机上的 Expo Go 扫码，或在已装好 Android 模拟器时按 `a` 打开。默认连线上后端 https://im.512800.xyz。以后用到 Expo Go 不带的原生模块时，改用开发构建（`pnpm --filter @im-mall/mobile exec expo run:android`）。
+
+2. 连本机后端：手机和电脑在同一个局域网，后端要监听所有网卡，并把 `EXPO_PUBLIC_API_URL` 指向电脑的局域网 IP（模拟器里访问电脑用 `http://10.0.2.2:8000`）：
+
+   ~~~bash
+   cd apps/server && uv run uvicorn app.main:app --reload --host 0.0.0.0 --port 8000   # 不要用 pnpm dev:server，它只监听 127.0.0.1
+   # 另开终端；也可写进 apps/mobile/.env.local（已被 git 忽略）
+   EXPO_PUBLIC_API_URL=http://192.168.1.5:8000 pnpm dev:mobile
+   ~~~
+
+   `EXPO_PUBLIC_API_URL` 是构建时变量，只写协议 + 主机 + 端口，不带 `/api`；改了要重启开发服务器（必要时加 `--clear`）。地址以 `http://` 开头时，`app.config.ts` 才允许 Android 明文 HTTP（开发构建用）；默认的 https 线上地址不开放。原生请求不受 CORS 限制，后端不需要改 `CORS_ALLOWED_ORIGINS`。
+
+3. 检查：`pnpm check`（含 `@im-mall/mobile` 的 oxlint、tsc、vitest；移动端没有 `build`，CI 不构建 APK）、`pnpm fmt:check`。
 
 ### 演示账号
 
@@ -250,6 +277,7 @@ infra/local/mysql-init/    容器首次初始化时执行的 SQL（创建测试�
 | pnpm test:web | 根目录 | vitest 测试（单次运行；在 apps/web 下执行 pnpm test 为监听模式） |
 | pnpm typecheck:api-client / pnpm test:api-client | 根目录 | packages/api-client 的类型检查与测试 |
 | pnpm dev:desktop / pnpm build:desktop / pnpm typecheck:desktop | 根目录 | 桌面端开发（打开 Electron 窗口，渲染进程开发服务器在 5174）/ 构建到 apps/desktop/out / 类型检查（主进程，以及用桌面端 platform 检查 apps/web 的源码；与 typecheck:web 一样需要先构建一次，生成 auto-imports.d.ts）。也可用 `pnpm --filter desktop dev`。Linux（含 WSL）需要系统库 libasound2 等 Electron 依赖 |
+| pnpm dev:mobile | 根目录 | 启动移动端的 Expo 开发服务器，见“移动端” |
 | pnpm dist:desktop:win / dist:desktop:mac / dist:desktop:linux | 根目录 | 打对应系统的桌面端安装包（连接线上后端），要在对应系统上运行，见“桌面端安装包” |
 
 ## 约定
