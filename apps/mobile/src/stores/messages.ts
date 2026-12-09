@@ -1,7 +1,7 @@
 // 各会话的消息、发送状态与补齐，对应 apps/web/src/stores/messages.ts（规则见前端架构方案第 5 节）。
-// 包含文字、图片、文件消息，以及撤回和 @ 提及；AI 确认卡片（M08）由后续 issue 补充。
+// 包含文字、图片、文件消息，撤回和 @ 提及，以及 AI 助手的确认卡片。
 import * as api from "@im-mall/api-client";
-import type { Message } from "@im-mall/api-client";
+import type { AiAction, Message } from "@im-mall/api-client";
 import { create } from "zustand";
 import type { PickedFile } from "../attachments";
 import { describeError } from "../errors";
@@ -94,6 +94,10 @@ type MessagesState = {
   applyRecall: (message: Message) => void;
   /** 撤回一条消息。409000（已经撤回）时取回这条消息的最新状态，按成功处理；其他错误抛给调用方显示。 */
   recall: (conversationId: string, message: Message) => Promise<void>;
+  /** 确认卡片的状态变化（实时事件 ai.action.updated，或自己确认、取消后的结果）：已加载的卡片换成最新状态；没加载到的不处理。 */
+  applyAction: (data: { conversationId: string; messageId: string; action: AiAction }) => void;
+  /** 确认或取消卡片上的操作。409（已过期、已取消、已处理）时用返回的当前状态更新卡片，并把原因抛给调用方显示；其他错误原样抛出。 */
+  decideAction: (message: Message, decision: "confirm" | "cancel") => Promise<void>;
   /** 用原来的 clientMessageId 重发：服务端已经写入过时返回原消息，不会重复。 */
   retry: (conversationId: string, clientMessageId: string) => void;
   /** 删除一条发送失败的消息。 */
@@ -238,6 +242,24 @@ export const useMessagesStore = create<MessagesState>()((set, get) => {
     useConversationsStore.getState().applyRecall(updated);
   }
 
+  function applyAction(data: { conversationId: string; messageId: string; action: AiAction }) {
+    update(data.conversationId, conv => ({ messages: conv.messages.map(item => (item.id === data.messageId ? { ...item, action: data.action } : item)) }));
+  }
+
+  async function decideAction(message: Message, decision: "confirm" | "cancel") {
+    const action = message.action;
+    if (!action) return;
+    const target = { conversationId: message.conversationId, messageId: message.id };
+    try {
+      const updated = decision === "confirm" ? await api.confirmAiAction(action.id) : await api.cancelAiAction(action.id);
+      applyAction({ ...target, action: updated });
+    } catch (error) {
+      const latest = error instanceof api.ApiError && error.code === api.ErrorCode.CONFLICT ? (error.data as { action?: AiAction } | null)?.action : undefined;
+      if (latest) applyAction({ ...target, action: latest });
+      throw error;
+    }
+  }
+
   function enqueue(conversationId: string, clientMessageId: string) {
     const previous = sendQueues.get(conversationId) ?? Promise.resolve();
     sendQueues.set(
@@ -321,6 +343,8 @@ export const useMessagesStore = create<MessagesState>()((set, get) => {
     receive,
     applyRecall,
     recall,
+    applyAction,
+    decideAction,
 
     send(conversationId, content, mentions = []) {
       const clientMessageId = newClientMessageId();

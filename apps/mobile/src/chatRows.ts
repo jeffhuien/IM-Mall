@@ -1,5 +1,5 @@
 // 聊天页的消息列表：把已确认的消息和发送中的消息整理成一行行要显示的内容，对应 apps/web/src/pages/index.vue 的 rows。
-import type { Message, MessageFile } from "@im-mall/api-client";
+import type { AiAction, Message, MessageFile } from "@im-mall/api-client";
 import { dayKeyOf, formatClock, formatDayLabel, recallText } from "./conversation";
 import { type MentionSegment, type MentionTarget, mentionSegments } from "./mentions";
 import type { PendingAttachment, PendingMessage } from "./stores/messages";
@@ -13,6 +13,10 @@ export type ChatRow =
       mine: boolean;
       senderName: string;
       avatarUrl: string | null;
+      /** 发送者是 AI 助手：名字旁显示“机器人”标签。 */
+      bot: boolean;
+      /** AI 助手的确认卡片（ai_action 消息）；不是卡片时为 null。 */
+      action: AiAction | null;
       /** 文字消息的正文；图片、文件取不到文件信息时显示占位文字。 */
       text: string;
       /** 正文按 @昵称 切开的片段；只有文字消息的 @ 片段带 target。 */
@@ -82,6 +86,8 @@ export function buildChatRows(
       mine: m.sender.id === me.id,
       senderName: m.sender.displayName,
       avatarUrl: m.sender.avatarUrl ?? null,
+      bot: m.sender.isBot,
+      action: m.type === "ai_action" ? (m.action ?? null) : null,
       text: PLACEHOLDERS[m.type] ?? m.content,
       segments: mentionSegments(PLACEHOLDERS[m.type] ?? m.content, targetsOf(m.mentions)),
       mentionsMe: m.mentions.includes(me.id),
@@ -100,6 +106,8 @@ export function buildChatRows(
       mine: true,
       senderName: me.displayName,
       avatarUrl: me.avatarUrl,
+      bot: false,
+      action: null,
       text: p.content,
       segments: mentionSegments(p.content, targetsOf(p.mentions)),
       mentionsMe: false,

@@ -6,6 +6,7 @@ import type { AppStateStatus } from "react-native";
 import { io, type Socket } from "socket.io-client";
 import { create } from "zustand";
 import { realtimeEndpoint, registerStoreReset } from "../platform";
+import { useAiStore } from "./ai";
 import { useAuthStore } from "./auth";
 import { useConversationsStore } from "./conversations";
 import { useMessagesStore } from "./messages";
@@ -24,6 +25,9 @@ type ClientEvents = { "message.send": (payload: SendMessageEvent, ack: (reply: A
 
 /** 每次连上（包括首次连接、重连和回到前台）：拉取断开期间错过的数据。后续 issue 在这里加上好友、通知。 */
 function onConnected() {
+  // 断线期间可能错过了 AI 回复的流式文字和正式消息：丢掉临时气泡，并重新读取 AI 助手的开关。
+  useAiStore.getState().clearStreaming();
+  void useAiStore.getState().refreshFeatures();
   useConversationsStore
     .getState()
     .refresh()
@@ -37,6 +41,7 @@ function bindServerEvents(socket: Socket<ServerEvents, ClientEvents>) {
   socket.on("message.created", message => {
     useMessagesStore.getState().receive(message);
     conversations().receive(message);
+    if (message.sender.isBot) useAiStore.getState().messageArrived(message);
   });
   socket.on("message.recalled", message => {
     useMessagesStore.getState().applyRecall(message);
@@ -46,6 +51,11 @@ function bindServerEvents(socket: Socket<ServerEvents, ClientEvents>) {
   socket.on("conversation.read", state => conversations().readElsewhere(state));
   socket.on("conversation.updated", data => conversations().updated(data.conversationId));
   socket.on("conversation.removed", data => conversations().removed(data.conversationId));
+  socket.on("ai.reply.started", data => useAiStore.getState().started(data));
+  socket.on("ai.reply.delta", data => useAiStore.getState().delta(data));
+  socket.on("ai.reply.failed", data => useAiStore.getState().failed(data));
+  socket.on("ai.agent.progress", data => useAiStore.getState().progress(data));
+  socket.on("ai.action.updated", data => useMessagesStore.getState().applyAction(data));
 }
 
 type SocketState = {

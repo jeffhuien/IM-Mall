@@ -113,4 +113,15 @@ describe("buildChatRows", () => {
       ],
     });
   });
+
+  it("机器人发的消息带 bot 标记；ai_action 消息带确认卡片内容，其他消息没有", () => {
+    const bot = { ...bob, id: "bot", displayName: "AI 助手", isBot: true };
+    const action = { id: "a1", tool: "create_group", status: "pending", expiresAt: "2099-01-01T00:00:00Z", items: [], resultText: null, resultConversationId: null } as Message["action"];
+    const rows = buildChatRows([msg(1), msg(2, { sender: bot, type: "ai_action", content: "", action }), msg(3, { sender: bot, content: "你好" })], [pending("a")], me, NOW);
+    const [text, card, reply, waiting] = rows.filter(row => row.kind === "msg");
+    expect(text).toMatchObject({ bot: false, action: null });
+    expect(card).toMatchObject({ bot: true, action: { id: "a1" } });
+    expect(reply).toMatchObject({ bot: true, action: null, text: "你好" });
+    expect(waiting).toMatchObject({ bot: false, action: null });
+  });
 });
