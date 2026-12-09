@@ -19,6 +19,20 @@ export function describeError(error: unknown): string {
   return "无法连接服务器，请稍后重试";
 }
 
+/** 好友操作失败的原因：429000 附上多久后可以再次申请（对应 Web 端 describeFriendError）。 */
+export function describeFriendError(error: unknown): string {
+  if (error instanceof ApiError && error.code === ErrorCode.TOO_MANY_REQUESTS) {
+    const retryAfter = (error.data as { retryAfter?: number } | null)?.retryAfter;
+    if (retryAfter) return `${error.message}（约 ${Math.ceil(retryAfter / 3600)} 小时后可以再次申请）`;
+  }
+  return describeError(error);
+}
+
+/** 409000：本地状态与服务端不一致（已是好友、已处理等），调用方应重新加载当前列表。 */
+export function isConflict(error: unknown): boolean {
+  return error instanceof ApiError && error.code === ErrorCode.CONFLICT;
+}
+
 /** 登录失败的原因：限流时按 retryAfter 提示等待时间；账号不存在时提示检查账号（登录页在提示后附注册入口）。 */
 export function describeLoginError(error: unknown): string {
   if (error instanceof ApiError) {

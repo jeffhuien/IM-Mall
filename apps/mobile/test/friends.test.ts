@@ -7,6 +7,8 @@ vi.mock("@im-mall/api-client", async importOriginal => ({
   listFriends: vi.fn(),
   pendingRequestCount: vi.fn(),
   removeFriend: vi.fn(),
+  sendFriendRequest: vi.fn(),
+  handleFriendRequest: vi.fn(),
 }));
 
 import * as api from "@im-mall/api-client";
@@ -44,6 +46,8 @@ beforeEach(() => {
   vi.mocked(api.listFriends).mockReset();
   vi.mocked(api.pendingRequestCount).mockReset().mockResolvedValue(0);
   vi.mocked(api.removeFriend).mockReset();
+  vi.mocked(api.sendFriendRequest).mockReset();
+  vi.mocked(api.handleFriendRequest).mockReset();
 });
 
 describe("refresh", () => {
@@ -146,5 +150,96 @@ describe("实时事件", () => {
     store().requestAccepted(friend("3", "Aaron"));
     store().requestAccepted(friend("3", "Aaron"));
     expect(names()).toEqual(["Aaron", "Alice", "Bob"]);
+  });
+});
+
+const brief = (id: string, displayName: string) => ({ id, username: id, displayName, avatarUrl: null, isBot: false });
+const request = (status: api.FriendRequest["status"], extra: Partial<api.FriendRequest> = {}): api.FriendRequest => ({
+  id: "r1",
+  requester: brief("me", "我"),
+  addressee: brief("2", "Bob"),
+  message: "你好",
+  status,
+  createdAt: "2026-02-01T00:00:00Z",
+  handledAt: null,
+  ...extra,
+});
+const conflict = () => new api.ApiError(409, api.ErrorCode.CONFLICT, "你们已经是好友", null, "req");
+
+describe("send", () => {
+  beforeEach(async () => {
+    vi.mocked(api.listFriends).mockResolvedValue([friend("1", "Alice")]);
+    vi.mocked(api.pendingRequestCount).mockResolvedValue(1);
+    await store().refresh();
+  });
+
+  it("成功（待处理）：用对方 id 和附言调用接口，好友列表和待处理数不变", async () => {
+    vi.mocked(api.sendFriendRequest).mockResolvedValue(request("pending"));
+    const result = await store().send("2", "你好");
+    expect(api.sendFriendRequest).toHaveBeenCalledWith("2", "你好");
+    expect(result.status).toBe("pending");
+    expect(names()).toEqual(["Alice"]);
+    expect(store().pendingReceived).toBe(1);
+    expect(api.listFriends).toHaveBeenCalledTimes(1);
+  });
+
+  it("对方也申请过（返回 accepted）：直接成为好友，待处理数减 1，并重新拉取好友列表取回在线状态", async () => {
+    vi.mocked(api.sendFriendRequest).mockResolvedValue(request("accepted", { handledAt: "2026-02-01T00:00:01Z" }));
+    vi.mocked(api.listFriends).mockResolvedValue([friend("1", "Alice"), friend("2", "Bob", { online: true })]);
+    vi.mocked(api.pendingRequestCount).mockResolvedValue(0);
+    await store().send("2", "你好");
+    expect(names()).toEqual(["Alice", "Bob"]);
+    expect(store().pendingReceived).toBe(0);
+    await vi.waitFor(() => expect(store().friends.find(item => item.id === "2")?.online).toBe(true));
+  });
+
+  it("409000：先刷新好友列表，再把错误抛出", async () => {
+    vi.mocked(api.sendFriendRequest).mockRejectedValue(conflict());
+    vi.mocked(api.listFriends).mockResolvedValue([friend("1", "Alice"), friend("2", "Bob")]);
+    await expect(store().send("2", "")).rejects.toMatchObject({ code: api.ErrorCode.CONFLICT });
+    expect(names()).toEqual(["Alice", "Bob"]);
+  });
+
+  it("其他错误（如 429000）：抛出，不刷新", async () => {
+    vi.mocked(api.sendFriendRequest).mockRejectedValue(new api.ApiError(429, api.ErrorCode.TOO_MANY_REQUESTS, "太多", { retryAfter: 60 }, "req"));
+    await expect(store().send("2", "")).rejects.toMatchObject({ code: api.ErrorCode.TOO_MANY_REQUESTS });
+    expect(api.listFriends).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("handle", () => {
+  beforeEach(async () => {
+    vi.mocked(api.listFriends).mockResolvedValue([friend("1", "Alice")]);
+    vi.mocked(api.pendingRequestCount).mockResolvedValue(2);
+    await store().refresh();
+  });
+
+  it("同意：用申请 id 和 accepted 调用接口，申请人加入好友列表，待处理数减 1", async () => {
+    vi.mocked(api.handleFriendRequest).mockResolvedValue(request("accepted", { requester: brief("3", "Carol"), addressee: brief("me", "我"), handledAt: "2026-02-01T00:00:01Z" }));
+    vi.mocked(api.listFriends).mockResolvedValue([friend("1", "Alice"), friend("3", "Carol", { online: true })]);
+    vi.mocked(api.pendingRequestCount).mockResolvedValue(1);
+    await store().handle("r1", "accepted");
+    expect(api.handleFriendRequest).toHaveBeenCalledWith("r1", "accepted");
+    expect(names()).toEqual(["Alice", "Carol"]);
+    expect(store().pendingReceived).toBe(1);
+    await vi.waitFor(() => expect(store().friends.find(item => item.id === "3")?.online).toBe(true)); // 重新拉取，取回在线状态
+  });
+
+  it("拒绝：好友列表不变，待处理数减 1，且不会减到负数", async () => {
+    vi.mocked(api.handleFriendRequest).mockResolvedValue(request("rejected", { requester: brief("3", "Carol") }));
+    await store().handle("r1", "rejected");
+    await store().handle("r2", "rejected");
+    await store().handle("r3", "rejected");
+    expect(api.handleFriendRequest).toHaveBeenLastCalledWith("r3", "rejected");
+    expect(names()).toEqual(["Alice"]);
+    expect(store().pendingReceived).toBe(0);
+  });
+
+  it("409000（已处理）：先刷新，再把错误抛出，待处理数以服务端为准", async () => {
+    vi.mocked(api.handleFriendRequest).mockRejectedValue(new api.ApiError(409, api.ErrorCode.CONFLICT, "该申请已处理", null, "req"));
+    vi.mocked(api.pendingRequestCount).mockResolvedValue(1);
+    await expect(store().handle("r1", "accepted")).rejects.toMatchObject({ code: api.ErrorCode.CONFLICT });
+    expect(store().pendingReceived).toBe(1);
+    expect(api.listFriends).toHaveBeenCalledTimes(2);
   });
 });

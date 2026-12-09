@@ -35,6 +35,9 @@ jest.mock("@im-mall/api-client", () => ({
   createUpload: jest.fn(),
   uploadToStorage: jest.fn(),
   getFileUrl: jest.fn(),
+  sendFriendRequest: jest.fn(),
+  listFriends: jest.fn(),
+  pendingRequestCount: jest.fn(),
 }));
 
 const listMessages = jest.mocked(api.listMessages);
@@ -49,6 +52,8 @@ const launchImageLibrary = jest.mocked(ImagePicker.launchImageLibraryAsync);
 const launchCamera = jest.mocked(ImagePicker.launchCameraAsync);
 const requestCameraPermission = jest.mocked(ImagePicker.requestCameraPermissionsAsync);
 const getDocument = jest.mocked(DocumentPicker.getDocumentAsync);
+const sendFriendRequest = jest.mocked(api.sendFriendRequest);
+const listFriends = jest.mocked(api.listFriends);
 const sendMessage = jest.fn();
 
 const ME = { id: "me", username: "me", displayName: "我", email: null, avatarUrl: null };
@@ -121,6 +126,9 @@ beforeEach(async () => {
     .mockImplementation(async request => ({ fileId: `f-${request.fileName}`, upload: { method: "PUT", url: "https://storage.test/put", headers: {} }, expiresAt: "2099-01-01T00:00:00Z" }));
   uploadToStorage.mockReset().mockResolvedValue(undefined);
   getFileUrl.mockReset();
+  sendFriendRequest.mockReset();
+  listFriends.mockReset().mockResolvedValue([]);
+  jest.mocked(api.pendingRequestCount).mockReset().mockResolvedValue(0);
   launchImageLibrary.mockReset();
   launchCamera.mockReset();
   requestCameraPermission.mockReset().mockResolvedValue({ granted: true } as never);
@@ -434,6 +442,85 @@ describe("不能发言", () => {
     await screen.findByText("你们已不是好友，无法发送新消息，历史消息仍可查看。");
     expect(screen.queryByLabelText("消息输入框")).toBeNull();
     expect(screen.getByText("你们已不是好友，不能发送消息")).toBeTruthy(); // 失败的那条显示服务端的原因
+  });
+});
+
+describe("重新发送好友申请（对方已不是好友的私聊）", () => {
+  const request = (status: "pending" | "accepted") => ({
+    id: "r1",
+    requester: { ...BOB, id: "me" },
+    addressee: BOB,
+    message: "",
+    status,
+    createdAt: "2026-02-01T00:00:00Z",
+    handledAt: status === "accepted" ? "2026-02-01T00:00:01Z" : null,
+  });
+  const reAddButton = () => screen.getByRole("button", { name: "重新发送好友申请" });
+
+  it("私聊已不是好友：不显示输入框，显示“重新发送好友申请”", async () => {
+    await openChat(conversation({ canSend: false }));
+    expect(reAddButton()).toBeTruthy();
+    expect(screen.queryByLabelText("消息输入框")).toBeNull();
+  });
+
+  it("群聊被禁言没有这个入口", async () => {
+    await openChat(group({ canSend: false }));
+    expect(screen.queryByRole("button", { name: "重新发送好友申请" })).toBeNull();
+  });
+
+  it("被移出的群聊没有这个入口", async () => {
+    await openChat(group());
+    await act(async () => useConversationsStore.getState().removed("c1"));
+    expect(screen.queryByRole("button", { name: "重新发送好友申请" })).toBeNull();
+  });
+
+  it("还是好友、可以发言：没有这个入口", async () => {
+    await openChat(conversation());
+    expect(screen.queryByRole("button", { name: "重新发送好友申请" })).toBeNull();
+  });
+
+  it("点击：弹出申请框（附言默认“你好，我是 自己的昵称”），发送给对方；成功后提示等待验证，仍不能发消息", async () => {
+    await openChat(conversation({ canSend: false }));
+    sendFriendRequest.mockResolvedValue(request("pending"));
+    await fireEvent.press(reAddButton());
+    expect(screen.getByLabelText("验证消息").props.value).toBe("你好，我是 我");
+    await fireEvent.press(screen.getByRole("button", { name: "发送申请" }));
+
+    expect(await screen.findByText("好友申请已发送，等待对方验证")).toBeTruthy();
+    expect(sendFriendRequest).toHaveBeenCalledWith("u-bob", "你好，我是 我");
+    expect(screen.queryByLabelText("验证消息")).toBeNull();
+    expect(screen.queryByLabelText("消息输入框")).toBeNull();
+  });
+
+  it("对方也申请过（直接成为好友）：提示已重新成为好友，输入框恢复，可以继续聊天", async () => {
+    await openChat(conversation({ canSend: false }));
+    sendFriendRequest.mockResolvedValue(request("accepted"));
+    await fireEvent.press(reAddButton());
+    await fireEvent.press(screen.getByRole("button", { name: "发送申请" }));
+
+    expect(await screen.findByText("对方也向你发送过申请，已重新成为好友")).toBeTruthy();
+    expect(await screen.findByLabelText("消息输入框")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "重新发送好友申请" })).toBeNull();
+  });
+
+  it("发送失败：申请框里显示原因，申请框保持打开；409000 时刷新好友列表", async () => {
+    await openChat(conversation({ canSend: false }));
+    sendFriendRequest.mockRejectedValue(new ApiError(409, ErrorCode.CONFLICT, "已发送过申请，等待对方处理"));
+    listFriends.mockClear();
+    await fireEvent.press(reAddButton());
+    await fireEvent.press(screen.getByRole("button", { name: "发送申请" }));
+
+    expect(await screen.findByText("已发送过申请，等待对方处理")).toBeTruthy();
+    expect(screen.getByLabelText("验证消息")).toBeTruthy();
+    expect(listFriends).toHaveBeenCalled();
+  });
+
+  it("点“取消”：关闭申请框，不发送", async () => {
+    await openChat(conversation({ canSend: false }));
+    await fireEvent.press(reAddButton());
+    await fireEvent.press(screen.getByRole("button", { name: "取消" }));
+    expect(screen.queryByLabelText("验证消息")).toBeNull();
+    expect(sendFriendRequest).not.toHaveBeenCalled();
   });
 });
 

@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, FlatList, KeyboardAvoidingView, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { type ChatRow, buildChatRows } from "../../src/chatRows";
+import { AddFriendDialog } from "../../src/components/AddFriendDialog";
 import { AiStreamingBubble } from "../../src/components/AiStreaming";
 import { ConfirmDialog, type MenuItem, MessageMenu } from "../../src/components/Dialogs";
 import { MessageRow } from "../../src/components/MessageRow";
@@ -62,6 +63,8 @@ export default function ChatScreen() {
   const [recallFor, setRecallFor] = useState<Message | null>(null);
   /** 复制、撤回的结果提示。 */
   const [notice, setNotice] = useState<{ text: string; error: boolean } | null>(null);
+  /** 已不是好友的私聊：是否正在填写“重新发送好友申请”。 */
+  const [reAdding, setReAdding] = useState(false);
   /** 输入框光标位置，用来判断是否正在输入“@关键词”。选中成员后用 forcedSelection 把光标放到插入的文字之后。 */
   const [cursor, setCursor] = useState(0);
   const [forcedSelection, setForcedSelection] = useState<{ start: number; end: number } | undefined>();
@@ -276,6 +279,15 @@ export default function ChatScreen() {
     return conversation.type === "group" ? "你已被禁言，暂时不能发言，历史消息仍可查看。" : "你们已不是好友，无法发送新消息，历史消息仍可查看。";
   }
   const blocked = blockedReason();
+  /** 对方已不是好友的私聊可以重新发送好友申请；被禁言、被移出的群聊不行。 */
+  const reAddTarget = !kicked && conversation?.type === "direct" && conversation.canSend === false ? conversation.peer : null;
+
+  // 重新发送好友申请成功；对方也向我申请过时直接成为好友，可以继续聊天。
+  function onReAddSent(accepted: boolean) {
+    setReAdding(false);
+    if (accepted) useConversationsStore.getState().setCanSend(id, true);
+    setNotice({ text: accepted ? "对方也向你发送过申请，已重新成为好友" : "好友申请已发送，等待对方验证", error: false });
+  }
 
   const missing = !conversation && !kicked && listStatus === "ready";
 
@@ -359,6 +371,7 @@ export default function ChatScreen() {
           <Text style={notice.error ? styles.error : styles.noticeOk}>{notice.text}</Text>
         </View>
       )}
+      {reAdding && reAddTarget && <AddFriendDialog target={reAddTarget} onClose={() => setReAdding(false)} onSent={request => onReAddSent(request.status === "accepted")} />}
       {menuFor && <MessageMenu items={menuItems(menuFor)} onClose={() => setMenuFor(null)} />}
       {recallFor && <ConfirmDialog message="确定撤回这条消息吗？" confirmLabel="确认撤回" onConfirm={() => recall(recallFor)} onCancel={() => setRecallFor(null)} />}
       <KeyboardAvoidingView behavior="padding" style={styles.flex}>
@@ -366,6 +379,11 @@ export default function ChatScreen() {
         {blocked ? (
           <View style={styles.blocked} accessibilityRole="alert">
             <Text style={styles.blockedText}>{blocked}</Text>
+            {reAddTarget && (
+              <Pressable onPress={() => setReAdding(true)} accessibilityRole="button" accessibilityLabel="重新发送好友申请">
+                <Text style={[styles.link, styles.reAdd]}>重新发送好友申请</Text>
+              </Pressable>
+            )}
           </View>
         ) : (
           <View>
@@ -465,6 +483,7 @@ const styles = StyleSheet.create({
   newBelow: { position: "absolute", bottom: 12, alignSelf: "center", borderRadius: 16, backgroundColor: colors.primary, paddingHorizontal: 14, paddingVertical: 6 },
   newBelowText: { fontSize: 13, color: "#ffffff" },
   blocked: { borderTopWidth: 1, borderTopColor: colors.border, padding: 16 },
+  reAdd: { textAlign: "center", marginTop: 8 },
   blockedText: { textAlign: "center", fontSize: 14, color: colors.muted },
   composer: { flexDirection: "row", alignItems: "flex-end", gap: 8, borderTopWidth: 1, borderTopColor: colors.border, paddingHorizontal: 12, paddingVertical: 8 },
   input: { flex: 1, maxHeight: 120, borderRadius: 18, backgroundColor: colors.bubbleOther, paddingHorizontal: 14, paddingVertical: 8, fontSize: 15, color: colors.text },
