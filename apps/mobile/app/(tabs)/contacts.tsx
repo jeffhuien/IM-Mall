@@ -1,5 +1,5 @@
 // “联系人”标签的好友与群聊，对应 apps/web/src/pages/friends.vue 的好友列表：界面按手机习惯重新排版。
-// “新的朋友”“添加好友”两个页面由 M10 实现。
+// 入口“新的朋友”（角标为待处理申请数）、“添加好友”进入各自的页面。
 import type { Friend } from "@im-mall/api-client";
 import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
