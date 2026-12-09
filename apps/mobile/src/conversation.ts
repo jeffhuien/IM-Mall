@@ -1,0 +1,59 @@
+// 会话列表用到的纯函数，对应 apps/web/src/stores/conversations.ts 与 apps/web/src/composables/chat.ts 中的同名函数。
+import type { ConversationDetail, ConversationSummary, Message } from "@im-mall/api-client";
+
+const PREVIEW_LENGTH = 60;
+
+/** 按最近消息时间倒序，还没有消息的按创建时间；相同时按 id 倒序。ISO 时间字符串可以直接按字典序比较。 */
+export function newestFirst(a: ConversationSummary, b: ConversationSummary): number {
+  const byTime = (b.lastMessageAt ?? b.createdAt).localeCompare(a.lastMessageAt ?? a.createdAt);
+  return byTime || (b.id < a.id ? -1 : b.id > a.id ? 1 : 0);
+}
+
+/** 消息摘要，与服务端的一致：图片、文件显示占位文字，文字截取前 60 个字符。 */
+export function messagePreview(message: Message): string {
+  if (message.type === "image") return "[图片]";
+  if (message.type === "file") return "[文件]";
+  return [...message.content].slice(0, PREVIEW_LENGTH).join("").replaceAll("\n", " ");
+}
+
+/** 会话详情转为列表项。 */
+export function summaryOfDetail(detail: ConversationDetail): ConversationSummary {
+  const { creatorId: _creatorId, members: _members, ...summary } = detail;
+  return summary;
+}
+
+/** 会话名称：群名，私聊显示对方的展示名。 */
+export function titleOf(c: ConversationSummary): string {
+  return c.type === "group" ? (c.title ?? "群聊") : (c.peer?.displayName ?? "私聊");
+}
+
+/** 撤回提示：消息区与会话列表共用。 */
+export function recallText(myId: string, sender: { id: string; name: string }, recaller: { id: string; name: string }): string {
+  if (recaller.id === myId) return sender.id === myId ? "你撤回了一条消息" : `你撤回了 ${sender.name} 的一条消息`;
+  if (recaller.id === sender.id) return `${recaller.name} 撤回了一条消息`;
+  return `${recaller.name} 撤回了${sender.id === myId ? "你" : ` ${sender.name} `}的一条消息`;
+}
+
+/** 会话列表中的摘要（不含“[有人@我]”前缀，由界面单独显示）：群聊和别人发的消息前面加发送者。 */
+export function summaryOf(c: ConversationSummary, myId: string): string {
+  const last = c.lastMessage;
+  if (!last) return c.type === "group" ? "群聊已创建，打个招呼吧" : "";
+  if (last.recalledBy) return recallText(myId, { id: last.senderId, name: last.senderName }, { id: last.recalledBy, name: last.recalledByName ?? "" });
+  const who = last.senderId === myId ? "你：" : c.type === "group" ? `${last.senderName}：` : "";
+  return who + last.content;
+}
+
+const pad = (n: number) => String(n).padStart(2, "0");
+const isSameDay = (a: Date, b: Date) => a.toDateString() === b.toDateString();
+
+/** 会话列表右侧的时间：今天“时:分”，昨天“昨天”，今年“月-日”，更早加年份。 */
+export function formatListTime(iso: string | null, now = new Date()): string {
+  if (!iso) return "";
+  const date = new Date(iso);
+  if (isSameDay(date, now)) return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+  if (isSameDay(date, yesterday)) return "昨天";
+  const monthDay = `${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+  return date.getFullYear() === now.getFullYear() ? monthDay : `${date.getFullYear()}-${monthDay}`;
+}

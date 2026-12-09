@@ -1,0 +1,151 @@
+// 会话列表，对应 apps/web/src/stores/conversations.ts：排序、最后一条消息的摘要、未读数、实时更新。
+// 只包含 M04 用到的部分；已读上报、撤回、建群与群管理操作由后续 issue 对照 Web 端补充。
+import * as api from "@im-mall/api-client";
+import type { ConversationSummary, Message, ReadState } from "@im-mall/api-client";
+import { create } from "zustand";
+import { messagePreview, newestFirst, summaryOfDetail } from "../conversation";
+import { registerStoreReset } from "../platform";
+import { useAuthStore } from "./auth";
+
+type ConversationsState = {
+  status: "idle" | "loading" | "ready" | "error";
+  conversations: ConversationSummary[];
+  /** 被移出的群聊：留在列表中只读，刷新后服务端不再返回它时消失；重新被邀请后恢复。 */
+  kickedIds: string[];
+  /** 拉取会话列表。已加载过时刷新期间保留旧数据；并发调用共用同一次请求；失败时抛错交给调用方。 */
+  refresh: () => Promise<void>;
+  /** 新消息（实时事件）：更新摘要、未读数、“[有人@我]”并排到最前。列表里没有这个会话时重新拉取列表。 */
+  receive: (message: Message) => void;
+  /** 被拉进新群聊（实时事件 conversation.created），也可能是被移出后重新被邀请。 */
+  added: (summary: ConversationSummary) => void;
+  /** 群名、成员、角色或禁言有变化（实时事件 conversation.updated）：重新拉取这个会话。 */
+  updated: (conversationId: string) => void;
+  /** 被移出群聊（实时事件 conversation.removed）：留在列表中只读。 */
+  removed: (conversationId: string) => void;
+  /** 自己在别的设备上读过了（实时事件 conversation.read）。 */
+  readElsewhere: (state: ReadState) => void;
+};
+
+const initialState = (): Pick<ConversationsState, "status" | "conversations" | "kickedIds"> => ({ status: "idle", conversations: [], kickedIds: [] });
+
+/** “消息”标签上的角标：全部会话的未读数之和。 */
+export const selectTotalUnread = (state: ConversationsState) => state.conversations.reduce((sum, item) => sum + item.unreadCount, 0);
+
+export const useConversationsStore = create<ConversationsState>()((set, get) => {
+  let refreshing: Promise<void> | null = null;
+  /** 退出登录时加一：旧账号还在途中的请求返回后丢弃，不写进新账号的列表。 */
+  let generation = 0;
+
+  /** 新增或替换一个会话，并重新排序。 */
+  function upsert(summary: ConversationSummary) {
+    set(state => ({ conversations: [...state.conversations.filter(item => item.id !== summary.id), summary].toSorted(newestFirst) }));
+  }
+
+  function patch(conversationId: string, changes: Partial<ConversationSummary>) {
+    set(state => ({ conversations: state.conversations.map(item => (item.id === conversationId ? { ...item, ...changes } : item)) }));
+  }
+
+  function restoreKicked(conversationId: string) {
+    set(state => ({ kickedIds: state.kickedIds.filter(id => id !== conversationId) }));
+  }
+
+  registerStoreReset(() => {
+    generation++;
+    refreshing = null;
+    set(initialState());
+  });
+
+  return {
+    ...initialState(),
+
+    refresh() {
+      refreshing ??= (async () => {
+        const started = generation;
+        if (get().status !== "ready") set({ status: "loading" });
+        try {
+          const rows = await api.listConversations();
+          if (started !== generation) return;
+          // 服务端又返回了的（重新被邀请）不再只读；其余被移出的群聊保留。
+          const returned = new Set(rows.map(row => row.id));
+          const kicked = get().kickedIds.filter(id => !returned.has(id));
+          const kept = get().conversations.filter(item => kicked.includes(item.id));
+          set({ conversations: [...rows, ...kept].toSorted(newestFirst), kickedIds: kicked, status: "ready" });
+        } catch (error) {
+          if (started !== generation) return;
+          if (get().status !== "ready") set({ status: "error" });
+          throw error;
+        }
+      })().finally(() => {
+        refreshing = null;
+      });
+      return refreshing;
+    },
+
+    receive(message) {
+      const current = get().conversations.find(item => item.id === message.conversationId);
+      if (!current) {
+        // 私聊的第一条消息、别的设备新建的群聊，都靠这条规则出现在列表中。
+        get()
+          .refresh()
+          .catch(() => {});
+        return;
+      }
+      if (message.seq <= current.lastSeq) return;
+      const me = useAuthStore.getState().user?.id;
+      // 自己发的消息：服务端已把自己的已读位置推进到这条，未读清零。
+      const mine = message.sender.id === me;
+      upsert({
+        ...current,
+        unreadCount: mine ? 0 : current.unreadCount + 1,
+        mentionedMe: mine ? false : current.mentionedMe || (!!me && message.mentions.includes(me)),
+        lastSeq: message.seq,
+        lastMessageAt: message.createdAt,
+        lastMessage: {
+          seq: message.seq,
+          senderId: message.sender.id,
+          senderName: message.sender.displayName,
+          type: message.type,
+          content: messagePreview(message),
+          createdAt: message.createdAt,
+          recalledBy: null,
+          recalledByName: null,
+        },
+      });
+    },
+
+    added(summary) {
+      restoreKicked(summary.id);
+      upsert(summary);
+    },
+
+    updated(conversationId) {
+      const started = generation;
+      api
+        .getConversation(conversationId)
+        .then(detail => {
+          if (started !== generation) return;
+          restoreKicked(conversationId);
+          if (detail.type === "group" || detail.lastSeq > 0) upsert(summaryOfDetail(detail));
+        })
+        .catch(error => {
+          // 不再是成员（404000）：和被移出一样处理。其他错误忽略，下次刷新列表会恢复。
+          if (started === generation && error instanceof api.ApiError && error.code === api.ErrorCode.NOT_FOUND) get().removed(conversationId);
+        });
+    },
+
+    removed(conversationId) {
+      if (get().kickedIds.includes(conversationId)) return;
+      set(state => ({ kickedIds: [...state.kickedIds, conversationId] }));
+      patch(conversationId, { canSend: false, unreadCount: 0 });
+    },
+
+    readElsewhere(state) {
+      const current = get().conversations.find(item => item.id === state.conversationId);
+      if (!current) return;
+      // 按本地的 lastSeq 计算：事件发出之后可能又来了新消息。
+      const unreadCount = Math.max(0, current.lastSeq - state.lastReadSeq);
+      // 读到了最新一条：其中的提及都已读过。没读完时保留，以服务端下次返回的为准。
+      patch(state.conversationId, unreadCount === 0 ? { unreadCount, mentionedMe: false } : { unreadCount });
+    },
+  };
+});
