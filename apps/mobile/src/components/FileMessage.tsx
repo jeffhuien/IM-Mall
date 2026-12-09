@@ -33,7 +33,7 @@ function useFreshUrl(file: MessageFile) {
 }
 
 /** 图片：显示缩略图（没有时显示原图），点击全屏看原图；加载失败时重新获取地址，只重试一次。 */
-export function ImageMessage({ file }: { file: MessageFile }) {
+export function ImageMessage({ file, onLongPress }: { file: MessageFile; onLongPress?: () => void }) {
   const { url, thumbnailUrl, refresh } = useFreshUrl(file);
   const [open, setOpen] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -50,7 +50,7 @@ export function ImageMessage({ file }: { file: MessageFile }) {
   if (!shown || failed) return <Text style={styles.failed}>图片无法显示</Text>;
   return (
     <>
-      <Pressable onPress={() => setOpen(true)} accessibilityRole="imagebutton" accessibilityLabel={`查看图片 ${file.name}`}>
+      <Pressable onPress={() => setOpen(true)} onLongPress={onLongPress} accessibilityRole="imagebutton" accessibilityLabel={`查看图片 ${file.name}`}>
         <Image testID="message-image" source={{ uri: shown }} style={[styles.image, size]} resizeMode="cover" onError={onError} />
       </Pressable>
       <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
@@ -66,7 +66,7 @@ export function ImageMessage({ file }: { file: MessageFile }) {
 }
 
 /** 文件：显示文件名和大小，点击用系统打开下载地址；地址过期时先重新获取。 */
-export function FileCard({ file, mine }: { file: MessageFile; mine: boolean }) {
+export function FileCard({ file, mine, onLongPress }: { file: MessageFile; mine: boolean; onLongPress?: () => void }) {
   const { url, expiresAt, refresh } = useFreshUrl(file);
   const [error, setError] = useState("");
 
@@ -79,7 +79,7 @@ export function FileCard({ file, mine }: { file: MessageFile; mine: boolean }) {
   }
 
   return (
-    <Pressable onPress={open} disabled={isLocal(file)} accessibilityRole="button" accessibilityLabel={`打开文件 ${file.name}`}>
+    <Pressable onPress={open} onLongPress={onLongPress} disabled={isLocal(file)} accessibilityRole="button" accessibilityLabel={`打开文件 ${file.name}`}>
       <Text style={[styles.fileName, mine && styles.onPrimary]} numberOfLines={2}>
         {file.name}
       </Text>

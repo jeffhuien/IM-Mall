@@ -225,3 +225,50 @@ describe("setCanSend", () => {
     expect(ids()).toEqual(["a"]);
   });
 });
+
+describe("applyRecall", () => {
+  const recalled = (seq: number, extra: Partial<Message> = {}) =>
+    message("a", seq, { content: "", mentions: [], recall: { by: { id: "other", displayName: "Bob" }, at: "2026-02-01T00:01:00Z" }, ...extra } as Partial<Message>);
+
+  it("撤回的是最近一条：摘要改为撤回形态，未读数不变；不是最近一条时不改摘要", async () => {
+    const lastMessage = { seq: 5, senderId: "other", senderName: "Bob", type: "text" as const, content: "你好", createdAt: "2026-02-01T00:00:00Z", recalledBy: null, recalledByName: null };
+    vi.mocked(api.listConversations).mockResolvedValue([conv("a", { lastSeq: 5, unreadCount: 2, lastMessage })]);
+    await store().refresh();
+
+    store().applyRecall(recalled(4));
+    expect(store().conversations[0]!.lastMessage).toMatchObject({ content: "你好", recalledBy: null });
+
+    store().applyRecall(recalled(5));
+    expect(store().conversations[0]).toMatchObject({ unreadCount: 2, lastMessage: { content: "", recalledBy: "other", recalledByName: "Bob" } });
+  });
+
+  it("撤回的是未读消息、且正显示“[有人@我]”：重新获取摘要，以服务端为准", async () => {
+    vi.mocked(api.listConversations).mockResolvedValue([conv("a", { lastSeq: 5, unreadCount: 2, mentionedMe: true })]);
+    await store().refresh();
+    vi.mocked(api.getConversation).mockResolvedValue({ ...conv("a"), mentionedMe: false } as never);
+
+    store().applyRecall(recalled(4));
+    await vi.waitFor(() => expect(store().conversations[0]!.mentionedMe).toBe(false));
+    expect(api.getConversation).toHaveBeenCalledWith("a");
+  });
+
+  it("撤回的是已读消息、或没有显示“[有人@我]”：不请求", async () => {
+    vi.mocked(api.listConversations).mockResolvedValue([conv("a", { lastSeq: 5, unreadCount: 1, mentionedMe: true }), conv("b", { lastSeq: 5, unreadCount: 1 })]);
+    await store().refresh();
+
+    store().applyRecall(recalled(3)); // seq 3 <= lastSeq - unreadCount，已读
+    store().applyRecall({ ...recalled(5), conversationId: "b" });
+    expect(api.getConversation).not.toHaveBeenCalled();
+  });
+
+  it("重新获取失败时忽略，保持原样；会话不在列表里时什么也不做", async () => {
+    vi.mocked(api.listConversations).mockResolvedValue([conv("a", { lastSeq: 5, unreadCount: 2, mentionedMe: true })]);
+    await store().refresh();
+    vi.mocked(api.getConversation).mockRejectedValue(new Error("网络异常"));
+
+    store().applyRecall(recalled(5));
+    await Promise.resolve();
+    expect(store().conversations[0]!.mentionedMe).toBe(true);
+    expect(() => store().applyRecall({ ...recalled(5), conversationId: "zzz" })).not.toThrow();
+  });
+});

@@ -31,12 +31,16 @@ function onConnected() {
   void useMessagesStore.getState().catchUpAll(useMessagesStore.getState().viewingId);
 }
 
-/** 服务端事件：直接交给对应的 store。后续 issue 在这里继续登记自己的事件（消息撤回、好友、通知、AI 等）。 */
+/** 服务端事件：直接交给对应的 store。后续 issue 在这里继续登记自己的事件（好友、通知、AI 等）。 */
 function bindServerEvents(socket: Socket<ServerEvents, ClientEvents>) {
   const conversations = useConversationsStore.getState;
   socket.on("message.created", message => {
     useMessagesStore.getState().receive(message);
     conversations().receive(message);
+  });
+  socket.on("message.recalled", message => {
+    useMessagesStore.getState().applyRecall(message);
+    conversations().applyRecall(message);
   });
   socket.on("conversation.created", summary => conversations().added(summary));
   socket.on("conversation.read", state => conversations().readElsewhere(state));

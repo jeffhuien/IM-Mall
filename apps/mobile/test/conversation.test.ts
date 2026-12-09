@@ -1,6 +1,20 @@
 import type { ConversationSummary, Message } from "@im-mall/api-client";
 import { describe, expect, it } from "vitest";
-import { MAX_LENGTH, dayKeyOf, formatClock, formatDayLabel, formatListTime, messageLength, messagePreview, newestFirst, summaryOf, titleOf } from "../src/conversation";
+import {
+  MAX_LENGTH,
+  RECALL_WINDOW_MS,
+  type RecallCheck,
+  canRecall,
+  dayKeyOf,
+  formatClock,
+  formatDayLabel,
+  formatListTime,
+  messageLength,
+  messagePreview,
+  newestFirst,
+  summaryOf,
+  titleOf,
+} from "../src/conversation";
 
 const ME = "me";
 const base = { memberCount: 2, lastSeq: 0, lastMessageAt: null, createdAt: "2026-01-01T00:00:00Z", canSend: true, unreadCount: 0, myRole: "member", mentionedMe: false } as const;
@@ -114,5 +128,48 @@ describe("聊天页的时间与字数", () => {
     expect(messageLength("😀😀")).toBe(2);
     expect(messageLength("   ")).toBe(0);
     expect(MAX_LENGTH).toBe(2000);
+  });
+});
+
+describe("canRecall（与 Web 端 canRecall、服务端 recall_denied 一致）", () => {
+  const NOW = Date.parse("2026-01-01T12:00:00Z");
+  const ago = (ms: number) => new Date(NOW - ms).toISOString();
+  const check = (extra: Partial<RecallCheck> = {}): RecallCheck => ({
+    conversationType: "group",
+    myId: "me",
+    myRole: "member",
+    muted: false,
+    senderId: "me",
+    senderRole: "member",
+    createdAt: ago(30_000),
+    now: NOW,
+    ...extra,
+  });
+
+  it("自己的消息：2 分钟内可以，超过不行（私聊、群聊相同）", () => {
+    expect(canRecall(check())).toBe(true);
+    expect(canRecall(check({ createdAt: ago(RECALL_WINDOW_MS) }))).toBe(true);
+    expect(canRecall(check({ createdAt: ago(RECALL_WINDOW_MS + 1) }))).toBe(false);
+    expect(canRecall(check({ conversationType: "direct", createdAt: ago(RECALL_WINDOW_MS + 1) }))).toBe(false);
+    expect(canRecall(check({ conversationType: "direct" }))).toBe(true);
+  });
+
+  it("私聊不能撤回对方的消息", () => {
+    expect(canRecall(check({ conversationType: "direct", senderId: "bob", myRole: "owner" }))).toBe(false);
+  });
+
+  it("群主可以撤回任何人的消息，不限时间；管理员只能撤回普通成员的，包括已不在群里的发送者", () => {
+    const old = ago(10 * RECALL_WINDOW_MS);
+    expect(canRecall(check({ myRole: "owner", senderId: "bob", senderRole: "admin", createdAt: old }))).toBe(true);
+    expect(canRecall(check({ myRole: "admin", senderId: "bob", senderRole: "member", createdAt: old }))).toBe(true);
+    expect(canRecall(check({ myRole: "admin", senderId: "bob", senderRole: undefined, createdAt: old }))).toBe(true);
+    expect(canRecall(check({ myRole: "admin", senderId: "bob", senderRole: "admin", createdAt: old }))).toBe(false);
+    expect(canRecall(check({ myRole: "admin", senderId: "bob", senderRole: "owner", createdAt: old }))).toBe(false);
+  });
+
+  it("普通成员不能撤回别人的消息；被禁言时自己的消息也不能撤回", () => {
+    expect(canRecall(check({ senderId: "bob" }))).toBe(false);
+    expect(canRecall(check({ muted: true }))).toBe(false);
+    expect(canRecall(check({ muted: true, myRole: "owner" }))).toBe(false);
   });
 });

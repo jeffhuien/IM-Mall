@@ -1,5 +1,5 @@
 // 各会话的消息、发送状态与补齐，对应 apps/web/src/stores/messages.ts（规则见前端架构方案第 5 节）。
-// 包含文字、图片、文件消息；撤回和 @（M07）、AI 确认卡片（M08）由后续 issue 补充。
+// 包含文字、图片、文件消息，以及撤回和 @ 提及；AI 确认卡片（M08）由后续 issue 补充。
 import * as api from "@im-mall/api-client";
 import type { Message } from "@im-mall/api-client";
 import { create } from "zustand";
@@ -22,6 +22,8 @@ export type PendingMessage = {
   clientMessageId: string;
   /** 文字消息的正文；图片、文件消息为空。 */
   content: string;
+  /** 被 @ 的成员 ID（只有群聊的文字消息可能有）。 */
+  mentions: string[];
   /** 图片、文件消息有，文字消息为 null。 */
   attachment: PendingAttachment | null;
   /** 本地时间，只用于显示。 */
@@ -84,10 +86,14 @@ type MessagesState = {
   catchUpAll: (keepId?: string | null) => Promise<void>;
   /** 新消息：实时事件和自己发送成功的消息都走这里。 */
   receive: (message: Message) => void;
-  /** 发送一条文字消息：先显示为“发送中”，排进这个会话的发送队列。 */
-  send: (conversationId: string, content: string) => void;
+  /** 发送一条文字消息：先显示为“发送中”，排进这个会话的发送队列。mentions 为被 @ 的成员 ID。 */
+  send: (conversationId: string, content: string, mentions?: string[]) => void;
   /** 发送一张图片或一个文件：先显示为“上传中”，排进同一个发送队列，所以按选择顺序逐条发出。 */
   sendAttachment: (conversationId: string, file: PickedFile) => void;
+  /** 消息被撤回（实时事件或自己撤回成功）：已加载的同 id 消息整条替换；没加载到的不处理。 */
+  applyRecall: (message: Message) => void;
+  /** 撤回一条消息。409000（已经撤回）时取回这条消息的最新状态，按成功处理；其他错误抛给调用方显示。 */
+  recall: (conversationId: string, message: Message) => Promise<void>;
   /** 用原来的 clientMessageId 重发：服务端已经写入过时返回原消息，不会重复。 */
   retry: (conversationId: string, clientMessageId: string) => void;
   /** 删除一条发送失败的消息。 */
@@ -215,6 +221,23 @@ export const useMessagesStore = create<MessagesState>()((set, get) => {
     }
   }
 
+  function applyRecall(message: Message) {
+    update(message.conversationId, conv => ({ messages: conv.messages.map(item => (item.id === message.id ? message : item)) }));
+  }
+
+  async function recall(conversationId: string, message: Message) {
+    let updated: Message | undefined;
+    try {
+      updated = await api.recallMessage(conversationId, message.id);
+    } catch (error) {
+      if (!(error instanceof api.ApiError && error.code === api.ErrorCode.CONFLICT)) throw error;
+      updated = (await api.listMessages(conversationId, { after: message.seq - 1, limit: 1 })).rows.find(item => item.id === message.id);
+    }
+    if (!updated) return;
+    applyRecall(updated);
+    useConversationsStore.getState().applyRecall(updated);
+  }
+
   function enqueue(conversationId: string, clientMessageId: string) {
     const previous = sendQueues.get(conversationId) ?? Promise.resolve();
     sendQueues.set(
@@ -250,7 +273,7 @@ export const useMessagesStore = create<MessagesState>()((set, get) => {
   async function payloadOf(conversationId: string, item: PendingMessage): Promise<api.SendMessageEvent> {
     const base = { conversationId, clientMessageId: item.clientMessageId };
     const attachment = item.attachment;
-    if (!attachment) return { ...base, content: item.content };
+    if (!attachment) return item.mentions.length ? { ...base, content: item.content, mentions: item.mentions } : { ...base, content: item.content };
     const fileId = attachment.fileId ?? (await upload(conversationId, item.clientMessageId, attachment));
     if (attachment.kind === "file") return { ...base, type: "file", fileId };
     return { ...base, type: "image", fileId, width: attachment.width ?? 1, height: attachment.height ?? 1 };
@@ -296,11 +319,13 @@ export const useMessagesStore = create<MessagesState>()((set, get) => {
     catchUp,
     catchUpAll,
     receive,
+    applyRecall,
+    recall,
 
-    send(conversationId, content) {
+    send(conversationId, content, mentions = []) {
       const clientMessageId = newClientMessageId();
       ensure(conversationId);
-      update(conversationId, conv => ({ pending: [...conv.pending, { clientMessageId, content, attachment: null, createdAt: new Date().toISOString(), state: "sending", error: null }] }));
+      update(conversationId, conv => ({ pending: [...conv.pending, { clientMessageId, content, attachment: null, mentions, createdAt: new Date().toISOString(), state: "sending", error: null }] }));
       enqueue(conversationId, clientMessageId);
     },
 
@@ -308,7 +333,7 @@ export const useMessagesStore = create<MessagesState>()((set, get) => {
       const clientMessageId = newClientMessageId();
       ensure(conversationId);
       const attachment: PendingAttachment = { ...file, progress: 0, fileId: null };
-      update(conversationId, conv => ({ pending: [...conv.pending, { clientMessageId, content: "", attachment, createdAt: new Date().toISOString(), state: "sending", error: null }] }));
+      update(conversationId, conv => ({ pending: [...conv.pending, { clientMessageId, content: "", attachment, mentions: [], createdAt: new Date().toISOString(), state: "sending", error: null }] }));
       enqueue(conversationId, clientMessageId);
     },
 
