@@ -7,6 +7,7 @@ export const colors = {
   muted: "#64748b",
   border: "#e2e8f0",
   background: "#ffffff",
+  success: "#16a34a",
   danger: "#dc2626",
   dangerLight: "#fef2f2",
 };

@@ -1,5 +1,6 @@
 // 登录页，对应 apps/web/src/pages/login.vue：界面按手机习惯重新排版，校验、文案和验证码规则与 Web 端相同。
-import { type DemoAccounts, listDemoAccounts } from "@im-mall/api-client";
+import { ApiError, type DemoAccounts, ErrorCode, listDemoAccounts } from "@im-mall/api-client";
+import { useRouter } from "expo-router";
 import { type ComponentRef, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -7,18 +8,18 @@ import { Avatar } from "../src/components/Avatar";
 import { describeLoginError } from "../src/errors";
 import { useAuthStore } from "../src/stores/auth";
 import { colors } from "../src/theme";
-import { useCaptcha } from "../src/useCaptcha";
-
-// 开发构建不校验图形验证码（服务端 CAPTCHA_ENABLED=false），与 Web 端的 import.meta.env.DEV 相同。
-const captchaRequired = !__DEV__;
+import { captchaRequired, useCaptcha } from "../src/useCaptcha";
 
 export default function LoginScreen() {
+  const router = useRouter();
   const login = useAuthStore(state => state.login);
   const captcha = useCaptcha();
   const captchaInput = useRef<ComponentRef<typeof TextInput>>(null);
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
+  // 账号不存在时，在错误提示里附“注册新账号”入口（与 Web 端相同）。
+  const [notFound, setNotFound] = useState(false);
   const [loading, setLoading] = useState(false);
   const [demo, setDemo] = useState<DemoAccounts | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
@@ -29,6 +30,7 @@ export default function LoginScreen() {
 
   async function submit(name = username, pass = password) {
     setError("");
+    setNotFound(false);
     if (!name.trim()) return setError("请输入用户名或邮箱");
     if (!pass) return setError("请输入密码");
     const answer = captcha.answer();
@@ -42,6 +44,7 @@ export default function LoginScreen() {
       // 图形验证码校验一次即作废，失败后都换一张。
       captcha.refresh();
       setError(describeLoginError(e));
+      setNotFound(e instanceof ApiError && e.code === ErrorCode.AUTH_ACCOUNT_NOT_FOUND);
       setLoading(false);
     }
   }
@@ -68,6 +71,11 @@ export default function LoginScreen() {
           {error ? (
             <Text style={styles.alert} accessibilityRole="alert">
               {error}
+              {notFound ? (
+                <Text style={styles.link} onPress={() => router.push("/register")}>
+                  ，或注册新账号
+                </Text>
+              ) : null}
             </Text>
           ) : null}
 
@@ -119,6 +127,12 @@ export default function LoginScreen() {
 
           <Pressable style={[styles.submit, loading && styles.disabled]} onPress={() => void submit()} disabled={loading} accessibilityRole="button">
             <Text style={styles.submitText}>{loading ? "登录中…" : "登录"}</Text>
+          </Pressable>
+
+          <Pressable style={styles.switchRow} onPress={() => router.push("/register")} accessibilityRole="link">
+            <Text style={styles.hint}>
+              还没有账号？<Text style={styles.link}>注册</Text>
+            </Text>
           </Pressable>
 
           {demo?.rows.length ? (
@@ -175,6 +189,8 @@ const styles = StyleSheet.create({
   captchaPicture: { width: "100%", height: "100%" },
   captchaFailed: { padding: 4, fontSize: 11, color: colors.muted, textAlign: "center" },
   submit: { height: 48, marginTop: 16, alignItems: "center", justifyContent: "center", borderRadius: 10, backgroundColor: colors.primary },
+  link: { fontWeight: "600", color: colors.primary },
+  switchRow: { marginTop: 16, alignItems: "center" },
   disabled: { opacity: 0.6 },
   submitText: { fontSize: 16, fontWeight: "600", color: "#fff" },
   demo: { marginTop: 24, gap: 12 },

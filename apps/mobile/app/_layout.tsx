@@ -23,6 +23,7 @@ export default function RootLayout() {
       </Stack.Protected>
       <Stack.Protected guard={status === "anonymous"}>
         <Stack.Screen name="login" />
+        <Stack.Screen name="register" />
       </Stack.Protected>
       <Stack.Protected guard={status === "authenticated"}>
         <Stack.Screen name="(tabs)" />
