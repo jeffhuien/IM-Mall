@@ -9,6 +9,7 @@ import { realtimeEndpoint, registerStoreReset } from "../platform";
 import { useAiStore } from "./ai";
 import { useAuthStore } from "./auth";
 import { useConversationsStore } from "./conversations";
+import { useFriendsStore } from "./friends";
 import { useMessagesStore } from "./messages";
 
 /** 断开超过 2 秒才显示断线提示：令牌到期时的计划内重连通常 2 秒内完成，不打扰用户。 */
@@ -23,7 +24,7 @@ const TOKEN_ERROR_CODES: number[] = [api.ErrorCode.UNAUTHENTICATED, api.ErrorCod
 type ServerEvents = { [E in ServerEventName]: (data: ServerEventPayloads[E]) => void };
 type ClientEvents = { "message.send": (payload: SendMessageEvent, ack: (reply: Ack<Message>) => void) => void };
 
-/** 每次连上（包括首次连接、重连和回到前台）：拉取断开期间错过的数据。后续 issue 在这里加上好友、通知。 */
+/** 每次连上（包括首次连接、重连和回到前台）：拉取断开期间错过的数据。后续 issue 在这里加上通知。 */
 function onConnected() {
   // 断线期间可能错过了 AI 回复的流式文字和正式消息：丢掉临时气泡，并重新读取 AI 助手的开关。
   useAiStore.getState().clearStreaming();
@@ -32,10 +33,15 @@ function onConnected() {
     .getState()
     .refresh()
     .catch(() => {});
+  // 对方删除好友不会通知，断线期间的好友变化和在线状态也靠这次刷新补上。
+  useFriendsStore
+    .getState()
+    .refresh()
+    .catch(() => {});
   void useMessagesStore.getState().catchUpAll(useMessagesStore.getState().viewingId);
 }
 
-/** 服务端事件：直接交给对应的 store。后续 issue 在这里继续登记自己的事件（好友、通知、AI 等）。 */
+/** 服务端事件：直接交给对应的 store。后续 issue 在这里继续登记自己的事件（通知等）。 */
 function bindServerEvents(socket: Socket<ServerEvents, ClientEvents>) {
   const conversations = useConversationsStore.getState;
   socket.on("message.created", message => {
@@ -51,6 +57,9 @@ function bindServerEvents(socket: Socket<ServerEvents, ClientEvents>) {
   socket.on("conversation.read", state => conversations().readElsewhere(state));
   socket.on("conversation.updated", data => conversations().updated(data.conversationId));
   socket.on("conversation.removed", data => conversations().removed(data.conversationId));
+  socket.on("friend.request.created", () => useFriendsStore.getState().requestReceived());
+  socket.on("friend.request.accepted", data => useFriendsStore.getState().requestAccepted(data.friend));
+  socket.on("presence.changed", data => useFriendsStore.getState().presenceChanged(data.userId, data.online));
   socket.on("ai.reply.started", data => useAiStore.getState().started(data));
   socket.on("ai.reply.delta", data => useAiStore.getState().delta(data));
   socket.on("ai.reply.failed", data => useAiStore.getState().failed(data));

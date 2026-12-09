@@ -32,6 +32,8 @@ vi.mock("@im-mall/api-client", async importOriginal => ({
   listConversations: vi.fn(),
   getConversation: vi.fn(),
   getFeatures: vi.fn(),
+  listFriends: vi.fn(),
+  pendingRequestCount: vi.fn(),
   getAccessToken: vi.fn(),
   refresh: vi.fn(),
 }));
@@ -41,6 +43,7 @@ import { realtimeEndpoint, resetAllStores } from "../src/platform";
 import { useAiStore } from "../src/stores/ai";
 import { useAuthStore } from "../src/stores/auth";
 import { useConversationsStore } from "../src/stores/conversations";
+import { useFriendsStore } from "../src/stores/friends";
 import { useMessagesStore } from "../src/stores/messages";
 import { useSocketStore } from "../src/stores/socket";
 
@@ -53,7 +56,11 @@ beforeEach(() => {
   fake = new FakeSocket();
   ioMock.mockReset().mockImplementation(() => fake);
   vi.mocked(api.listConversations).mockReset().mockResolvedValue([]);
-  vi.mocked(api.getFeatures).mockReset().mockResolvedValue({ notifications: false, aiAssistant: null } as never);
+  vi.mocked(api.listFriends).mockReset().mockResolvedValue([]);
+  vi.mocked(api.pendingRequestCount).mockReset().mockResolvedValue(0);
+  vi.mocked(api.getFeatures)
+    .mockReset()
+    .mockResolvedValue({ notifications: false, aiAssistant: null } as never);
   vi.mocked(api.refresh)
     .mockReset()
     .mockResolvedValue(undefined as never);
@@ -94,6 +101,32 @@ describe("连接", () => {
     fake.fire("disconnect", "transport close");
     fake.fire("connect");
     expect(api.listConversations).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("好友", () => {
+  const friend = { id: "u1", username: "alice", displayName: "Alice", avatarUrl: null, isBot: false, friendSince: "2026-01-01T00:00:00Z", online: false };
+
+  it("每次连上后刷新好友列表和待处理数", async () => {
+    vi.mocked(api.pendingRequestCount).mockResolvedValue(3);
+    store().connect();
+    fake.fire("connect");
+    await vi.waitFor(() => expect(useFriendsStore.getState().status).toBe("ready"));
+    expect(useFriendsStore.getState().pendingReceived).toBe(3);
+    fake.fire("disconnect", "transport close");
+    fake.fire("connect");
+    expect(api.listFriends).toHaveBeenCalledTimes(2);
+  });
+
+  it("presence.changed、friend.request.created、friend.request.accepted 交给 friends store", async () => {
+    useFriendsStore.setState({ status: "ready", friends: [friend] });
+    store().connect();
+    fake.fire("presence.changed", { userId: "u1", online: true });
+    expect(useFriendsStore.getState().friends[0]?.online).toBe(true);
+    fake.fire("friend.request.created", {});
+    expect(useFriendsStore.getState().pendingReceived).toBe(1);
+    fake.fire("friend.request.accepted", { request: {}, friend: { ...friend, id: "u2", displayName: "Bob" } });
+    expect(useFriendsStore.getState().friends.map(item => item.id)).toEqual(["u1", "u2"]);
   });
 });
 
@@ -296,7 +329,16 @@ describe("AI 助手事件", () => {
     fake.fire("ai.reply.delta", { ...ref, text: "你好" });
     expect(useAiStore.getState().streaming.c1).toEqual({ triggerMessageId: "t-1", text: "你好", progress: ["正在查看好友列表…"] });
 
-    fake.fire("message.created", { conversationId: "c1", seq: 1, sender: { id: "bot", displayName: "AI 助手", isBot: true }, clientMessageId: "ai:t1", type: "text", content: "你好", mentions: [], createdAt: "2026-02-01T00:00:00Z" });
+    fake.fire("message.created", {
+      conversationId: "c1",
+      seq: 1,
+      sender: { id: "bot", displayName: "AI 助手", isBot: true },
+      clientMessageId: "ai:t1",
+      type: "text",
+      content: "你好",
+      mentions: [],
+      createdAt: "2026-02-01T00:00:00Z",
+    });
     expect(useAiStore.getState().streaming.c1).toBeUndefined();
   });
 
@@ -310,7 +352,16 @@ describe("AI 助手事件", () => {
   it("人发的消息不会移除临时气泡", () => {
     store().connect();
     fake.fire("ai.reply.delta", { ...ref, text: "你好" });
-    fake.fire("message.created", { conversationId: "c1", seq: 1, sender: { id: "other", displayName: "Bob", isBot: false }, clientMessageId: "ai:t1", type: "text", content: "x", mentions: [], createdAt: "2026-02-01T00:00:00Z" });
+    fake.fire("message.created", {
+      conversationId: "c1",
+      seq: 1,
+      sender: { id: "other", displayName: "Bob", isBot: false },
+      clientMessageId: "ai:t1",
+      type: "text",
+      content: "x",
+      mentions: [],
+      createdAt: "2026-02-01T00:00:00Z",
+    });
     expect(useAiStore.getState().streaming.c1).toBeDefined();
   });
 
