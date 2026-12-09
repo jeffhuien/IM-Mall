@@ -46,6 +46,36 @@ export function summaryOf(c: ConversationSummary, myId: string): string {
 const pad = (n: number) => String(n).padStart(2, "0");
 const isSameDay = (a: Date, b: Date) => a.toDateString() === b.toDateString();
 
+/** “时:分”。 */
+export function formatClock(iso: string): string {
+  const date = new Date(iso);
+  return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+/** 消息区的日期分隔：今天、昨天、“M月D日”，跨年加年份。 */
+export function formatDayLabel(iso: string, now = new Date()): string {
+  const date = new Date(iso);
+  if (isSameDay(date, now)) return "今天";
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+  if (isSameDay(date, yesterday)) return "昨天";
+  const label = `${date.getMonth() + 1}月${date.getDate()}日`;
+  return date.getFullYear() === now.getFullYear() ? label : `${date.getFullYear()}年${label}`;
+}
+
+/** 日期分隔用的键：同一天的消息键相同。 */
+export function dayKeyOf(iso: string): string {
+  return new Date(iso).toDateString();
+}
+
+/** 一条文字消息的字数上限，与 Web 端、服务端相同。 */
+export const MAX_LENGTH = 2000;
+
+/** 与服务端的字数规则一致：换行统一、去除首尾空白后按码点计（表情符号算 1 个）。 */
+export function messageLength(text: string): number {
+  return [...text.replace(/\r\n?/g, "\n").trim()].length;
+}
+
 /** 会话列表右侧的时间：今天“时:分”，昨天“昨天”，今年“月-日”，更早加年份。 */
 export function formatListTime(iso: string | null, now = new Date()): string {
   if (!iso) return "";

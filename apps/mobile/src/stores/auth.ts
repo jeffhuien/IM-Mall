@@ -3,6 +3,7 @@ import * as api from "@im-mall/api-client";
 import type { CaptchaAnswer, CurrentUser, RegisterInput } from "@im-mall/api-client";
 import { create } from "zustand";
 import { resetAllStores } from "../platform";
+import { useDraftsStore } from "./drafts";
 
 type AuthState = {
   /** restoring：启动时正在用 refresh token 恢复登录，界面显示启动画面。 */
@@ -48,6 +49,9 @@ export const useAuthStore = create<AuthState>()((set, get) => {
 
     async logout() {
       await api.logout();
+      // 主动退出：清掉本机上这个用户的草稿（登录过期不清）。
+      const userId = get().user?.id;
+      if (userId) await useDraftsStore.getState().clearAll(userId);
       signedOut();
     },
 

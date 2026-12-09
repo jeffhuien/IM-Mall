@@ -1,0 +1,60 @@
+import type { Message } from "@im-mall/api-client";
+import { describe, expect, it } from "vitest";
+import { buildChatRows } from "../src/chatRows";
+import type { PendingMessage } from "../src/stores/messages";
+
+const me = { id: "me", displayName: "我", avatarUrl: null };
+const bob = { id: "bob", username: "bob", displayName: "Bob", avatarUrl: "http://a/b.png", isBot: false };
+const NOW = new Date(2026, 0, 3, 12, 0);
+
+const msg = (seq: number, extra: Partial<Message> = {}, at = new Date(2026, 0, 3, 9, seq)) =>
+  ({
+    id: `m${seq}`,
+    conversationId: "c1",
+    seq,
+    sender: bob,
+    clientMessageId: `cm${seq}`,
+    type: "text",
+    content: `消息${seq}`,
+    file: null,
+    createdAt: at.toISOString(),
+    recall: null,
+    mentions: [],
+    ...extra,
+  }) as Message;
+const pending = (id: string, extra: Partial<PendingMessage> = {}): PendingMessage => ({
+  clientMessageId: id,
+  content: `待发${id}`,
+  createdAt: new Date(2026, 0, 3, 11, 0).toISOString(),
+  state: "sending",
+  error: null,
+  ...extra,
+});
+
+describe("buildChatRows", () => {
+  it("自己和别人的消息分开，日期变化处插入分隔（今天、昨天、更早）", () => {
+    const rows = buildChatRows([msg(1, {}, new Date(2025, 11, 20, 8, 5)), msg(2, {}, new Date(2026, 0, 2, 23, 59)), msg(3, { sender: { ...bob, id: "me" } } as Partial<Message>), msg(4)], [], me, NOW);
+
+    expect(rows.map(row => (row.kind === "day" ? `日:${row.label}` : row.kind))).toEqual(["日:2025年12月20日", "msg", "日:昨天", "msg", "日:今天", "msg", "msg"]);
+    const mine = rows.filter(row => row.kind === "msg").map(row => row.mine);
+    expect(mine).toEqual([false, false, true, false]);
+  });
+
+  it("同一天的消息只有一个日期分隔；时间显示为时:分", () => {
+    const rows = buildChatRows([msg(1), msg(2)], [], me, NOW);
+    expect(rows.filter(row => row.kind === "day")).toHaveLength(1);
+    expect(rows[1]).toMatchObject({ kind: "msg", text: "消息1", meta: "09:01", status: "sent", senderName: "Bob", avatarUrl: "http://a/b.png" });
+  });
+
+  it("发送中、发送失败的消息按顺序接在末尾，失败的显示原因并带 clientMessageId", () => {
+    const rows = buildChatRows([msg(1)], [pending("a"), pending("b", { state: "failed", error: "网络异常，消息未发送成功" })], me, NOW);
+    const tail = rows.slice(-2);
+    expect(tail[0]).toMatchObject({ kind: "msg", mine: true, status: "sending", meta: "发送中…", clientMessageId: "a", senderName: "我" });
+    expect(tail[1]).toMatchObject({ status: "failed", meta: "网络异常，消息未发送成功", clientMessageId: "b" });
+  });
+
+  it("非文字消息先显示占位文字；撤回的消息显示撤回提示", () => {
+    const rows = buildChatRows([msg(1, { type: "image", content: "" }), msg(2, { type: "file", content: "" }), msg(3, { recall: { by: bob, at: "2026-01-03T09:10:00Z" } })], [], me, NOW);
+    expect(rows.filter(row => row.kind !== "day").map(row => (row.kind === "recalled" ? row.text : row.text))).toEqual(["[图片]", "[文件]", "Bob 撤回了一条消息"]);
+  });
+});

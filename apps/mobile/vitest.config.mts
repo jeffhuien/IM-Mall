@@ -4,5 +4,7 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   test: {
     environment: "node",
+    // test/ui 下是页面的组件测试，由 jest 运行（jest.config.js）。
+    include: ["test/*.test.ts"],
   },
 });

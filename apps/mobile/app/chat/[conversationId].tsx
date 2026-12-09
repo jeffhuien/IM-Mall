@@ -1,15 +1,193 @@
+// 聊天页（文字消息），对应 apps/web/src/pages/index.vue 的消息区与输入区：界面按手机习惯重新排版，规则与 Web 端相同。
+// 图片和文件（M06）、撤回和 @（M07）、AI 回复（M08）由后续 issue 补充。
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ActivityIndicator, FlatList, KeyboardAvoidingView, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { titleOf } from "../../src/conversation";
+import { type ChatRow, buildChatRows } from "../../src/chatRows";
+import { MessageRow } from "../../src/components/MessageRow";
+import { MAX_LENGTH, messageLength, titleOf } from "../../src/conversation";
+import { describeError } from "../../src/errors";
+import { useAuthStore } from "../../src/stores/auth";
 import { useConversationsStore } from "../../src/stores/conversations";
+import { useDraftsStore } from "../../src/stores/drafts";
+import { selectConversationMessages, useMessagesStore } from "../../src/stores/messages";
 import { colors } from "../../src/theme";
 
-/** 聊天页占位：只显示会话名称和返回按钮，消息收发在 M05 实现。 */
+/** 离底部不到这个距离算“停在底部”。 */
+const AT_BOTTOM_PX = 80;
+
 export default function ChatScreen() {
   const router = useRouter();
-  const { conversationId } = useLocalSearchParams<{ conversationId: string }>();
-  const conversation = useConversationsStore(state => state.conversations.find(item => item.id === conversationId));
+  const { conversationId: id } = useLocalSearchParams<{ conversationId: string }>();
+  const me = useAuthStore(state => state.user);
+  const listStatus = useConversationsStore(state => state.status);
+  const conversation = useConversationsStore(state => state.conversations.find(item => item.id === id));
+  const kicked = useConversationsStore(state => state.kickedIds.includes(id));
+  const thread = useMessagesStore(selectConversationMessages(id));
+
+  const list = useRef<FlatList<ChatRow>>(null);
+  const atBottom = useRef(true);
+  const lastKey = useRef<string | undefined>(undefined);
+  const [loadError, setLoadError] = useState("");
+  const [olderError, setOlderError] = useState("");
+  /** 不在底部时来了别人的新消息：显示“有新消息”，在回到底部之前不标为已读。 */
+  const [newBelow, setNewBelow] = useState(false);
+  /** newBelow 的即时值：同一次渲染里的 effect 之间要读到最新的判断，不能等下一次渲染。 */
+  const newBelowNow = useRef(false);
+  function markNewBelow(value: boolean) {
+    newBelowNow.current = value;
+    setNewBelow(value);
+  }
+  const [text, setText] = useState("");
+  const [draftReady, setDraftReady] = useState(false);
+
+  // 进入会话：加载最新一页（已加载过则补齐）。被移出的群聊只读，不再请求服务端（会返回 404）。
+  const enter = useCallback(() => {
+    setLoadError("");
+    useMessagesStore
+      .getState()
+      .open(id)
+      .catch(error => setLoadError(describeError(error)));
+  }, [id]);
+  useEffect(() => {
+    useMessagesStore.getState().setViewing(id);
+    if (!useConversationsStore.getState().kickedIds.includes(id)) enter();
+    return () => useMessagesStore.getState().setViewing(null);
+  }, [id, enter]);
+
+  // 恢复草稿：读取完成之前输入框不可编辑，避免输入被草稿覆盖。
+  const myId = me?.id ?? "";
+  useEffect(() => {
+    let current = true;
+    setDraftReady(false);
+    useDraftsStore
+      .getState()
+      .load(myId)
+      .then(() => {
+        if (!current) return;
+        setText(useDraftsStore.getState().get(id));
+        setDraftReady(true);
+      });
+    return () => {
+      current = false;
+    };
+  }, [id, myId]);
+
+  const rows = useMemo(
+    () => buildChatRows(thread.messages, thread.pending, { id: myId, displayName: me?.displayName ?? "", avatarUrl: me?.avatarUrl ?? null }),
+    [thread.messages, thread.pending, myId, me?.displayName, me?.avatarUrl],
+  );
+
+  function scrollToBottom() {
+    markNewBelow(false);
+    list.current?.scrollToOffset({ offset: 0, animated: true });
+  }
+
+  // 末尾出现新的一行时：自己发的消息或本来就在底部则滚到底，否则提示“有新消息”。
+  useEffect(() => {
+    const previous = lastKey.current;
+    const last = rows.at(-1);
+    lastKey.current = last?.key;
+    if (!previous || !last || previous === last.key) return;
+    if (atBottom.current || (last.kind === "msg" && last.mine)) scrollToBottom();
+    else markNewBelow(true);
+  }, [rows]);
+
+  // 正在看的会话有未读时标为已读：打开会话、停在底部时来了新消息、回到前台补齐之后、滚回底部。
+  // 往上翻历史时来了新消息（newBelow 为 true）不算看到。必须排在上面“新的一行”的 effect 之后：同一次渲染里先判断出有新消息，再决定是否标为已读。
+  const unread = conversation?.unreadCount ?? 0;
+  useEffect(() => {
+    if (unread > 0 && !newBelowNow.current) useConversationsStore.getState().markRead(id);
+  }, [id, unread, newBelow]);
+
+  function loadOlder() {
+    setOlderError("");
+    useMessagesStore
+      .getState()
+      .loadOlder(id)
+      .catch(error => setOlderError(describeError(error)));
+  }
+
+  function onChangeText(value: string) {
+    setText(value);
+    useDraftsStore.getState().set(id, value);
+  }
+
+  const length = messageLength(text);
+  const canSubmit = length >= 1 && length <= MAX_LENGTH;
+  function submit() {
+    if (!canSubmit) return;
+    useMessagesStore.getState().send(id, text.replace(/\r\n?/g, "\n").trim());
+    onChangeText("");
+    scrollToBottom();
+  }
+
+  /** 不能发言的原因，文案与 Web 端相同；可以发言时为 null。 */
+  function blockedReason(): string | null {
+    if (kicked) return "你已被移出该群聊，无法发送消息，已加载的历史消息仍可查看。";
+    if (conversation?.canSend !== false) return null;
+    return conversation.type === "group" ? "你已被禁言，暂时不能发言，历史消息仍可查看。" : "你们已不是好友，无法发送新消息，历史消息仍可查看。";
+  }
+  const blocked = blockedReason();
+
+  const missing = !conversation && !kicked && listStatus === "ready";
+
+  function body() {
+    if (missing) return <Text style={styles.notice}>会话不存在，或你已不在这个会话中</Text>;
+    if (thread.status === "error")
+      return (
+        <View style={styles.center}>
+          <Text style={styles.notice}>{loadError || "消息加载失败"}</Text>
+          <Pressable onPress={enter} accessibilityRole="button" accessibilityLabel="重新加载">
+            <Text style={styles.link}>重新加载</Text>
+          </Pressable>
+        </View>
+      );
+    if (thread.status !== "ready" && !thread.readOnly)
+      return (
+        <View style={styles.center}>
+          <ActivityIndicator color={colors.primary} />
+        </View>
+      );
+    return (
+      <View style={styles.flex}>
+        <FlatList
+          ref={list}
+          testID="chat-list"
+          // 倒置列表：最新的消息在底部，数据从新到旧排列；停在底部时来了新消息自然可见。
+          inverted
+          data={rows.toReversed()}
+          keyExtractor={row => row.key}
+          renderItem={({ item }) => (
+            <MessageRow row={item} group={conversation?.type === "group"} onRetry={cid => useMessagesStore.getState().retry(id, cid)} onDiscard={cid => useMessagesStore.getState().discard(id, cid)} />
+          )}
+          onEndReached={loadOlder}
+          onEndReachedThreshold={0.5}
+          onScroll={event => {
+            atBottom.current = event.nativeEvent.contentOffset.y < AT_BOTTOM_PX;
+            if (atBottom.current) markNewBelow(false);
+          }}
+          scrollEventThrottle={100}
+          keyboardShouldPersistTaps="handled"
+          ListEmptyComponent={<Text style={[styles.notice, styles.flipped]}>还没有消息，打个招呼吧</Text>}
+          ListFooterComponent={
+            thread.hasMoreBefore ? (
+              <Pressable onPress={loadOlder} style={styles.older} accessibilityRole="button" accessibilityLabel="查看更早的消息">
+                <Text style={styles.link}>{thread.loadingBefore ? "加载中…" : "查看更早的消息"}</Text>
+                {olderError ? <Text style={styles.error}>{olderError}</Text> : null}
+              </Pressable>
+            ) : undefined
+          }
+        />
+        {newBelow && (
+          <Pressable style={styles.newBelow} onPress={scrollToBottom} accessibilityRole="button" accessibilityLabel="有新消息">
+            <Text style={styles.newBelowText}>有新消息</Text>
+          </Pressable>
+        )}
+      </View>
+    );
+  }
 
   return (
     <SafeAreaView style={styles.page}>
@@ -21,18 +199,63 @@ export default function ChatScreen() {
           {conversation ? titleOf(conversation) : "聊天"}
         </Text>
       </View>
-      <View style={styles.center}>
-        <Text style={styles.text}>聊天功能即将上线</Text>
-      </View>
+      <KeyboardAvoidingView behavior="padding" style={styles.flex}>
+        {body()}
+        {blocked ? (
+          <View style={styles.blocked} accessibilityRole="alert">
+            <Text style={styles.blockedText}>{blocked}</Text>
+          </View>
+        ) : (
+          <View style={styles.composer}>
+            <TextInput
+              style={styles.input}
+              value={text}
+              onChangeText={onChangeText}
+              editable={draftReady}
+              multiline
+              placeholder="输入消息"
+              placeholderTextColor={colors.muted}
+              accessibilityLabel="消息输入框"
+            />
+            {length > 1800 && <Text style={[styles.count, length > MAX_LENGTH && styles.error]}>{`${length} / ${MAX_LENGTH}`}</Text>}
+            <Pressable
+              style={[styles.send, !canSubmit && styles.sendDisabled]}
+              onPress={submit}
+              disabled={!canSubmit}
+              accessibilityRole="button"
+              accessibilityLabel="发送"
+              accessibilityState={{ disabled: !canSubmit }}
+            >
+              <Text style={styles.sendText}>发送</Text>
+            </Pressable>
+          </View>
+        )}
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.background },
+  flex: { flex: 1 },
   header: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.border },
   back: { fontSize: 32, lineHeight: 32, color: colors.primary },
   title: { flex: 1, fontSize: 17, fontWeight: "600", color: colors.text },
-  center: { flex: 1, alignItems: "center", justifyContent: "center" },
-  text: { fontSize: 14, color: colors.muted },
+  center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 8 },
+  notice: { padding: 24, textAlign: "center", fontSize: 14, color: colors.muted },
+  // 倒置列表里的内容是上下翻转的，空状态文字翻回来。
+  flipped: { transform: [{ scaleY: -1 }] },
+  link: { fontSize: 14, color: colors.primary },
+  error: { fontSize: 12, color: colors.danger },
+  older: { alignItems: "center", gap: 4, padding: 12 },
+  newBelow: { position: "absolute", bottom: 12, alignSelf: "center", borderRadius: 16, backgroundColor: colors.primary, paddingHorizontal: 14, paddingVertical: 6 },
+  newBelowText: { fontSize: 13, color: "#ffffff" },
+  blocked: { borderTopWidth: 1, borderTopColor: colors.border, padding: 16 },
+  blockedText: { textAlign: "center", fontSize: 14, color: colors.muted },
+  composer: { flexDirection: "row", alignItems: "flex-end", gap: 8, borderTopWidth: 1, borderTopColor: colors.border, paddingHorizontal: 12, paddingVertical: 8 },
+  input: { flex: 1, maxHeight: 120, borderRadius: 18, backgroundColor: colors.bubbleOther, paddingHorizontal: 14, paddingVertical: 8, fontSize: 15, color: colors.text },
+  count: { fontSize: 11, color: colors.muted },
+  send: { borderRadius: 18, backgroundColor: colors.primary, paddingHorizontal: 16, paddingVertical: 9 },
+  sendDisabled: { opacity: 0.4 },
+  sendText: { fontSize: 15, fontWeight: "600", color: "#ffffff" },
 });

@@ -6,7 +6,11 @@ vi.mock("expo-secure-store", () => ({ getItemAsync: async () => null, setItemAsy
 // 假的 socket.io 连接：记录监听的事件，测试里用 fire() 模拟服务端事件。
 class FakeSocket {
   listeners = new Map<string, (...args: never[]) => void>();
+  sendBuffer: unknown[] = [];
   connect = vi.fn();
+  connected = true;
+  emitWithAck = vi.fn();
+  timeout = vi.fn(() => this);
   disconnect = vi.fn();
   on(event: string, handler: (...args: never[]) => void) {
     this.listeners.set(event, handler);
@@ -227,5 +231,41 @@ describe("退出登录", () => {
     expect(fake.disconnect).toHaveBeenCalled();
     expect(store().status).toBe("idle");
     expect(store().disconnected).toBe(false);
+  });
+});
+
+describe("发送消息", () => {
+  const body = { conversationId: "c1", clientMessageId: "cm1", content: "你好" };
+
+  it("发出 message.send 并返回服务端确认的消息", async () => {
+    store().connect();
+    const saved = { id: "m1", seq: 1 };
+    fake.emitWithAck.mockResolvedValue({ code: 0, data: saved, msg: "ok", requestId: "r" });
+    await expect(store().sendMessage(body)).resolves.toBe(saved);
+    expect(fake.timeout).toHaveBeenCalledWith(10_000);
+    expect(fake.emitWithAck).toHaveBeenCalledWith("message.send", body);
+  });
+
+  it("服务端拒绝：抛 ApiError，带错误码和提示", async () => {
+    store().connect();
+    fake.emitWithAck.mockResolvedValue({ code: api.ErrorCode.FORBIDDEN, data: null, msg: "你们已不是好友，不能发送消息", requestId: "r" });
+    await expect(store().sendMessage(body)).rejects.toMatchObject({ code: api.ErrorCode.FORBIDDEN, message: "你们已不是好友，不能发送消息" });
+  });
+
+  it("未连接或等待确认超时：抛 NetworkError，可以用同一个 clientMessageId 重试", async () => {
+    await expect(store().sendMessage(body)).rejects.toBeInstanceOf(api.NetworkError);
+    store().connect();
+    fake.connected = false;
+    await expect(store().sendMessage(body)).rejects.toBeInstanceOf(api.NetworkError);
+    fake.connected = true;
+    fake.emitWithAck.mockRejectedValue(new Error("operation has timed out"));
+    await expect(store().sendMessage(body)).rejects.toBeInstanceOf(api.NetworkError);
+  });
+
+  it("断线时丢掉缓冲的发送，重连后不会补发（失败的消息由用户点重试）", () => {
+    store().connect();
+    fake.sendBuffer.push("待发");
+    fake.fire("disconnect", "transport close");
+    expect(fake.sendBuffer).toEqual([]);
   });
 });

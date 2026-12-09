@@ -8,6 +8,16 @@ vi.mock("expo-secure-store", () => ({
   deleteItemAsync: async (key: string) => void secure.delete(key),
 }));
 
+// AsyncStorage 是原生模块，测试里换成内存实现；草稿是否被清除就看这里。
+const disk = new Map<string, string>();
+vi.mock("@react-native-async-storage/async-storage", () => ({
+  default: {
+    getItem: async (key: string) => disk.get(key) ?? null,
+    setItem: async (key: string, value: string) => void disk.set(key, value),
+    removeItem: async (key: string) => void disk.delete(key),
+  },
+}));
+
 import { setupApi } from "@im-mall/api-client";
 import { registerStoreReset, tokenStorage } from "../src/platform";
 import { useAuthStore } from "../src/stores/auth";
@@ -41,6 +51,7 @@ registerStoreReset(resetOtherStore);
 
 beforeEach(() => {
   secure.clear();
+  disk.clear();
   requests.length = 0;
   otherStore.value = "有数据";
   resetOtherStore.mockClear();
@@ -95,6 +106,27 @@ describe("logout（退出流程）", () => {
     expect(resetOtherStore).toHaveBeenCalledOnce();
     expect(otherStore.value).toBe("");
     expect(useAuthStore.getState()).toMatchObject({ status: "anonymous", user: null });
+  });
+});
+
+describe("草稿与退出", () => {
+  it("主动退出：清掉本机上这个用户的草稿；登录过期只重置内存，不清存储", async () => {
+    const { useDraftsStore } = await import("../src/stores/drafts");
+    await useAuthStore.getState().login("alice", "pw", undefined);
+    await useDraftsStore.getState().load(ALICE.id);
+    useDraftsStore.getState().set("c1", "没发完");
+    expect(disk.has(`imMall.drafts.${ALICE.id}`)).toBe(true);
+
+    useAuthStore.getState().sessionExpired();
+    expect(useDraftsStore.getState().get("c1")).toBe("");
+    expect(disk.has(`imMall.drafts.${ALICE.id}`)).toBe(true);
+
+    await useAuthStore.getState().login("alice", "pw", undefined);
+    await useDraftsStore.getState().load(ALICE.id);
+    expect(useDraftsStore.getState().get("c1")).toBe("没发完");
+    await useAuthStore.getState().logout();
+    expect(useDraftsStore.getState().get("c1")).toBe("");
+    expect(disk.has(`imMall.drafts.${ALICE.id}`)).toBe(false);
   });
 });
 
