@@ -4,9 +4,10 @@ import { ApiError, ErrorCode, type ConversationSummary, type Message } from "@im
 import * as api from "@im-mall/api-client";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import * as Clipboard from "expo-clipboard";
 import * as DocumentPicker from "expo-document-picker";
 import * as ImagePicker from "expo-image-picker";
-import { Linking } from "react-native";
+import { Linking, StyleSheet } from "react-native";
 import ChatScreen from "../../app/chat/[conversationId]";
 import { resetAllStores } from "../../src/platform";
 import { useAuthStore } from "../../src/stores/auth";
@@ -22,10 +23,13 @@ jest.mock("expo-router", () => ({
 jest.mock("expo-secure-store", () => ({ getItemAsync: async () => null, setItemAsync: async () => {}, deleteItemAsync: async () => {} }));
 jest.mock("@react-native-async-storage/async-storage", () => require("@react-native-async-storage/async-storage/jest/async-storage-mock"));
 jest.mock("expo-image-picker", () => ({ launchImageLibraryAsync: jest.fn(), launchCameraAsync: jest.fn(), requestCameraPermissionsAsync: jest.fn() }));
+jest.mock("expo-clipboard", () => ({ setStringAsync: jest.fn() }));
 jest.mock("expo-document-picker", () => ({ getDocumentAsync: jest.fn() }));
 jest.mock("@im-mall/api-client", () => ({
   ...jest.requireActual("@im-mall/api-client"),
   listMessages: jest.fn(),
+  getConversation: jest.fn(),
+  recallMessage: jest.fn(),
   listConversations: jest.fn(),
   markRead: jest.fn(),
   createUpload: jest.fn(),
@@ -35,6 +39,9 @@ jest.mock("@im-mall/api-client", () => ({
 
 const listMessages = jest.mocked(api.listMessages);
 const markRead = jest.mocked(api.markRead);
+const getConversation = jest.mocked(api.getConversation);
+const recallMessage = jest.mocked(api.recallMessage);
+const setClipboard = jest.mocked(Clipboard.setStringAsync);
 const createUpload = jest.mocked(api.createUpload);
 const uploadToStorage = jest.mocked(api.uploadToStorage);
 const getFileUrl = jest.mocked(api.getFileUrl);
@@ -105,6 +112,9 @@ beforeEach(async () => {
   useSocketStore.setState({ sendMessage });
   listMessages.mockReset();
   markRead.mockReset().mockResolvedValue(undefined as never);
+  getConversation.mockReset().mockResolvedValue({ ...group(), members: [] } as never);
+  recallMessage.mockReset();
+  setClipboard.mockReset().mockResolvedValue(undefined as never);
   sendMessage.mockReset();
   createUpload
     .mockReset()
@@ -712,5 +722,375 @@ describe("显示图片和文件", () => {
   it("没有文件信息的图片消息显示占位文字", async () => {
     await openChat(conversation(), [message(1, { type: "image", content: "", file: null })]);
     expect(screen.getByText("[图片]")).toBeTruthy();
+  });
+});
+
+// ---------- M07：撤回与 @提及 ----------
+const member = (id: string, displayName: string, role: "owner" | "admin" | "member" = "member") => ({
+  id,
+  username: id.replace("u-", ""),
+  displayName,
+  role,
+  muted: false,
+  joinedAt: "2026-01-01T00:00:00Z",
+  avatarUrl: null,
+  isBot: false,
+});
+const MEMBERS = [member("me", "我"), member("u-bob", "Bob"), member("u-carl", "Carl", "admin"), member("u-bo", "Bo")];
+const CAROL = { ...BOB, id: "u-carl", username: "carl", displayName: "Carl" };
+const minutesAgo = (n: number) => new Date(Date.now() - n * 60_000).toISOString();
+const mine = (seq: number, extra: Partial<Message> = {}) => message(seq, { sender: { ...BOB, id: "me", displayName: "我" }, ...extra });
+const recalledMessage = (m: Message, by = m.sender): Message => ({ ...m, content: "", file: null, mentions: [], recall: { by, at: new Date().toISOString() } }) as Message;
+const longPress = (text: string) => fireEvent(screen.getByText(text), "longPress");
+const menuButton = (name: string) => screen.queryByRole("button", { name });
+
+/** 进入群聊：成员列表由会话详情返回；等成员加载完。 */
+async function openGroup(summary: ConversationSummary, rows: Message[], members = MEMBERS) {
+  getConversation.mockResolvedValue({ ...summary, members } as never);
+  await openChat(summary, rows);
+  await waitFor(() => expect(getConversation).toHaveBeenCalledWith("c1"));
+  await flush();
+}
+
+describe("长按菜单：复制", () => {
+  it("长按文字消息：菜单有“复制”，点击后复制正文并提示“已复制”", async () => {
+    await openChat(conversation(), [message(1, { content: "要复制的内容" })]);
+    await longPress("要复制的内容");
+    await fireEvent.press(screen.getByRole("button", { name: "复制" }));
+
+    expect(setClipboard).toHaveBeenCalledWith("要复制的内容");
+    expect(await screen.findByText("已复制")).toBeTruthy();
+    expect(menuButton("复制")).toBeNull(); // 菜单已关闭
+  });
+
+  it("点菜单外的空白处关闭菜单，不复制", async () => {
+    await openChat(conversation(), [message(1)]);
+    await longPress("消息 1");
+    await fireEvent.press(screen.getByLabelText("关闭菜单"));
+    expect(menuButton("复制")).toBeNull();
+    expect(setClipboard).not.toHaveBeenCalled();
+  });
+
+  it("复制失败时提示", async () => {
+    setClipboard.mockRejectedValue(new Error("x"));
+    await openChat(conversation(), [message(1)]);
+    await longPress("消息 1");
+    await fireEvent.press(screen.getByRole("button", { name: "复制" }));
+    expect(await screen.findByText("复制失败，请重试")).toBeTruthy();
+  });
+
+  it("图片、文件消息没有“复制”；别人的图片没有任何可用操作，长按不弹菜单", async () => {
+    // 没有文件信息的图片消息显示占位文字“[图片]”。
+    await openChat(conversation(), [message(1, { type: "image", content: "" })]);
+    await longPress("[图片]");
+    expect(screen.queryByLabelText("关闭菜单")).toBeNull();
+  });
+
+  it("自己刚发的图片：菜单里只有“撤回”，没有“复制”", async () => {
+    await openChat(conversation(), [mine(1, { type: "image", content: "", createdAt: minutesAgo(0) })]);
+    await longPress("[图片]");
+    expect(menuButton("撤回")).toBeTruthy();
+    expect(menuButton("复制")).toBeNull();
+  });
+});
+
+describe("撤回", () => {
+  it("长按自己刚发的消息：菜单有“撤回”，点击后二次确认，确认后调用接口，显示“你撤回了一条消息”", async () => {
+    const sent = mine(2, { content: "刚发的", createdAt: minutesAgo(0) });
+    await openChat(conversation(), [message(1), sent]);
+    recallMessage.mockResolvedValue(recalledMessage(sent));
+
+    await longPress("刚发的");
+    await fireEvent.press(screen.getByRole("button", { name: "撤回" }));
+    expect(recallMessage).not.toHaveBeenCalled(); // 还在二次确认
+    expect(screen.getByText("确定撤回这条消息吗？")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "确认撤回" }));
+
+    await waitFor(() => expect(recallMessage).toHaveBeenCalledWith("c1", "m2"));
+    expect(await screen.findByText("你撤回了一条消息")).toBeTruthy();
+    expect(screen.queryByText("刚发的")).toBeNull();
+  });
+
+  it("二次确认点“取消”：不调用接口，消息不变", async () => {
+    await openChat(conversation(), [mine(2, { content: "刚发的", createdAt: minutesAgo(0) })]);
+    await longPress("刚发的");
+    await fireEvent.press(screen.getByRole("button", { name: "撤回" }));
+    await fireEvent.press(screen.getByRole("button", { name: "取消" }));
+
+    expect(recallMessage).not.toHaveBeenCalled();
+    expect(screen.queryByText("确定撤回这条消息吗？")).toBeNull();
+    expect(screen.getByText("刚发的")).toBeTruthy();
+  });
+
+  it("超过 2 分钟的文字消息没有“撤回”，只有“复制”", async () => {
+    await openChat(conversation(), [mine(1, { content: "三分钟前", createdAt: minutesAgo(3) })]);
+    await longPress("三分钟前");
+    expect(menuButton("复制")).toBeTruthy();
+    expect(menuButton("撤回")).toBeNull();
+  });
+
+  it("超过 2 分钟的图片消息：没有任何可用操作，长按不弹菜单", async () => {
+    await openChat(conversation(), [mine(1, { type: "image", content: "", createdAt: minutesAgo(5) })]);
+    await longPress("[图片]");
+    expect(screen.queryByLabelText("关闭菜单")).toBeNull();
+  });
+
+  it("私聊里对方的消息不能撤回", async () => {
+    await openChat(conversation({ myRole: "owner" }), [message(1, { createdAt: minutesAgo(0) })]);
+    await longPress("消息 1");
+    expect(menuButton("撤回")).toBeNull();
+  });
+
+  it("群主可以撤回任何成员的消息（不限时间），包括管理员的", async () => {
+    const old = minutesAgo(600);
+    await openGroup(group({ myRole: "owner" }), [message(1, { content: "成员的", createdAt: old }), message(2, { content: "管理员的", sender: CAROL, createdAt: old })]);
+    recallMessage.mockImplementation(async (_id, messageId) =>
+      recalledMessage(message(Number(messageId.slice(1)), { sender: messageId === "m1" ? BOB : CAROL }), { ...ME, avatarUrl: null, isBot: false } as never),
+    );
+
+    await longPress("成员的");
+    expect(menuButton("撤回")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "撤回" }));
+    await fireEvent.press(screen.getByRole("button", { name: "确认撤回" }));
+    await waitFor(() => expect(recallMessage).toHaveBeenCalledWith("c1", "m1"));
+    expect(await screen.findByText("你撤回了 Bob 的一条消息")).toBeTruthy();
+
+    await longPress("管理员的");
+    expect(menuButton("撤回")).toBeTruthy();
+  });
+
+  it("管理员可以撤回普通成员的消息，不能撤回其他管理员的；自己超过 2 分钟的也不行", async () => {
+    const old = minutesAgo(600);
+    const members = MEMBERS.map(m => (m.id === "me" ? { ...m, role: "admin" as const } : m));
+    await openGroup(
+      group({ myRole: "admin" }),
+      [message(1, { content: "成员的", createdAt: old }), message(2, { content: "管理员的", sender: CAROL, createdAt: old }), mine(3, { content: "我很久前的", createdAt: old })],
+      members,
+    );
+
+    await longPress("成员的");
+    expect(menuButton("撤回")).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText("关闭菜单"));
+
+    await longPress("管理员的");
+    expect(menuButton("撤回")).toBeNull();
+    await fireEvent.press(screen.getByLabelText("关闭菜单"));
+
+    await longPress("我很久前的");
+    expect(menuButton("撤回")).toBeNull();
+  });
+
+  it("普通成员不能撤回别人的消息；被禁言时自己刚发的也不能撤回", async () => {
+    await openGroup(group({ myRole: "member" }), [message(1, { content: "别人的", createdAt: minutesAgo(0) }), mine(2, { content: "自己的", createdAt: minutesAgo(0) })]);
+    await longPress("别人的");
+    expect(menuButton("撤回")).toBeNull();
+    await fireEvent.press(screen.getByLabelText("关闭菜单"));
+    await longPress("自己的");
+    expect(menuButton("撤回")).toBeTruthy();
+    await fireEvent.press(screen.getByLabelText("关闭菜单"));
+
+    await act(async () => useConversationsStore.getState().setCanSend("c1", false));
+    await longPress("自己的");
+    expect(menuButton("撤回")).toBeNull();
+  });
+
+  it("被移出群聊后不能撤回", async () => {
+    await openChat(group(), [mine(1, { content: "自己的", createdAt: minutesAgo(0) })]);
+    await act(async () => useConversationsStore.getState().removed("c1"));
+    await longPress("自己的");
+    expect(menuButton("撤回")).toBeNull();
+    expect(menuButton("复制")).toBeTruthy();
+  });
+
+  it("撤回失败（如服务端判断已超时、被禁言）：显示服务端返回的原因，消息不变", async () => {
+    await openChat(conversation(), [mine(1, { content: "刚发的", createdAt: minutesAgo(0) })]);
+    recallMessage.mockRejectedValue(new ApiError(403, ErrorCode.FORBIDDEN, "超过 2 分钟，不能撤回"));
+
+    await longPress("刚发的");
+    await fireEvent.press(screen.getByRole("button", { name: "撤回" }));
+    await fireEvent.press(screen.getByRole("button", { name: "确认撤回" }));
+
+    expect(await screen.findByText("超过 2 分钟，不能撤回")).toBeTruthy();
+    expect(screen.getByText("刚发的")).toBeTruthy();
+  });
+
+  it("网络异常时提示，可以再次操作", async () => {
+    await openChat(conversation(), [mine(1, { content: "刚发的", createdAt: minutesAgo(0) })]);
+    recallMessage.mockRejectedValue(new TypeError("Network request failed"));
+    await longPress("刚发的");
+    await fireEvent.press(screen.getByRole("button", { name: "撤回" }));
+    await fireEvent.press(screen.getByRole("button", { name: "确认撤回" }));
+    await waitFor(() => expect(recallMessage).toHaveBeenCalledTimes(1));
+    expect(screen.getByText("刚发的")).toBeTruthy();
+    expect(await screen.findByText("无法连接服务器，请稍后重试")).toBeTruthy();
+  });
+
+  it("已经被撤回（409000）：取回最新状态，显示为已撤回", async () => {
+    const sent = mine(2, { content: "刚发的", createdAt: minutesAgo(0) });
+    await openChat(conversation(), [message(1), sent]);
+    recallMessage.mockRejectedValue(new ApiError(409, ErrorCode.CONFLICT, "消息已撤回"));
+    listMessages.mockResolvedValueOnce(page([recalledMessage(sent)]));
+
+    await longPress("刚发的");
+    await fireEvent.press(screen.getByRole("button", { name: "撤回" }));
+    await fireEvent.press(screen.getByRole("button", { name: "确认撤回" }));
+
+    expect(await screen.findByText("你撤回了一条消息")).toBeTruthy();
+    expect(listMessages).toHaveBeenLastCalledWith("c1", { after: 1, limit: 1 });
+  });
+
+  it("别人（Web 端）撤回了消息：App 中实时变成“xxx 撤回了一条消息”，会话摘要同步", async () => {
+    const lastMessage = { seq: 2, senderId: "u-bob", senderName: "Bob", type: "text" as const, content: "消息 2", createdAt: today(2), recalledBy: null, recalledByName: null };
+    await openChat(conversation({ lastMessage }), [message(1), message(2)]);
+
+    const updated = recalledMessage(message(2));
+    await act(async () => {
+      useMessagesStore.getState().applyRecall(updated);
+      useConversationsStore.getState().applyRecall(updated);
+    });
+
+    expect(await screen.findByText("Bob 撤回了一条消息")).toBeTruthy();
+    expect(screen.queryByText("消息 2")).toBeNull();
+    expect(useConversationsStore.getState().conversations[0]!.lastMessage).toMatchObject({ content: "", recalledBy: "u-bob" });
+  });
+
+  it("群主撤回了我的消息：显示“xxx 撤回了你的一条消息”", async () => {
+    await openGroup(group(), [mine(1, { content: "我发的" })]);
+    await act(async () => useMessagesStore.getState().applyRecall(recalledMessage(mine(1), { ...BOB, displayName: "群主" } as never)));
+    expect(await screen.findByText("群主 撤回了你的一条消息")).toBeTruthy();
+  });
+});
+
+describe("@提及：输入", () => {
+  const selection = (n: number) => fireEvent(input(), "selectionChange", { nativeEvent: { selection: { start: n, end: n } } });
+  const typeText = async (value: string) => {
+    await fireEvent.changeText(input(), value);
+    await selection(value.length);
+  };
+
+  it("群聊输入 @：弹出群成员列表，不含自己；继续输入可以筛选（昵称或用户名，不区分大小写）", async () => {
+    await openGroup(group(), [message(1)]);
+    await typeText("@");
+    expect(screen.getByRole("button", { name: "@Bob" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "@Carl" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "@Bo" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "@我" })).toBeNull();
+
+    await typeText("@BOB");
+    expect(screen.getByRole("button", { name: "@Bob" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "@Carl" })).toBeNull();
+
+    await typeText("@zzz");
+    expect(screen.queryByRole("button", { name: "@Bob" })).toBeNull();
+  });
+
+  it("选中成员：把“@关键词”替换为“@展示名 ”，列表关闭；发送时带上被提及的用户", async () => {
+    await openGroup(group(), [message(1)]);
+    sendMessage.mockImplementation(async body => message(3, { clientMessageId: body.clientMessageId, content: body.content, sender: { ...BOB, id: "me" } }));
+
+    await typeText("你好 @bo");
+    await fireEvent.press(screen.getByRole("button", { name: "@Bob" }));
+    expect(input().props.value).toBe("你好 @Bob ");
+    expect(screen.queryByRole("button", { name: "@Carl" })).toBeNull();
+
+    await fireEvent.changeText(input(), "你好 @Bob 下午好");
+    await fireEvent.press(sendButton());
+    expect(sendMessage).toHaveBeenCalledWith({ conversationId: "c1", clientMessageId: expect.any(String), content: "你好 @Bob 下午好", mentions: ["u-bob"] });
+  });
+
+  it("名字有包含关系时（@Bo 与 @Bob）：按正文准确匹配，不多提及", async () => {
+    await openGroup(group(), [message(1)]);
+    sendMessage.mockImplementation(async body => message(3, { clientMessageId: body.clientMessageId, sender: { ...BOB, id: "me" } }));
+    await typeText("@Bob 在吗");
+    await fireEvent.press(sendButton());
+    expect(sendMessage.mock.calls[0][0].mentions).toEqual(["u-bob"]);
+  });
+
+  it("选中后又删掉那段文字：发送时不再提及；没有 @ 的消息不带 mentions", async () => {
+    await openGroup(group(), [message(1)]);
+    sendMessage.mockImplementation(async body => message(3, { clientMessageId: body.clientMessageId, sender: { ...BOB, id: "me" } }));
+    await typeText("@");
+    await fireEvent.press(screen.getByRole("button", { name: "@Bob" }));
+    await fireEvent.changeText(input(), "改主意了");
+    await fireEvent.press(sendButton());
+    expect(sendMessage.mock.calls[0][0]).not.toHaveProperty("mentions");
+  });
+
+  it("可以 @ 多个成员，也可以 @AI 助手（它是群成员）", async () => {
+    await openGroup(group(), [message(1)], [...MEMBERS, { ...member("u-ai", "AI 助手"), isBot: true }]);
+    sendMessage.mockImplementation(async body => message(3, { clientMessageId: body.clientMessageId, sender: { ...BOB, id: "me" } }));
+    await fireEvent.changeText(input(), "@Bob @AI 助手 总结一下");
+    await fireEvent.press(sendButton());
+    expect(sendMessage.mock.calls[0][0].mentions.toSorted()).toEqual(["u-ai", "u-bob"]);
+  });
+
+  it("私聊输入 @ 不弹出成员列表，发送也不带 mentions", async () => {
+    await openChat(conversation(), [message(1)]);
+    sendMessage.mockImplementation(async body => message(3, { clientMessageId: body.clientMessageId, sender: { ...BOB, id: "me" } }));
+    await typeText("@Bob");
+    expect(screen.queryByRole("button", { name: "@Bob" })).toBeNull();
+    await fireEvent.press(sendButton());
+    expect(sendMessage.mock.calls[0][0]).toEqual({ conversationId: "c1", clientMessageId: expect.any(String), content: "@Bob" });
+  });
+
+  it("被禁言时没有输入框，自然不弹出", async () => {
+    await openGroup(group({ canSend: false }), [message(1)]);
+    expect(screen.queryByLabelText("消息输入框")).toBeNull();
+  });
+
+  it("光标不在“@关键词”之后（中间有空格）：不弹出", async () => {
+    await openGroup(group(), [message(1)]);
+    await typeText("@Bob 你好");
+    expect(screen.queryByRole("button", { name: "@Bob" })).toBeNull();
+  });
+
+  it("成员列表加载失败：不弹出，仍可发送普通消息", async () => {
+    getConversation.mockRejectedValue(new Error("网络异常"));
+    await openChat(group(), [message(1)]);
+    await typeText("@");
+    expect(screen.queryByRole("button", { name: "@Bob" })).toBeNull();
+    sendMessage.mockImplementation(async body => message(3, { clientMessageId: body.clientMessageId, sender: { ...BOB, id: "me" } }));
+    await fireEvent.press(sendButton());
+    expect(sendMessage).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("@提及：显示", () => {
+  const flat = (element: { props: { style?: unknown } }) => StyleSheet.flatten(element.props.style as never) as Record<string, unknown>;
+
+  it("提及了我的消息整条高亮，其中“@我”加粗；没提及我的消息不高亮；别人的“@名字”只是强调色", async () => {
+    await openGroup(group(), [message(1, { content: "@我 看一下 @Carl", mentions: ["me", "u-carl"] }), message(2, { content: "普通消息" })]);
+
+    const bubble = screen.getByTestId("mention-bubble");
+    expect(flat(bubble).backgroundColor).toBe("#fef9c3");
+    expect(screen.getAllByTestId("mention-bubble")).toHaveLength(1);
+    expect(flat(screen.getByText("@我")).fontWeight).toBe("600");
+    expect(flat(screen.getByText("@Carl")).color).toBe("#2563eb");
+    expect(flat(screen.getByText("@Carl")).fontWeight).toBeUndefined();
+  });
+
+  it("Web 端 @ 了我：App 中这条消息实时高亮；会话已在打开，不显示“[有人@我]”", async () => {
+    await openGroup(group({ lastSeq: 1 }), [message(1)]);
+    const mentioned = message(2, { content: "@我 开会了", mentions: ["me"] });
+    await act(async () => {
+      useMessagesStore.getState().receive(mentioned);
+      useConversationsStore.getState().receive(mentioned);
+    });
+    expect(await screen.findByTestId("mention-bubble")).toBeTruthy();
+    await waitFor(() => expect(markRead).toHaveBeenCalledWith("c1", 2));
+    expect(useConversationsStore.getState().conversations[0]!.mentionedMe).toBe(false);
+  });
+
+  it("会话列表里有“[有人@我]”的会话：打开后消失（并上报已读）", async () => {
+    await openGroup(group({ unreadCount: 1, lastSeq: 2, mentionedMe: true }), [message(1), message(2, { content: "@我", mentions: ["me"] })]);
+    await waitFor(() => expect(markRead).toHaveBeenCalledWith("c1", 2));
+    expect(useConversationsStore.getState().conversations[0]).toMatchObject({ mentionedMe: false, unreadCount: 0 });
+  });
+
+  it("被提及的成员已不在群里：正文不高亮片段，整条消息仍然高亮", async () => {
+    await openGroup(group(), [message(1, { content: "@我 和 @Dave", mentions: ["me", "u-dave"] })]);
+    expect(screen.getByTestId("mention-bubble")).toBeTruthy();
+    expect(flat(screen.getByText("@我")).fontWeight).toBe("600");
+    expect(screen.getByText(" 和 @Dave")).toBeTruthy();
   });
 });

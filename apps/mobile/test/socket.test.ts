@@ -39,6 +39,7 @@ import * as api from "@im-mall/api-client";
 import { realtimeEndpoint, resetAllStores } from "../src/platform";
 import { useAuthStore } from "../src/stores/auth";
 import { useConversationsStore } from "../src/stores/conversations";
+import { useMessagesStore } from "../src/stores/messages";
 import { useSocketStore } from "../src/stores/socket";
 
 let fake: FakeSocket;
@@ -267,5 +268,17 @@ describe("发送消息", () => {
     fake.sendBuffer.push("待发");
     fake.fire("disconnect", "transport close");
     expect(fake.sendBuffer).toEqual([]);
+  });
+});
+
+describe("message.recalled 事件", () => {
+  it("同时交给 messages store 和 conversations store", () => {
+    const applyMessages = vi.spyOn(useMessagesStore.getState(), "applyRecall");
+    const applyConversations = vi.spyOn(useConversationsStore.getState(), "applyRecall");
+    store().connect();
+    const message = { id: "m1", conversationId: "g1", seq: 1, recall: { by: { id: "other", displayName: "Bob" }, at: "2026-02-01T00:00:00Z" } };
+    fake.fire("message.recalled", message);
+    expect(applyMessages).toHaveBeenCalledWith(message);
+    expect(applyConversations).toHaveBeenCalledWith(message);
   });
 });

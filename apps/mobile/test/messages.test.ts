@@ -9,6 +9,8 @@ vi.mock("@im-mall/api-client", async importOriginal => ({
   ...(await importOriginal<typeof import("@im-mall/api-client")>()),
   listMessages: vi.fn(),
   listConversations: vi.fn(),
+  getConversation: vi.fn(),
+  recallMessage: vi.fn(),
   markRead: vi.fn(),
   createUpload: vi.fn(),
   uploadToStorage: vi.fn(),
@@ -539,5 +541,98 @@ describe("图片与文件消息", () => {
     store().retry("c1", failed.clientMessageId);
     await flush();
     expect(createUpload).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("@提及", () => {
+  const sendMessage = vi.fn();
+  beforeEach(() => {
+    sendMessage.mockReset();
+    useSocketStore.setState({ sendMessage });
+  });
+
+  it("带 mentions 发送：载荷里有被 @ 的成员 ID；没有 @ 时不带这个字段（与 P1 的载荷一致）", async () => {
+    await openWith12();
+    sendMessage.mockImplementation(async body => ({ ...message(3, body.clientMessageId), content: body.content }));
+
+    store().send("c1", "@Bob 你好", ["u-bob"]);
+    store().send("c1", "没有提及");
+    await flush();
+
+    expect(sendMessage.mock.calls[0]![0]).toEqual({ conversationId: "c1", clientMessageId: expect.any(String), content: "@Bob 你好", mentions: ["u-bob"] });
+    expect(sendMessage.mock.calls[1]![0]).not.toHaveProperty("mentions");
+  });
+
+  it("发送失败后重试：仍带原来的 mentions", async () => {
+    await openWith12();
+    sendMessage.mockRejectedValueOnce(new Error("断线"));
+    store().send("c1", "@Bob 你好", ["u-bob"]);
+    await flush();
+    const failed = stateOf().pending[0]!;
+    expect(failed).toMatchObject({ state: "failed", mentions: ["u-bob"] });
+
+    sendMessage.mockImplementationOnce(async body => ({ ...message(3, body.clientMessageId), content: "@Bob 你好" }));
+    store().retry("c1", failed.clientMessageId);
+    await flush();
+    expect(sendMessage.mock.calls[1]![0]).toMatchObject({ mentions: ["u-bob"] });
+  });
+
+  it("图片、文件消息不带 mentions", async () => {
+    await openWith12();
+    sendMessage.mockImplementation(async body => ({ ...message(3, body.clientMessageId), type: "file" }));
+    vi.mocked(api.createUpload).mockResolvedValue({ fileId: "f1", upload: {}, expiresAt: "2099-01-01T00:00:00Z" } as never);
+    vi.mocked(api.uploadToStorage).mockResolvedValue(undefined);
+    (globalThis as { fetch: unknown }).fetch = vi.fn(async () => ({ blob: async () => ({ size: 1 }) }));
+
+    store().sendAttachment("c1", { kind: "file", uri: "file:///a.pdf", name: "a.pdf", mimeType: "application/pdf", size: 10, width: null, height: null });
+    await flush();
+    expect(sendMessage.mock.calls[0]![0]).not.toHaveProperty("mentions");
+  });
+});
+
+describe("撤回", () => {
+  const recalledOf = (seq: number, by = BOB): Message => ({ ...message(seq), content: "", file: null, mentions: [], recall: { by, at: "2026-01-01T01:00:00Z" } }) as Message;
+
+  it("applyRecall：已加载的同 id 消息整条替换，seq 与其他消息不变；没加载的会话、没加载到的消息不处理", async () => {
+    await openWith12();
+    store().applyRecall(recalledOf(2));
+    expect(stateOf().messages.map(m => [m.seq, !!m.recall])).toEqual([
+      [1, false],
+      [2, true],
+    ]);
+
+    store().applyRecall({ ...recalledOf(9), id: "none" });
+    store().applyRecall({ ...recalledOf(1), conversationId: "other" });
+    expect(seqs()).toEqual([1, 2]);
+    expect(store().byConversation.other).toBeUndefined();
+  });
+
+  it("recall：调用接口，成功后更新这条消息和会话摘要", async () => {
+    await openWith12();
+    vi.mocked(api.recallMessage).mockResolvedValue(recalledOf(2));
+    const applyConversations = vi.spyOn(useConversationsStore.getState(), "applyRecall");
+
+    await store().recall("c1", stateOf().messages[1]!);
+    expect(api.recallMessage).toHaveBeenCalledWith("c1", "m2");
+    expect(stateOf().messages[1]!.recall).not.toBeNull();
+    expect(applyConversations).toHaveBeenCalledWith(expect.objectContaining({ id: "m2" }));
+  });
+
+  it("409000（已经撤回）：取回这条消息的最新状态，按成功处理", async () => {
+    await openWith12();
+    vi.mocked(api.recallMessage).mockRejectedValue(new ApiError(409, ErrorCode.CONFLICT, "消息已撤回"));
+    listMessages.mockResolvedValueOnce({ rows: [recalledOf(2)], hasMore: false, nextCursor: null });
+
+    await store().recall("c1", stateOf().messages[1]!);
+    expect(listMessages).toHaveBeenCalledWith("c1", { after: 1, limit: 1 });
+    expect(stateOf().messages[1]!.recall).not.toBeNull();
+  });
+
+  it("其他错误（超时、无权限、被禁言 403000 等）抛给调用方，消息不变", async () => {
+    await openWith12();
+    vi.mocked(api.recallMessage).mockRejectedValue(new ApiError(403, ErrorCode.FORBIDDEN, "超过 2 分钟，不能撤回"));
+
+    await expect(store().recall("c1", stateOf().messages[1]!)).rejects.toMatchObject({ code: ErrorCode.FORBIDDEN, message: "超过 2 分钟，不能撤回" });
+    expect(stateOf().messages[1]!.recall).toBeNull();
   });
 });

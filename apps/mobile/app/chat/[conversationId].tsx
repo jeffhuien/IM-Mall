@@ -1,13 +1,17 @@
 // 聊天页（文字、图片、文件消息），对应 apps/web/src/pages/index.vue 的消息区与输入区：界面按手机习惯重新排版，规则与 Web 端相同。
-// 撤回和 @（M07）、AI 回复（M08）由后续 issue 补充。
+// 含长按菜单（复制、撤回）和群聊 @ 提及；AI 回复（M08）、收藏（M14）由后续 issue 补充。
+import { type ConversationMember, type Message, getConversation } from "@im-mall/api-client";
+import * as Clipboard from "expo-clipboard";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, FlatList, KeyboardAvoidingView, Linking, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, FlatList, KeyboardAvoidingView, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { type ChatRow, buildChatRows } from "../../src/chatRows";
+import { ConfirmDialog, type MenuItem, MessageMenu } from "../../src/components/Dialogs";
 import { MessageRow } from "../../src/components/MessageRow";
-import { MAX_LENGTH, messageLength, titleOf } from "../../src/conversation";
+import { MAX_LENGTH, canRecall, messageLength, titleOf } from "../../src/conversation";
 import { describeError } from "../../src/errors";
+import { mentionCandidates, mentionQuery, mentionedIds } from "../../src/mentions";
 import { type PickResult, pickDocuments, pickFromLibrary, takePhoto } from "../../src/pickAttachments";
 import { useAuthStore } from "../../src/stores/auth";
 import { useConversationsStore } from "../../src/stores/conversations";
@@ -46,6 +50,17 @@ export default function ChatScreen() {
   /** 选择图片、文件后没通过检查的提示。 */
   const [pickNotice, setPickNotice] = useState("");
   const [cameraDenied, setCameraDenied] = useState(false);
+  /** 群成员（会话详情里的成员列表）：@ 提及和撤回的权限判断用。按会话记，切换会话时不会用到上一个会话的。 */
+  const [loadedMembers, setLoadedMembers] = useState<{ id: string; list: ConversationMember[] }>({ id: "", list: [] });
+  const members = loadedMembers.id === id ? loadedMembers.list : [];
+  /** 长按菜单对应的消息；确认撤回对话框对应的消息。 */
+  const [menuFor, setMenuFor] = useState<Message | null>(null);
+  const [recallFor, setRecallFor] = useState<Message | null>(null);
+  /** 复制、撤回的结果提示。 */
+  const [notice, setNotice] = useState<{ text: string; error: boolean } | null>(null);
+  /** 输入框光标位置，用来判断是否正在输入“@关键词”。选中成员后用 forcedSelection 把光标放到插入的文字之后。 */
+  const [cursor, setCursor] = useState(0);
+  const [forcedSelection, setForcedSelection] = useState<{ start: number; end: number } | undefined>();
 
   // 进入会话：加载最新一页（已加载过则补齐）。被移出的群聊只读，不再请求服务端（会返回 404）。
   const enter = useCallback(() => {
@@ -60,6 +75,27 @@ export default function ChatScreen() {
     if (!useConversationsStore.getState().kickedIds.includes(id)) enter();
     return () => useMessagesStore.getState().setViewing(null);
   }, [id, enter]);
+
+  // 群聊加载成员；成员数、自己的角色或禁言状态变化时（conversation.updated）重新加载。被移出后请求会返回 404，保留已有的成员。
+  const isGroup = conversation?.type === "group";
+  const membersKey = `${conversation?.memberCount}-${conversation?.myRole}-${conversation?.canSend}`;
+  useEffect(() => {
+    if (!isGroup || kicked) return;
+    let current = true;
+    getConversation(id)
+      .then(detail => current && setLoadedMembers({ id, list: detail.members }))
+      .catch(() => {});
+    return () => {
+      current = false;
+    };
+  }, [id, isGroup, kicked, membersKey]);
+
+  // 成功提示 2 秒后消失；失败原因保留到下一次操作。
+  useEffect(() => {
+    if (!notice || notice.error) return;
+    const timer = setTimeout(() => setNotice(null), 2000);
+    return () => clearTimeout(timer);
+  }, [notice]);
 
   // 恢复草稿：读取完成之前输入框不可编辑，避免输入被草稿覆盖。
   const myId = me?.id ?? "";
@@ -80,8 +116,15 @@ export default function ChatScreen() {
   }, [id, myId]);
 
   const rows = useMemo(
-    () => buildChatRows(thread.messages, thread.pending, { id: myId, displayName: me?.displayName ?? "", avatarUrl: me?.avatarUrl ?? null }),
-    [thread.messages, thread.pending, myId, me?.displayName, me?.avatarUrl],
+    () =>
+      buildChatRows(
+        thread.messages,
+        thread.pending,
+        { id: myId, displayName: me?.displayName ?? "", avatarUrl: me?.avatarUrl ?? null },
+        new Date(),
+        members.map(m => ({ id: m.id, name: m.displayName })),
+      ),
+    [thread.messages, thread.pending, myId, me?.displayName, me?.avatarUrl, members],
   );
 
   function scrollToBottom() {
@@ -123,9 +166,85 @@ export default function ChatScreen() {
   const canSubmit = length >= 1 && length <= MAX_LENGTH;
   function submit() {
     if (!canSubmit) return;
-    useMessagesStore.getState().send(id, text.replace(/\r\n?/g, "\n").trim());
+    const content = text.replace(/\r\n?/g, "\n").trim();
+    // 群聊：正文中出现“@昵称”的成员；私聊不提供 @。
+    const mentions = isGroup
+      ? mentionedIds(
+          content,
+          members.filter(m => m.id !== myId).map(m => ({ id: m.id, name: m.displayName })),
+        )
+      : [];
+    useMessagesStore.getState().send(id, content, mentions);
     onChangeText("");
     scrollToBottom();
+  }
+
+  // ---------- @提及 ----------
+  // 输入框内容变化后，光标位置由 onSelectionChange 随后更新，所以用 min 防止光标暂时超出文字。
+  const mentionPick = isGroup && draftReady ? mentionQuery(text, Math.min(cursor, text.length)) : null;
+  const candidates = mentionPick ? mentionCandidates(members, myId, mentionPick.query) : [];
+
+  /** 选中一个成员：把“@关键词”替换为“@昵称 ”，光标移到空格之后。 */
+  function pickMention(member: ConversationMember) {
+    if (!mentionPick) return;
+    const inserted = `@${member.displayName} `;
+    onChangeText(text.slice(0, mentionPick.start) + inserted + text.slice(Math.min(cursor, text.length)));
+    const end = mentionPick.start + inserted.length;
+    setCursor(end);
+    setForcedSelection({ start: end, end });
+  }
+
+  // ---------- 长按消息：复制、撤回 ----------
+  /** 与 Web 端 canRecallMessage 相同：自己 2 分钟内的消息；群主、管理员可撤回成员的消息；被禁言、被移出时不能。 */
+  function canRecallMessage(message: Message): boolean {
+    if (!conversation || kicked) return false;
+    return canRecall({
+      conversationType: conversation.type,
+      myId,
+      myRole: conversation.myRole,
+      // 群聊的 canSend 为 false 只有被禁言一种情况（被移出的已由 kicked 排除）。
+      muted: conversation.type === "group" && !conversation.canSend,
+      senderId: message.sender.id,
+      senderRole: members.find(m => m.id === message.sender.id)?.role,
+      createdAt: message.createdAt,
+      now: Date.now(),
+    });
+  }
+
+  function menuItems(message: Message): MenuItem[] {
+    const items: MenuItem[] = [];
+    if (message.type === "text") items.push({ label: "复制", onPress: () => copy(message) });
+    if (canRecallMessage(message)) items.push({ label: "撤回", danger: true, onPress: () => askRecall(message) });
+    return items;
+  }
+
+  function openMenu(message: Message) {
+    setNotice(null);
+    if (menuItems(message).length) setMenuFor(message);
+  }
+
+  async function copy(message: Message) {
+    setMenuFor(null);
+    try {
+      await Clipboard.setStringAsync(message.content);
+      setNotice({ text: "已复制", error: false });
+    } catch {
+      setNotice({ text: "复制失败，请重试", error: true });
+    }
+  }
+
+  function askRecall(message: Message) {
+    setMenuFor(null);
+    setRecallFor(message);
+  }
+
+  async function recall(message: Message) {
+    setRecallFor(null);
+    try {
+      await useMessagesStore.getState().recall(id, message);
+    } catch (error) {
+      setNotice({ text: describeError(error), error: true });
+    }
   }
 
   /** 选择图片或文件：通过检查的按选择顺序逐条发送，其余提示原因，不上传。 */
@@ -183,7 +302,14 @@ export default function ChatScreen() {
           data={rows.toReversed()}
           keyExtractor={row => row.key}
           renderItem={({ item }) => (
-            <MessageRow row={item} group={conversation?.type === "group"} onRetry={cid => useMessagesStore.getState().retry(id, cid)} onDiscard={cid => useMessagesStore.getState().discard(id, cid)} />
+            <MessageRow
+              row={item}
+              group={isGroup}
+              myId={myId}
+              onLongPress={openMenu}
+              onRetry={cid => useMessagesStore.getState().retry(id, cid)}
+              onDiscard={cid => useMessagesStore.getState().discard(id, cid)}
+            />
           )}
           onEndReached={loadOlder}
           onEndReachedThreshold={0.5}
@@ -222,6 +348,13 @@ export default function ChatScreen() {
           {conversation ? titleOf(conversation) : "聊天"}
         </Text>
       </View>
+      {notice && (
+        <View style={styles.banner} accessibilityRole="alert">
+          <Text style={notice.error ? styles.error : styles.noticeOk}>{notice.text}</Text>
+        </View>
+      )}
+      {menuFor && <MessageMenu items={menuItems(menuFor)} onClose={() => setMenuFor(null)} />}
+      {recallFor && <ConfirmDialog message="确定撤回这条消息吗？" confirmLabel="确认撤回" onConfirm={() => recall(recallFor)} onCancel={() => setRecallFor(null)} />}
       <KeyboardAvoidingView behavior="padding" style={styles.flex}>
         {body()}
         {blocked ? (
@@ -230,6 +363,16 @@ export default function ChatScreen() {
           </View>
         ) : (
           <View>
+            {candidates.length > 0 && (
+              <ScrollView style={styles.mentions} keyboardShouldPersistTaps="handled" accessibilityLabel="可 @ 的成员">
+                {candidates.map(member => (
+                  <Pressable key={member.id} style={styles.mentionItem} onPress={() => pickMention(member)} accessibilityRole="button" accessibilityLabel={`@${member.displayName}`}>
+                    <Text style={styles.mentionName}>{member.displayName}</Text>
+                    <Text style={styles.mentionUser}>{member.username}</Text>
+                  </Pressable>
+                ))}
+              </ScrollView>
+            )}
             {menuOpen && (
               <View style={styles.menu}>
                 <Pressable onPress={() => pick(pickFromLibrary)} accessibilityRole="button" accessibilityLabel="从相册选择">
@@ -264,6 +407,11 @@ export default function ChatScreen() {
                 style={styles.input}
                 value={text}
                 onChangeText={onChangeText}
+                onSelectionChange={event => {
+                  setCursor(event.nativeEvent.selection.start);
+                  setForcedSelection(undefined);
+                }}
+                selection={forcedSelection}
                 editable={draftReady}
                 multiline
                 placeholder="输入消息"
@@ -296,6 +444,12 @@ const styles = StyleSheet.create({
   back: { fontSize: 32, lineHeight: 32, color: colors.primary },
   title: { flex: 1, fontSize: 17, fontWeight: "600", color: colors.text },
   center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 8 },
+  banner: { borderBottomWidth: 1, borderBottomColor: colors.border, paddingHorizontal: 16, paddingVertical: 8 },
+  noticeOk: { fontSize: 13, color: colors.success },
+  mentions: { maxHeight: 200, borderTopWidth: 1, borderTopColor: colors.border },
+  mentionItem: { flexDirection: "row", alignItems: "baseline", gap: 8, paddingHorizontal: 16, paddingVertical: 10 },
+  mentionName: { fontSize: 15, color: colors.text },
+  mentionUser: { fontSize: 12, color: colors.muted },
   notice: { padding: 24, textAlign: "center", fontSize: 14, color: colors.muted },
   // 倒置列表里的内容是上下翻转的，空状态文字翻回来。
   flipped: { transform: [{ scaleY: -1 }] },

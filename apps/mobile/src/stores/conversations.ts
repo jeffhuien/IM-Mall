@@ -1,5 +1,5 @@
 // 会话列表，对应 apps/web/src/stores/conversations.ts：排序、最后一条消息的摘要、未读数、实时更新。
-// 只包含 M04 用到的部分；已读上报、撤回、建群与群管理操作由后续 issue 对照 Web 端补充。
+// 包含会话列表、已读、撤回对摘要的影响；建群与群管理操作由后续 issue 对照 Web 端补充。
 import * as api from "@im-mall/api-client";
 import type { ConversationSummary, Message, ReadState } from "@im-mall/api-client";
 import { create } from "zustand";
@@ -23,6 +23,11 @@ type ConversationsState = {
   updated: (conversationId: string) => void;
   /** 被移出群聊（实时事件 conversation.removed）：留在列表中只读。 */
   removed: (conversationId: string) => void;
+  /**
+   * 消息被撤回（实时事件或自己撤回成功）：是最近一条时把摘要改为撤回形态，未读数不变。
+   * 撤回的是未读消息、且正显示“[有人@我]”时，重新获取摘要：撤回的载荷不带 mentions，不知道它原来是否提及了我。
+   */
+  applyRecall: (message: Message) => void;
   /** 自己在别的设备上读过了（实时事件 conversation.read）。 */
   readElsewhere: (state: ReadState) => void;
   /** 标为已读到最新一条。先清掉本地的未读与“[有人@我]”；请求失败时不提示，下次刷新列表会恢复成服务端的值。 */
@@ -118,6 +123,22 @@ export const useConversationsStore = create<ConversationsState>()((set, get) => 
           recalledByName: null,
         },
       });
+    },
+
+    applyRecall(message) {
+      const current = get().conversations.find(item => item.id === message.conversationId);
+      if (current?.mentionedMe && message.seq > current.lastSeq - current.unreadCount) {
+        const started = generation;
+        api
+          .getConversation(current.id)
+          .then(detail => {
+            if (started === generation) patch(current.id, { mentionedMe: detail.mentionedMe });
+          })
+          .catch(() => {});
+      }
+      const last = current?.lastMessage;
+      if (!current || !last || last.seq !== message.seq || !message.recall) return;
+      upsert({ ...current, lastMessage: { ...last, content: "", recalledBy: message.recall.by.id, recalledByName: message.recall.by.displayName } });
     },
 
     added(summary) {

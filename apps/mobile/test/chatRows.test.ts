@@ -26,6 +26,7 @@ const pending = (id: string, extra: Partial<PendingMessage> = {}): PendingMessag
   clientMessageId: id,
   content: `待发${id}`,
   attachment: null,
+  mentions: [],
   createdAt: new Date(2026, 0, 3, 11, 0).toISOString(),
   state: "sending",
   error: null,
@@ -79,5 +80,37 @@ describe("buildChatRows", () => {
     const msgs = rows.filter(row => row.kind === "msg");
     expect(msgs[0]).toMatchObject({ meta: "上传中 40%", file: { kind: "image", info: { id: "p-a", url: "file:///cache/a.jpg", thumbnailUrl: null, width: 400, height: 300, name: "a.jpg" } } });
     expect(msgs[1]).toMatchObject({ meta: "发送中…" });
+  });
+
+  it("@提及：按成员当前昵称切出片段，提及了我的消息 mentionsMe 为 true；已不在群里的成员不高亮", () => {
+    const members = [
+      { id: "me", name: "我" },
+      { id: "bob", name: "Bob" },
+    ];
+    const rows = buildChatRows([msg(1, { content: "@我 看下 @Bob @Carl", mentions: ["me", "bob", "carl"] }), msg(2)], [], me, NOW, members);
+    const [first, second] = rows.filter(row => row.kind === "msg");
+    expect(first).toMatchObject({ mentionsMe: true });
+    expect(first!.kind === "msg" && first.segments).toEqual([
+      { text: "@我", target: { id: "me", name: "我" } },
+      { text: " 看下 ", target: null },
+      { text: "@Bob", target: { id: "bob", name: "Bob" } },
+      { text: " @Carl", target: null },
+    ]);
+    expect(second).toMatchObject({ mentionsMe: false, segments: [{ text: "消息2", target: null }] });
+  });
+
+  it("待发送的消息也按 mentions 切片段（不高亮整条）；已发送的消息带上原始消息，发送中的没有", () => {
+    const members = [{ id: "bob", name: "Bob" }];
+    const rows = buildChatRows([msg(1)], [pending("a", { content: "@Bob 在吗", mentions: ["bob"] })], me, NOW, members);
+    const [sent, waiting] = rows.filter(row => row.kind === "msg");
+    expect(sent).toMatchObject({ message: { id: "m1" } });
+    expect(waiting).toMatchObject({
+      mentionsMe: false,
+      message: null,
+      segments: [
+        { text: "@Bob", target: { id: "bob" } },
+        { text: " 在吗", target: null },
+      ],
+    });
   });
 });

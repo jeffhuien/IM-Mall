@@ -34,6 +34,33 @@ export function recallText(myId: string, sender: { id: string; name: string }, r
   return `${recaller.name} 撤回了${sender.id === myId ? "你" : ` ${sender.name} `}的一条消息`;
 }
 
+/** 发送者撤回自己消息的时限，与服务端相同。客户端只用它决定是否显示“撤回”，服务端是最终判断。 */
+export const RECALL_WINDOW_MS = 2 * 60 * 1000;
+
+export type MemberRole = "owner" | "admin" | "member";
+
+export type RecallCheck = {
+  conversationType: "direct" | "group";
+  myId: string;
+  myRole: MemberRole;
+  /** 自己在群里被禁言（被禁言时不能撤回）。 */
+  muted: boolean;
+  senderId: string;
+  /** 发送者当前的角色；已不在群里（或成员列表还没加载）时为 undefined，按普通成员处理。 */
+  senderRole: MemberRole | undefined;
+  createdAt: string;
+  now: number;
+};
+
+/** 是否显示“撤回”，与 Web 端 canRecall、服务端 recall_denied 一致。 */
+export function canRecall(c: RecallCheck): boolean {
+  const group = c.conversationType === "group";
+  if (group && c.muted) return false;
+  if (c.senderId === c.myId && c.now - Date.parse(c.createdAt) <= RECALL_WINDOW_MS) return true;
+  if (!group) return false;
+  return c.myRole === "owner" || (c.myRole === "admin" && (c.senderRole ?? "member") === "member");
+}
+
 /** 会话列表中的摘要（不含“[有人@我]”前缀，由界面单独显示）：群聊和别人发的消息前面加发送者。 */
 export function summaryOf(c: ConversationSummary, myId: string): string {
   const last = c.lastMessage;
