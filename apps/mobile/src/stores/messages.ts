@@ -1,0 +1,277 @@
+// 各会话的消息、发送状态与补齐，对应 apps/web/src/stores/messages.ts（规则见前端架构方案第 5 节）。
+// 只包含文字消息；图片和文件（M06）、撤回和 @（M07）、AI 确认卡片（M08）由后续 issue 补充。
+import * as api from "@im-mall/api-client";
+import type { Message } from "@im-mall/api-client";
+import { create } from "zustand";
+import { describeError } from "../errors";
+import { registerStoreReset } from "../platform";
+import { useConversationsStore } from "./conversations";
+import { useSocketStore } from "./socket";
+
+/** 已发出、还没收到服务端确认的消息。 */
+export type PendingMessage = {
+  clientMessageId: string;
+  content: string;
+  /** 本地时间，只用于显示。 */
+  createdAt: string;
+  state: "sending" | "failed";
+  /** 失败原因（服务端的 msg 或“网络异常”）。 */
+  error: string | null;
+};
+
+/** 一个会话的消息。 */
+export type ConversationMessages = {
+  status: "idle" | "loading" | "ready" | "error";
+  /** 按 seq 升序、连续、不重复。 */
+  messages: Message[];
+  /** 还没确认的消息，按发送顺序显示在末尾。 */
+  pending: PendingMessage[];
+  hasMoreBefore: boolean;
+  loadingBefore: boolean;
+  /** 被移出群聊后只读：保留已加载的消息，不再向服务端请求（会返回 404）。 */
+  readOnly: boolean;
+};
+
+const PAGE_SIZE = 50;
+const CATCH_UP_PAGE_SIZE = 100;
+const EMPTY: ConversationMessages = { status: "idle", messages: [], pending: [], hasMoreBefore: false, loadingBefore: false, readOnly: false };
+
+/** 页面读取用：没打开过的会话返回空状态。 */
+export function selectConversationMessages(conversationId: string) {
+  return (state: MessagesState): ConversationMessages => state.byConversation[conversationId] ?? EMPTY;
+}
+
+const lastSeqOf = (conv: ConversationMessages) => conv.messages.at(-1)?.seq ?? 0;
+
+/** clientMessageId：服务端只要求 1～64 位字母、数字、下划线或连字符。 */
+function newClientMessageId(): string {
+  const bytes = new Uint8Array(16);
+  globalThis.crypto.getRandomValues(bytes);
+  return Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
+/** 消息已经出现在列表里的，从 pending 中去掉。 */
+function withoutConfirmed(pending: PendingMessage[], messages: Message[]): PendingMessage[] {
+  const confirmed = new Set(messages.map(item => item.clientMessageId));
+  return pending.some(item => confirmed.has(item.clientMessageId)) ? pending.filter(item => !confirmed.has(item.clientMessageId)) : pending;
+}
+
+type MessagesState = {
+  /** 打开过的会话，key 为会话 ID。 */
+  byConversation: Record<string, ConversationMessages>;
+  /** 聊天页正在显示的会话：重连后对它补齐，其他会话丢掉缓存。 */
+  viewingId: string | null;
+  setViewing: (conversationId: string | null) => void;
+  /** 打开会话：第一次加载最新一页，之后再打开时补齐。失败时抛错交给调用方。 */
+  open: (conversationId: string) => Promise<void>;
+  /** 向上翻页：加载更早的一页。失败时抛错交给调用方。 */
+  loadOlder: (conversationId: string) => Promise<void>;
+  /** 补齐：按 after=末尾 seq 一页页拉取，直到没有更多。 */
+  catchUp: (conversationId: string) => Promise<void>;
+  /** 重新连上 Socket 后：对 keepId 补齐，其他已加载的会话丢掉缓存（有未确认消息或只读的保留并补齐）。 */
+  catchUpAll: (keepId?: string | null) => Promise<void>;
+  /** 新消息：实时事件和自己发送成功的消息都走这里。 */
+  receive: (message: Message) => void;
+  /** 发送一条文字消息：先显示为“发送中”，排进这个会话的发送队列。 */
+  send: (conversationId: string, content: string) => void;
+  /** 用原来的 clientMessageId 重发：服务端已经写入过时返回原消息，不会重复。 */
+  retry: (conversationId: string, clientMessageId: string) => void;
+  /** 删除一条发送失败的消息。 */
+  discard: (conversationId: string, clientMessageId: string) => void;
+  /** 被移出群聊：已加载的消息保留可看，不能再翻页、补齐。 */
+  freeze: (conversationId: string) => void;
+  /** 重新被邀请回群：丢掉只读的旧状态，下次打开时重新加载。 */
+  forget: (conversationId: string) => void;
+};
+
+export const useMessagesStore = create<MessagesState>()((set, get) => {
+  // 下面几个只在 store 内部使用，不是界面状态，所以不放进 state。
+  /** 进行中的补齐：同一会话只跑一个。 */
+  const catchingUp = new Map<string, Promise<void>>();
+  /** 补齐期间又发现了缺口：补齐结束后再补一次。 */
+  const catchUpAgain = new Set<string>();
+  /** 每个会话的发送队列：上一条发完再发下一条。 */
+  const sendQueues = new Map<string, Promise<void>>();
+  /** 退出登录时加一：旧账号还在途中的请求返回后丢弃，不写进新账号的状态。 */
+  let generation = 0;
+
+  const entryOf = (conversationId: string) => get().byConversation[conversationId];
+
+  /** 修改一个会话的状态；会话不存在（已被丢弃或退出登录）时什么也不做。 */
+  function update(conversationId: string, change: (conv: ConversationMessages) => Partial<ConversationMessages>) {
+    set(state => {
+      const conv = state.byConversation[conversationId];
+      return conv ? { byConversation: { ...state.byConversation, [conversationId]: { ...conv, ...change(conv) } } } : state;
+    });
+  }
+
+  function ensure(conversationId: string) {
+    if (!entryOf(conversationId)) set(state => ({ byConversation: { ...state.byConversation, [conversationId]: { ...EMPTY } } }));
+  }
+
+  /** 把补齐拉到的消息接到末尾，跳过已经有的。 */
+  function appendNewer(conversationId: string, rows: Message[]) {
+    update(conversationId, conv => {
+      const newer = rows.filter(item => item.seq > lastSeqOf(conv));
+      return { messages: [...conv.messages, ...newer], pending: withoutConfirmed(conv.pending, newer) };
+    });
+  }
+
+  async function open(conversationId: string) {
+    ensure(conversationId);
+    const conv = entryOf(conversationId)!;
+    if (conv.readOnly) return;
+    if (conv.status === "ready") return get().catchUp(conversationId);
+    if (conv.status === "loading") return;
+    const started = generation;
+    update(conversationId, () => ({ status: "loading" }));
+    try {
+      const page = await api.listMessages(conversationId, { limit: PAGE_SIZE });
+      if (started !== generation) return;
+      update(conversationId, current => ({ messages: page.rows, hasMoreBefore: page.hasMore, status: "ready", pending: withoutConfirmed(current.pending, page.rows) }));
+    } catch (error) {
+      if (started === generation) update(conversationId, () => ({ status: "error" }));
+      throw error;
+    }
+    // 加载期间到达的实时消息被忽略了，补齐一次把它们取回来。
+    await get().catchUp(conversationId);
+  }
+
+  async function loadOlder(conversationId: string) {
+    const conv = entryOf(conversationId);
+    const first = conv?.messages[0];
+    if (!conv || !first || conv.status !== "ready" || conv.readOnly || conv.loadingBefore || !conv.hasMoreBefore) return;
+    const started = generation;
+    update(conversationId, () => ({ loadingBefore: true }));
+    try {
+      const page = await api.listMessages(conversationId, { before: first.seq, limit: PAGE_SIZE });
+      if (started !== generation) return;
+      update(conversationId, current => ({ messages: [...page.rows, ...current.messages], hasMoreBefore: page.hasMore }));
+    } finally {
+      if (started === generation) update(conversationId, () => ({ loadingBefore: false }));
+    }
+  }
+
+  function catchUp(conversationId: string): Promise<void> {
+    const conv = entryOf(conversationId);
+    if (!conv || conv.status !== "ready" || conv.readOnly) return Promise.resolve();
+    const running = catchingUp.get(conversationId);
+    if (running) {
+      catchUpAgain.add(conversationId);
+      return running;
+    }
+    const started = generation;
+    const task = (async () => {
+      do {
+        catchUpAgain.delete(conversationId);
+        let hasMore = true;
+        while (hasMore) {
+          const page = await api.listMessages(conversationId, { after: lastSeqOf(entryOf(conversationId) ?? conv), limit: CATCH_UP_PAGE_SIZE });
+          if (started !== generation) return;
+          appendNewer(conversationId, page.rows);
+          hasMore = page.hasMore;
+        }
+      } while (catchUpAgain.has(conversationId));
+    })().finally(() => {
+      catchingUp.delete(conversationId);
+      catchUpAgain.delete(conversationId);
+    });
+    catchingUp.set(conversationId, task);
+    return task;
+  }
+
+  async function catchUpAll(keepId: string | null = null) {
+    const kept = Object.fromEntries(Object.entries(get().byConversation).filter(([id, conv]) => id === keepId || conv.status !== "ready" || conv.readOnly || conv.pending.length > 0));
+    set({ byConversation: kept });
+    await Promise.allSettled(Object.keys(kept).map(id => catchUp(id)));
+  }
+
+  function receive(message: Message) {
+    const conv = entryOf(message.conversationId);
+    // 没打开过、正在加载的会话不处理：打开时会加载最新消息。
+    if (!conv || conv.status !== "ready") return;
+    const last = lastSeqOf(conv);
+    if (message.seq <= last) return; // 已经有了
+    if (message.seq === last + 1) {
+      update(message.conversationId, current => ({ messages: [...current.messages, message], pending: withoutConfirmed(current.pending, [message]) }));
+    } else {
+      get()
+        .catchUp(message.conversationId)
+        .catch(() => {}); // 中间有缺口
+    }
+  }
+
+  function enqueue(conversationId: string, clientMessageId: string) {
+    const previous = sendQueues.get(conversationId) ?? Promise.resolve();
+    sendQueues.set(
+      conversationId,
+      previous.then(() => deliver(conversationId, clientMessageId)),
+    );
+  }
+
+  /** 真正发送一条消息；不会抛错，队列里的下一条照常发送。 */
+  async function deliver(conversationId: string, clientMessageId: string) {
+    const started = generation;
+    const pending = entryOf(conversationId)?.pending.find(item => item.clientMessageId === clientMessageId);
+    if (!pending) return;
+    try {
+      const message = await useSocketStore.getState().sendMessage({ conversationId, clientMessageId, content: pending.content });
+      if (started !== generation) return;
+      get().receive(message);
+      useConversationsStore.getState().receive(message);
+      // 会话没加载成功时 receive 不会处理这条消息，pending 要自己去掉；打开会话时会加载到它。
+      if (entryOf(conversationId)?.status !== "ready") update(conversationId, conv => ({ pending: conv.pending.filter(item => item.clientMessageId !== clientMessageId) }));
+    } catch (error) {
+      if (started !== generation) return;
+      const reason = error instanceof api.ApiError ? describeError(error) : "网络异常，消息未发送成功";
+      update(conversationId, conv => ({ pending: conv.pending.map(item => (item.clientMessageId === clientMessageId ? { ...item, state: "failed", error: reason } : item)) }));
+      // 403000：已不是好友，这个私聊不能再发送。
+      if (error instanceof api.ApiError && error.code === api.ErrorCode.FORBIDDEN) useConversationsStore.getState().setCanSend(conversationId, false);
+    }
+  }
+
+  registerStoreReset(() => {
+    generation++;
+    catchingUp.clear();
+    catchUpAgain.clear();
+    sendQueues.clear();
+    set({ byConversation: {}, viewingId: null });
+  });
+
+  return {
+    byConversation: {},
+    viewingId: null,
+    setViewing: conversationId => set({ viewingId: conversationId }),
+    open,
+    loadOlder,
+    catchUp,
+    catchUpAll,
+    receive,
+
+    send(conversationId, content) {
+      const clientMessageId = newClientMessageId();
+      ensure(conversationId);
+      update(conversationId, conv => ({ pending: [...conv.pending, { clientMessageId, content, createdAt: new Date().toISOString(), state: "sending", error: null }] }));
+      enqueue(conversationId, clientMessageId);
+    },
+
+    retry(conversationId, clientMessageId) {
+      const item = entryOf(conversationId)?.pending.find(p => p.clientMessageId === clientMessageId && p.state === "failed");
+      if (!item) return;
+      update(conversationId, conv => ({ pending: conv.pending.map(p => (p === item ? { ...p, state: "sending", error: null } : p)) }));
+      enqueue(conversationId, clientMessageId);
+    },
+
+    discard(conversationId, clientMessageId) {
+      update(conversationId, conv => ({ pending: conv.pending.filter(p => !(p.clientMessageId === clientMessageId && p.state === "failed")) }));
+    },
+
+    freeze(conversationId) {
+      update(conversationId, () => ({ readOnly: true, hasMoreBefore: false }));
+    },
+
+    forget(conversationId) {
+      set(state => ({ byConversation: Object.fromEntries(Object.entries(state.byConversation).filter(([id]) => id !== conversationId)) }));
+    },
+  };
+});

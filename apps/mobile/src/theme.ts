@@ -6,6 +6,7 @@ export const colors = {
   text: "#0f172a",
   muted: "#64748b",
   border: "#e2e8f0",
+  bubbleOther: "#f1f5f9",
   background: "#ffffff",
   success: "#16a34a",
   danger: "#dc2626",

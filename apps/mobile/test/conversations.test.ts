@@ -4,7 +4,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 // expo-secure-store 是原生模块，store 经 platform 间接引用它，测试里换成空实现。
 vi.mock("expo-secure-store", () => ({ getItemAsync: async () => null, setItemAsync: async () => {}, deleteItemAsync: async () => {} }));
 // 接口换成假的，测试里控制会话列表和会话详情的返回。
-vi.mock("@im-mall/api-client", async importOriginal => ({ ...(await importOriginal<typeof import("@im-mall/api-client")>()), listConversations: vi.fn(), getConversation: vi.fn() }));
+vi.mock("@im-mall/api-client", async importOriginal => ({
+  ...(await importOriginal<typeof import("@im-mall/api-client")>()),
+  listConversations: vi.fn(),
+  getConversation: vi.fn(),
+  markRead: vi.fn(),
+}));
 
 import * as api from "@im-mall/api-client";
 import { resetAllStores } from "../src/platform";
@@ -178,5 +183,45 @@ describe("退出登录", () => {
     await store().refresh();
     resetAllStores();
     expect(store()).toMatchObject({ status: "idle", conversations: [], kickedIds: [] });
+  });
+});
+
+describe("markRead", () => {
+  it("清掉本地的未读与“[有人@我]”，并上报已读到最新一条", async () => {
+    vi.mocked(api.markRead)
+      .mockReset()
+      .mockResolvedValue(undefined as never);
+    store().added(conv("a", { unreadCount: 3, mentionedMe: true, lastSeq: 9 }));
+    store().markRead("a");
+    expect(store().conversations[0]).toMatchObject({ unreadCount: 0, mentionedMe: false });
+    expect(api.markRead).toHaveBeenCalledWith("a", 9);
+  });
+
+  it("没有未读、被移出的群聊不上报；上报失败不抛错", async () => {
+    vi.mocked(api.markRead).mockReset().mockRejectedValue(new Error("断网"));
+    store().added(conv("a", { unreadCount: 0 }));
+    store().markRead("a");
+    expect(api.markRead).not.toHaveBeenCalled();
+
+    store().added(conv("b", { unreadCount: 2 }));
+    store().markRead("b");
+    await Promise.resolve();
+    expect(store().conversations.find(item => item.id === "b")!.unreadCount).toBe(0);
+
+    store().added(conv("c", { unreadCount: 2 }));
+    store().removed("c"); // 被移出时本地未读已清零，不再上报
+    vi.mocked(api.markRead).mockClear();
+    store().markRead("c");
+    expect(api.markRead).not.toHaveBeenCalled();
+  });
+});
+
+describe("setCanSend", () => {
+  it("修改会话的 canSend；会话不存在时忽略", () => {
+    store().added(conv("a"));
+    store().setCanSend("a", false);
+    expect(store().conversations[0]!.canSend).toBe(false);
+    store().setCanSend("nope", false);
+    expect(ids()).toEqual(["a"]);
   });
 });

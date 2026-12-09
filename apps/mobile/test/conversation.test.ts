@@ -1,6 +1,6 @@
 import type { ConversationSummary, Message } from "@im-mall/api-client";
 import { describe, expect, it } from "vitest";
-import { formatListTime, messagePreview, newestFirst, summaryOf, titleOf } from "../src/conversation";
+import { MAX_LENGTH, dayKeyOf, formatClock, formatDayLabel, formatListTime, messageLength, messagePreview, newestFirst, summaryOf, titleOf } from "../src/conversation";
 
 const ME = "me";
 const base = { memberCount: 2, lastSeq: 0, lastMessageAt: null, createdAt: "2026-01-01T00:00:00Z", canSend: true, unreadCount: 0, myRole: "member", mentionedMe: false } as const;
@@ -86,5 +86,33 @@ describe("formatListTime", () => {
     expect(formatListTime(new Date(2026, 2, 3, 8, 0).toISOString(), now)).toBe("03-03");
     expect(formatListTime(new Date(2025, 2, 3, 8, 0).toISOString(), now)).toBe("2025-03-03");
     expect(formatListTime(null, now)).toBe("");
+  });
+});
+
+describe("聊天页的时间与字数", () => {
+  const NOW = new Date(2026, 5, 15, 12, 0);
+
+  it("formatClock：时:分补零", () => {
+    expect(formatClock(new Date(2026, 5, 15, 9, 5).toISOString())).toBe("09:05");
+  });
+
+  it("formatDayLabel：今天、昨天、今年“M月D日”、跨年加年份", () => {
+    expect(formatDayLabel(new Date(2026, 5, 15, 1, 0).toISOString(), NOW)).toBe("今天");
+    expect(formatDayLabel(new Date(2026, 5, 14, 23, 0).toISOString(), NOW)).toBe("昨天");
+    expect(formatDayLabel(new Date(2026, 2, 3).toISOString(), NOW)).toBe("3月3日");
+    expect(formatDayLabel(new Date(2025, 11, 31).toISOString(), NOW)).toBe("2025年12月31日");
+  });
+
+  it("dayKeyOf：同一天相同，不同天不同", () => {
+    expect(dayKeyOf(new Date(2026, 5, 15, 0, 1).toISOString())).toBe(dayKeyOf(new Date(2026, 5, 15, 23, 59).toISOString()));
+    expect(dayKeyOf(new Date(2026, 5, 15).toISOString())).not.toBe(dayKeyOf(new Date(2026, 5, 16).toISOString()));
+  });
+
+  it("messageLength：去掉首尾空白，换行统一，表情符号算 1 个", () => {
+    expect(messageLength("  你好  ")).toBe(2);
+    expect(messageLength("a\r\nb")).toBe(3);
+    expect(messageLength("😀😀")).toBe(2);
+    expect(messageLength("   ")).toBe(0);
+    expect(MAX_LENGTH).toBe(2000);
   });
 });

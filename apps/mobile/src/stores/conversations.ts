@@ -6,6 +6,7 @@ import { create } from "zustand";
 import { messagePreview, newestFirst, summaryOfDetail } from "../conversation";
 import { registerStoreReset } from "../platform";
 import { useAuthStore } from "./auth";
+import { useMessagesStore } from "./messages";
 
 type ConversationsState = {
   status: "idle" | "loading" | "ready" | "error";
@@ -24,6 +25,10 @@ type ConversationsState = {
   removed: (conversationId: string) => void;
   /** 自己在别的设备上读过了（实时事件 conversation.read）。 */
   readElsewhere: (state: ReadState) => void;
+  /** 标为已读到最新一条。先清掉本地的未读与“[有人@我]”；请求失败时不提示，下次刷新列表会恢复成服务端的值。 */
+  markRead: (conversationId: string) => void;
+  /** 不再是好友时，私聊改为不能发送。 */
+  setCanSend: (conversationId: string, canSend: boolean) => void;
 };
 
 const initialState = (): Pick<ConversationsState, "status" | "conversations" | "kickedIds"> => ({ status: "idle", conversations: [], kickedIds: [] });
@@ -46,7 +51,9 @@ export const useConversationsStore = create<ConversationsState>()((set, get) => 
   }
 
   function restoreKicked(conversationId: string) {
+    if (!get().kickedIds.includes(conversationId)) return;
     set(state => ({ kickedIds: state.kickedIds.filter(id => id !== conversationId) }));
+    useMessagesStore.getState().forget(conversationId);
   }
 
   registerStoreReset(() => {
@@ -66,8 +73,8 @@ export const useConversationsStore = create<ConversationsState>()((set, get) => 
           const rows = await api.listConversations();
           if (started !== generation) return;
           // 服务端又返回了的（重新被邀请）不再只读；其余被移出的群聊保留。
-          const returned = new Set(rows.map(row => row.id));
-          const kicked = get().kickedIds.filter(id => !returned.has(id));
+          for (const row of rows) restoreKicked(row.id);
+          const kicked = get().kickedIds;
           const kept = get().conversations.filter(item => kicked.includes(item.id));
           set({ conversations: [...rows, ...kept].toSorted(newestFirst), kickedIds: kicked, status: "ready" });
         } catch (error) {
@@ -137,6 +144,7 @@ export const useConversationsStore = create<ConversationsState>()((set, get) => 
       if (get().kickedIds.includes(conversationId)) return;
       set(state => ({ kickedIds: [...state.kickedIds, conversationId] }));
       patch(conversationId, { canSend: false, unreadCount: 0 });
+      useMessagesStore.getState().freeze(conversationId);
     },
 
     readElsewhere(state) {
@@ -146,6 +154,17 @@ export const useConversationsStore = create<ConversationsState>()((set, get) => 
       const unreadCount = Math.max(0, current.lastSeq - state.lastReadSeq);
       // 读到了最新一条：其中的提及都已读过。没读完时保留，以服务端下次返回的为准。
       patch(state.conversationId, unreadCount === 0 ? { unreadCount, mentionedMe: false } : { unreadCount });
+    },
+
+    markRead(conversationId) {
+      const current = get().conversations.find(item => item.id === conversationId);
+      if (!current?.unreadCount || get().kickedIds.includes(conversationId)) return;
+      patch(conversationId, { unreadCount: 0, mentionedMe: false });
+      api.markRead(conversationId, current.lastSeq).catch(() => {});
+    },
+
+    setCanSend(conversationId, canSend) {
+      patch(conversationId, { canSend });
     },
   };
 });

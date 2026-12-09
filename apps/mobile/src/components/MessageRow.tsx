@@ -1,0 +1,64 @@
+import { Pressable, StyleSheet, Text, View } from "react-native";
+import type { ChatRow } from "../chatRows";
+import { colors } from "../theme";
+import { Avatar } from "./Avatar";
+
+type Props = {
+  row: ChatRow;
+  /** 群聊里别人发的消息显示发送者的名字和头像。 */
+  group: boolean;
+  onRetry: (clientMessageId: string) => void;
+  onDiscard: (clientMessageId: string) => void;
+};
+
+/** 消息列表中的一行：日期分隔、撤回提示，或一条消息气泡（自己的靠右，别人的靠左）。文字按纯文本显示。 */
+export function MessageRow({ row, group, onRetry, onDiscard }: Props) {
+  if (row.kind === "day") return <Text style={styles.system}>{row.label}</Text>;
+  if (row.kind === "recalled") return <Text style={styles.system}>{row.text}</Text>;
+
+  const showSender = group && !row.mine;
+  const failed = row.status === "failed";
+  return (
+    <View style={[styles.line, row.mine && styles.lineMine]}>
+      {showSender && <Avatar name={row.senderName} url={row.avatarUrl} size={36} />}
+      <View style={[styles.column, row.mine && styles.columnMine]}>
+        {showSender && <Text style={styles.sender}>{row.senderName}</Text>}
+        <View style={[styles.bubble, row.mine ? styles.bubbleMine : styles.bubbleOther]}>
+          <Text style={[styles.text, row.mine && styles.textMine]} selectable>
+            {row.text}
+          </Text>
+        </View>
+        <Text style={[styles.meta, failed && styles.metaFailed]}>{row.meta}</Text>
+        {failed && row.clientMessageId && (
+          <View style={styles.actions}>
+            <Pressable onPress={() => onRetry(row.clientMessageId!)} hitSlop={8} accessibilityRole="button" accessibilityLabel="重试发送">
+              <Text style={styles.action}>重试</Text>
+            </Pressable>
+            <Pressable onPress={() => onDiscard(row.clientMessageId!)} hitSlop={8} accessibilityRole="button" accessibilityLabel="删除这条消息">
+              <Text style={[styles.action, styles.actionDanger]}>删除</Text>
+            </Pressable>
+          </View>
+        )}
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  system: { alignSelf: "center", marginVertical: 8, fontSize: 12, color: colors.muted },
+  line: { flexDirection: "row", alignItems: "flex-start", gap: 8, marginVertical: 6, paddingHorizontal: 12 },
+  lineMine: { justifyContent: "flex-end" },
+  column: { maxWidth: "75%", alignItems: "flex-start" },
+  columnMine: { alignItems: "flex-end" },
+  sender: { marginBottom: 2, fontSize: 12, color: colors.muted },
+  bubble: { borderRadius: 14, paddingHorizontal: 12, paddingVertical: 8 },
+  bubbleMine: { backgroundColor: colors.primary },
+  bubbleOther: { backgroundColor: colors.bubbleOther },
+  text: { fontSize: 15, lineHeight: 21, color: colors.text },
+  textMine: { color: "#ffffff" },
+  meta: { marginTop: 2, fontSize: 11, color: colors.muted },
+  metaFailed: { color: colors.danger },
+  actions: { flexDirection: "row", gap: 16, marginTop: 4 },
+  action: { fontSize: 13, color: colors.primary },
+  actionDanger: { color: colors.danger },
+});
