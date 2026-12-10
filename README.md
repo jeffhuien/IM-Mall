@@ -162,7 +162,12 @@ infra/local/mysql-init/    容器首次初始化时执行的 SQL（创建测试�
 
    `EXPO_PUBLIC_API_URL` 是构建时变量，只写协议 + 主机 + 端口，不带 `/api`；改了要重启开发服务器（必要时加 `--clear`）。地址以 `http://` 开头时，`app.config.ts` 才允许 Android 明文 HTTP（开发构建用）；默认的 https 线上地址不开放。原生请求不受 CORS 限制，后端不需要改 `CORS_ALLOWED_ORIGINS`。
 
-3. 检查：`pnpm check`（含 `@im-mall/mobile` 的 oxlint、tsc、vitest；移动端没有 `build`，CI 不构建 APK）、`pnpm fmt:check`。
+3. 商城（“我的” → “商城”）：地址取构建时变量 `EXPO_PUBLIC_MALL_URL`，不设置时显示“商城尚未配置”。本地调试时主站和商城按上文开启 SSO，执行 `pnpm dev:mall`，然后二选一：
+
+   - 模拟器或 USB 连接的手机：`adb reverse tcp:3000 tcp:3000`，设置 `EXPO_PUBLIC_MALL_URL=http://127.0.0.1:3000`，商城配置与 Web 端调试相同。
+   - 局域网：设置 `EXPO_PUBLIC_MALL_URL=http://<电脑局域网 IP>:3000`，并把 `apps/mksaas/.env` 的 `NEXT_PUBLIC_BASE_URL` 改成同一个地址（商城页面用它请求自己的接口）。
+
+4. 检查：`pnpm check`（含 `@im-mall/mobile` 的 oxlint、tsc、vitest；移动端没有 `build`，CI 不构建 APK）、`pnpm fmt:check`。
 
 ### 演示账号
 

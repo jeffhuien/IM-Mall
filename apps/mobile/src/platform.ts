@@ -23,6 +23,9 @@ export const realtimeEndpoint = { url: apiUrl, path: "/api/socket.io" };
 /** 头像地址是后端的相对路径（/api/v1/avatars/{fileId}），App 里要拼上后端地址；其他地址（本地图片、预签名地址）原样返回。 */
 export const assetUrl = (url: string) => (url.startsWith("/") ? `${apiUrl}${url}` : url);
 
+/** 商城（MKSaas）根地址：取构建时环境变量 EXPO_PUBLIC_MALL_URL；没设置或为空时为 null（显示“商城尚未配置”）。 */
+export const mallUrl: string | null = process.env.EXPO_PUBLIC_MALL_URL?.trim().replace(/\/+$/, "") || null;
+
 const TOKEN_KEY = "im-mall.refresh_token";
 
 /** refresh token 只存在 expo-secure-store（Android Keystore 加密），重启 App 后仍保持登录；不要放进 AsyncStorage 等普通存储。 */
