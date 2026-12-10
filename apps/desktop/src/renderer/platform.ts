@@ -29,6 +29,9 @@ export const mallUrl: string | null = configuredMallUrl.trim().replace(/\/+$/, "
 /** 已经在桌面端里，登录页不显示安装包下载链接。 */
 export const desktopDownloadUrl: string | null = null;
 
+/** Android 安装包的下载页，与 Web 端相同。 */
+export const mobileDownloadUrl = "https://github.com/jeffhuien/IM-Mall/releases?q=Android&expanded=true";
+
 /**
  * refresh token 由主进程加密保存（src/main/refreshToken.ts），经 preload 暴露的三个操作读写（src/preload/index.ts）；
  * 渲染进程不保存它，重启应用后仍保持登录。
