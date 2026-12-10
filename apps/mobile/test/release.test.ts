@@ -42,6 +42,10 @@ describe("eas.json 的 preview 配置", () => {
     expect(`pnpm@${preview.pnpm}`).toBe(rootPackage.packageManager);
   });
 
+  it("只编译手机用的 arm64-v8a：四种架构都打进去时 APK 有 95 MB，构建也慢", () => {
+    expect(preview.android.gradleCommand).toBe(":app:assembleRelease -PreactNativeArchitectures=arm64-v8a");
+  });
+
   it("连接线上后端；商城未启用，不设置地址（eas.json 不允许空字符串）", async () => {
     const { defaultApiUrl } = await import("../src/platform");
     expect(preview.env.EXPO_PUBLIC_API_URL).toBe(defaultApiUrl);
