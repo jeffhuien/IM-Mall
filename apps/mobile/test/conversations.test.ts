@@ -13,6 +13,7 @@ vi.mock("@im-mall/api-client", async importOriginal => ({
   renameGroup: vi.fn(),
   addGroupMembers: vi.fn(),
   removeGroupMember: vi.fn(),
+  updateGroupMember: vi.fn(),
 }));
 
 import * as api from "@im-mall/api-client";
@@ -375,5 +376,42 @@ describe("applyRecall", () => {
     await Promise.resolve();
     expect(store().conversations[0]!.mentionedMe).toBe(true);
     expect(() => store().applyRecall({ ...recalled(5), conversationId: "zzz" })).not.toThrow();
+  });
+});
+
+describe("updateMember / removeMember（群管理）", () => {
+  const fresh = { ...conv("g1", { memberCount: 2 }), creatorId: ME, members: [] } as ConversationDetail;
+
+  beforeEach(() => {
+    useConversationsStore.setState({ status: "ready", conversations: [conv("g1")] });
+    vi.mocked(api.updateGroupMember)
+      .mockReset()
+      .mockResolvedValue(null as never);
+    vi.mocked(api.removeGroupMember).mockReset().mockResolvedValue(null);
+    vi.mocked(api.getConversation).mockResolvedValue(fresh);
+  });
+
+  it("updateMember：按参数调用接口，然后重新拉取群详情", async () => {
+    await store().updateMember("g1", "u1", { muted: true });
+    expect(api.updateGroupMember).toHaveBeenCalledWith("g1", "u1", { muted: true });
+    expect(store().freshDetail).toBe(fresh);
+  });
+
+  it("removeMember：调用接口并重新拉取；群仍在我的列表中，不算我退出或被移出", async () => {
+    await store().removeMember("g1", "u1");
+    expect(api.removeGroupMember).toHaveBeenCalledWith("g1", "u1");
+    expect(store().conversations[0]!.memberCount).toBe(2);
+    expect(store().kickedIds).toEqual([]);
+  });
+
+  it("接口失败：错误抛给页面，不重新拉取", async () => {
+    vi.mocked(api.updateGroupMember).mockRejectedValue(new Error("没有权限"));
+    await expect(store().updateMember("g1", "u1", { role: "admin" })).rejects.toThrow("没有权限");
+    expect(api.getConversation).not.toHaveBeenCalled();
+  });
+
+  it("操作成功但重新拉取失败：不当作操作失败（之后由实时事件补上）", async () => {
+    vi.mocked(api.getConversation).mockRejectedValue(new Error("network"));
+    await expect(store().removeMember("g1", "u1")).resolves.toBeUndefined();
   });
 });

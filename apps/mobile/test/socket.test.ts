@@ -256,6 +256,11 @@ describe("事件分发", () => {
     fake.fire("conversation.read", { conversationId: "g1", lastReadSeq: 1, unreadCount: 0 });
     expect(useConversationsStore.getState().conversations[0]!.unreadCount).toBe(0);
 
+    const reload = vi.spyOn(useConversationsStore.getState(), "updated").mockImplementation(() => {});
+    fake.fire("conversation.updated", { conversationId: "g1" });
+    expect(reload).toHaveBeenCalledWith("g1");
+    reload.mockRestore();
+
     fake.fire("conversation.removed", { conversationId: "g1" });
     expect(useConversationsStore.getState().kickedIds).toEqual(["g1"]);
   });

@@ -1,7 +1,7 @@
 // 会话列表，对应 apps/web/src/stores/conversations.ts：排序、最后一条消息的摘要、未读数、实时更新。
-// 包含会话列表、已读、撤回对摘要的影响，以及建群、改群名、邀请、退群；移除成员、禁言等群管理由 M12 补充。
+// 包含会话列表、已读、撤回对摘要的影响，以及建群和群管理。
 import * as api from "@im-mall/api-client";
-import type { ConversationDetail, ConversationMember, ConversationSummary, Message, ReadState } from "@im-mall/api-client";
+import type { ConversationDetail, ConversationMember, ConversationSummary, MemberUpdate, Message, ReadState } from "@im-mall/api-client";
 import { create } from "zustand";
 import { messagePreview, newestFirst, summaryOfDetail } from "../conversation";
 import { registerStoreReset } from "../platform";
@@ -25,6 +25,10 @@ type ConversationsState = {
   renameGroup: (conversationId: string, title: string) => Promise<void>;
   /** 邀请好友入群，返回本次新加入的成员；成功后重新拉取群详情。 */
   inviteMembers: (conversationId: string, userIds: string[]) => Promise<ConversationMember[]>;
+  /** 禁言、解除禁言、设置或取消管理员、转让群主；成功后重新拉取群详情。失败时抛错交给调用方。 */
+  updateMember: (conversationId: string, userId: string, body: MemberUpdate) => Promise<void>;
+  /** 把成员移出群聊；成功后重新拉取群详情。失败时抛错交给调用方。 */
+  removeMember: (conversationId: string, userId: string) => Promise<void>;
   /** 退出群聊：成功后从列表移除。群主须先转让（服务端返回 409000）。 */
   leaveGroup: (conversationId: string) => Promise<void>;
   /** 新消息（实时事件）：更新摘要、未读数、“[有人@我]”并排到最前。列表里没有这个会话时重新拉取列表。 */
@@ -146,6 +150,16 @@ export const useConversationsStore = create<ConversationsState>()((set, get) => 
       const joined = await api.addGroupMembers(conversationId, userIds);
       await reload(conversationId).catch(() => {});
       return joined;
+    },
+
+    async updateMember(conversationId, userId, body) {
+      await api.updateGroupMember(conversationId, userId, body);
+      await reload(conversationId).catch(() => {});
+    },
+
+    async removeMember(conversationId, userId) {
+      await api.removeGroupMember(conversationId, userId);
+      await reload(conversationId).catch(() => {});
     },
 
     async leaveGroup(conversationId) {

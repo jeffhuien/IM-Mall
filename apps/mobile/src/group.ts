@@ -1,5 +1,5 @@
-// 建群、邀请入群用到的纯函数，对应 apps/web/src/pages/group-create.vue 与 GroupInviteDialog.vue 里的同名逻辑。
-import { ApiError, ErrorCode } from "@im-mall/api-client";
+// 建群、邀请入群、群成员管理用到的纯函数，对应 apps/web 的 group-create.vue、GroupInviteDialog.vue 与 index.vue 里的同名逻辑。
+import { ApiError, type ConversationMember, ErrorCode, type MemberUpdate } from "@im-mall/api-client";
 import { describeError } from "./errors";
 
 /** 群名最长字数，与服务端相同。 */
@@ -70,4 +70,29 @@ export function describeInviteError(error: unknown, pickedIds: string[], nameOf:
       })
       .join("；") || describeError(error)
   );
+}
+
+export type MemberAction = "admin" | "unadmin" | "mute" | "unmute" | "remove" | "transfer";
+
+/** body 为空的是移出群聊（走删除接口）；confirm 有值的操作需要二次确认。 */
+export const MEMBER_ACTIONS: Record<MemberAction, { label: string; body?: MemberUpdate; confirm?: (name: string) => string }> = {
+  admin: { label: "设为管理员", body: { role: "admin" } },
+  unadmin: { label: "取消管理员", body: { role: "member" } },
+  mute: { label: "禁言", body: { muted: true } },
+  unmute: { label: "解除禁言", body: { muted: false } },
+  remove: { label: "移出群聊", confirm: name => `确定把 ${name} 移出群聊？` },
+  transfer: { label: "转让群主", body: { role: "owner" }, confirm: name => `确定把群主转让给 ${name}？转让后你将成为普通成员。` },
+};
+
+/** 菜单里显示哪些操作：与服务端的权限表一致（P2-03 1.1 节），最终以服务端的判断为准。 */
+export function memberActions(member: ConversationMember, myId: string, myRole: ConversationMember["role"] | null): MemberAction[] {
+  if (member.id === myId || !myRole || myRole === "member") return [];
+  // AI 助手只能是普通成员：可以禁言、移出，不能设为管理员或群主（docs/design/P3-06 第 2 节）。
+  if (member.isBot) return [member.muted ? "unmute" : "mute", "remove"];
+  const list: MemberAction[] = [];
+  if (myRole === "owner") list.push(member.role === "admin" ? "unadmin" : "admin");
+  if (member.role === "member") list.push(member.muted ? "unmute" : "mute");
+  if (myRole === "owner" || member.role === "member") list.push("remove");
+  if (myRole === "owner") list.push("transfer");
+  return list;
 }
