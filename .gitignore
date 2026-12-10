@@ -11,6 +11,8 @@ coverage/
 # Windows 上的 eas build 只认根目录的 .gitignore，漏掉的话会把几百 MB 的缓存一起上传。
 .next/
 *.tsbuildinfo
+# 本地打包时 expo prebuild 生成的原生工程；留在上传内容里的话，eas build 会改用它而忽略 app.config.ts。
+apps/mobile/android/
 
 # Python
 .venv/
