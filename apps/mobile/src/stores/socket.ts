@@ -11,6 +11,7 @@ import { useAuthStore } from "./auth";
 import { useConversationsStore } from "./conversations";
 import { useFriendsStore } from "./friends";
 import { useMessagesStore } from "./messages";
+import { useNotificationsStore } from "./notifications";
 
 /** 断开超过 2 秒才显示断线提示：令牌到期时的计划内重连通常 2 秒内完成，不打扰用户。 */
 const OFFLINE_NOTICE_DELAY_MS = 2000;
@@ -24,11 +25,12 @@ const TOKEN_ERROR_CODES: number[] = [api.ErrorCode.UNAUTHENTICATED, api.ErrorCod
 type ServerEvents = { [E in ServerEventName]: (data: ServerEventPayloads[E]) => void };
 type ClientEvents = { "message.send": (payload: SendMessageEvent, ack: (reply: Ack<Message>) => void) => void };
 
-/** 每次连上（包括首次连接、重连和回到前台）：拉取断开期间错过的数据。后续 issue 在这里加上通知。 */
+/** 每次连上（包括首次连接、重连和回到前台）：拉取断开期间错过的数据。 */
 function onConnected() {
-  // 断线期间可能错过了 AI 回复的流式文字和正式消息：丢掉临时气泡，并重新读取 AI 助手的开关。
+  // 断线期间可能错过了 AI 回复的流式文字和正式消息：丢掉临时气泡。
   useAiStore.getState().clearStreaming();
-  void useAiStore.getState().refreshFeatures();
+  // 读取功能开关（通知、AI 助手）和通知未读数。
+  void useNotificationsStore.getState().refresh();
   useConversationsStore
     .getState()
     .refresh()
@@ -41,7 +43,7 @@ function onConnected() {
   void useMessagesStore.getState().catchUpAll(useMessagesStore.getState().viewingId);
 }
 
-/** 服务端事件：直接交给对应的 store。后续 issue 在这里继续登记自己的事件（通知等）。 */
+/** 服务端事件：直接交给对应的 store。 */
 function bindServerEvents(socket: Socket<ServerEvents, ClientEvents>) {
   const conversations = useConversationsStore.getState;
   socket.on("message.created", message => {
@@ -60,6 +62,8 @@ function bindServerEvents(socket: Socket<ServerEvents, ClientEvents>) {
   socket.on("friend.request.created", () => useFriendsStore.getState().requestReceived());
   socket.on("friend.request.accepted", data => useFriendsStore.getState().requestAccepted(data.friend));
   socket.on("presence.changed", data => useFriendsStore.getState().presenceChanged(data.userId, data.online));
+  socket.on("notification.created", data => useNotificationsStore.getState().received(data.notification, data.unreadCount));
+  socket.on("notification.read", data => useNotificationsStore.getState().readElsewhere(data.ids, data.unreadCount));
   socket.on("ai.reply.started", data => useAiStore.getState().started(data));
   socket.on("ai.reply.delta", data => useAiStore.getState().delta(data));
   socket.on("ai.reply.failed", data => useAiStore.getState().failed(data));
