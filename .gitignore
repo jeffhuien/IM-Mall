@@ -7,6 +7,11 @@ out/
 apps/desktop/release/
 coverage/
 
+# 商城的 Next.js 构建输出。apps/mksaas/.gitignore 里已经有，这里再写一遍：
+# Windows 上的 eas build 只认根目录的 .gitignore，漏掉的话会把几百 MB 的缓存一起上传。
+.next/
+*.tsbuildinfo
+
 # Python
 .venv/
 venv/
