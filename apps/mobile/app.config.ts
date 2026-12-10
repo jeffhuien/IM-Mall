@@ -21,6 +21,9 @@ const config: ExpoConfig = {
   },
   plugins: [
     "expo-router",
+    // Android 12 起打开应用时系统一定会显示一屏启动画面，关不掉；配成纯白（图片是全透明的），看起来就是直接进应用。
+    // 不配的话打进包里的是 Expo 模板的占位图。
+    ["expo-splash-screen", { backgroundColor: "#ffffff", image: "./assets/splash-blank.png" }],
     "expo-secure-store",
     ["expo-image-picker", { cameraPermission: "用于拍照发送给聊天对象或设置头像", photosPermission: false, microphonePermission: false }],
     ["expo-build-properties", { android: { usesCleartextTraffic: allowCleartext } }],

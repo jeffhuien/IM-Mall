@@ -14,17 +14,17 @@ if (__DEV__) logRequests(console.log);
 export default function RootLayout() {
   const status = useAuthStore(state => state.status);
 
-  // 启动时用 refresh token 恢复登录；恢复完成前显示启动画面（index），之后按登录态进入标签页或登录页。
+  // 启动时恢复登录：有本机令牌和上次的用户资料就直接进标签页，没有令牌进登录页（见 stores/auth.ts）。
   useEffect(() => {
     void useAuthStore.getState().restore();
   }, []);
 
+  // 读完本机存储之前不渲染任何内容（系统的白色启动画面还盖着），不单独做加载页。
+  if (status === "restoring") return null;
+
   // Stack.Protected：守卫为 false 的页面不可进入，登录态变化时自动跳到可进入的页面（退出后回登录页）。
   return (
     <Stack screenOptions={{ headerShown: false }}>
-      <Stack.Protected guard={status === "restoring"}>
-        <Stack.Screen name="index" />
-      </Stack.Protected>
       <Stack.Protected guard={status === "anonymous"}>
         <Stack.Screen name="login" />
         <Stack.Screen name="register" />

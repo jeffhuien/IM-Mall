@@ -1,6 +1,6 @@
 // 移动端的 platform：接口地址与令牌存储（docs/design/P7-01-移动端.md 2.2、4 节）。
 // 对应 apps/web/src/platform/index.ts 和 apps/desktop/src/renderer/platform.ts。
-import type { TokenStorage } from "@im-mall/api-client";
+import type { CurrentUser, TokenStorage } from "@im-mall/api-client";
 import * as SecureStore from "expo-secure-store";
 
 /** 线上后端地址：构建时没有设置 EXPO_PUBLIC_API_URL 时使用。 */
@@ -33,6 +33,21 @@ export const tokenStorage: TokenStorage = {
   load: () => SecureStore.getItemAsync(TOKEN_KEY),
   save: refreshToken => SecureStore.setItemAsync(TOKEN_KEY, refreshToken),
   clear: () => SecureStore.deleteItemAsync(TOKEN_KEY),
+};
+
+const USER_KEY = "im-mall.current_user";
+
+/** 当前用户资料的本机副本：启动时有它就直接进应用，不用等网络（stores/auth.ts）。里面有邮箱，所以也放 SecureStore。 */
+export const userCache = {
+  async load(): Promise<CurrentUser | null> {
+    const saved = await SecureStore.getItemAsync(USER_KEY);
+    return saved ? (JSON.parse(saved) as CurrentUser) : null;
+  },
+  /** 传 null 表示清除。 */
+  async save(user: CurrentUser | null): Promise<void> {
+    if (user) await SecureStore.setItemAsync(USER_KEY, JSON.stringify(user));
+    else await SecureStore.deleteItemAsync(USER_KEY);
+  },
 };
 
 // 退出登录与令牌失效时要重置的 store。Web 端靠重新加载页面清空状态，App 没有“重新加载”（技术方案 2.3 节）。

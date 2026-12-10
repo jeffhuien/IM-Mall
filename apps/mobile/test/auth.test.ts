@@ -19,7 +19,7 @@ vi.mock("@react-native-async-storage/async-storage", () => ({
 }));
 
 import { setupApi } from "@im-mall/api-client";
-import { registerStoreReset, tokenStorage } from "../src/platform";
+import { registerStoreReset, tokenStorage, userCache } from "../src/platform";
 import { useAuthStore } from "../src/stores/auth";
 
 const ALICE = { id: "01a1bf7e-7247-75b0-af5b-93a377af7f94", username: "alice", displayName: "Alice", email: null, avatarUrl: null };
@@ -28,7 +28,9 @@ const ok = (data: unknown) => Response.json({ code: 0, data, msg: "ok", requestI
 
 /** 假的后端：登录、刷新签发令牌，/users/me 返回 Alice，其余成功。记录收到的请求路径与请求体。 */
 const requests: { path: string; json: unknown }[] = [];
+let offline = false;
 const fakeFetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+  if (offline) throw new TypeError("Network request failed");
   const request = new Request(input, init);
   const body = await request.text();
   const path = new URL(request.url).pathname;
@@ -53,6 +55,7 @@ beforeEach(() => {
   secure.clear();
   disk.clear();
   requests.length = 0;
+  offline = false;
   otherStore.value = "有数据";
   resetOtherStore.mockClear();
   useAuthStore.setState({ status: "restoring", user: null });
@@ -87,10 +90,45 @@ describe("restore", () => {
     expect(useAuthStore.getState()).toMatchObject({ status: "authenticated", user: ALICE });
   });
 
-  it("没有 refresh token：变为未登录", async () => {
+  it("没有 refresh token：变为未登录，不发任何请求", async () => {
     await useAuthStore.getState().restore();
 
     expect(useAuthStore.getState()).toMatchObject({ status: "anonymous", user: null });
+    expect(requests).toEqual([]);
+  });
+
+  it("登录过（本机有用户资料）：服务端还没返回就已登录，返回后更新资料", async () => {
+    await useAuthStore.getState().login("alice", "pw", undefined);
+    await userCache.save({ ...ALICE, displayName: "旧昵称" });
+    useAuthStore.setState({ status: "restoring" });
+    const seen: string[] = [];
+    const unsubscribe = useAuthStore.subscribe(state => seen.push(`${state.status}:${state.user?.displayName}`));
+
+    await useAuthStore.getState().restore();
+    unsubscribe();
+
+    expect(seen).toEqual(["authenticated:旧昵称", "authenticated:Alice"]);
+    expect(await userCache.load()).toEqual(ALICE);
+  });
+
+  it("本机有用户资料但网络不通：留在应用里，令牌保留", async () => {
+    await tokenStorage.save("refresh-old");
+    await userCache.save(ALICE);
+    offline = true;
+
+    await useAuthStore.getState().restore();
+
+    expect(useAuthStore.getState()).toMatchObject({ status: "authenticated", user: ALICE });
+    expect(await tokenStorage.load()).toBe("refresh-old");
+  });
+
+  it("退出登录后本机的用户资料一起清掉", async () => {
+    await useAuthStore.getState().login("alice", "pw", undefined);
+    expect(await userCache.load()).toEqual(ALICE);
+
+    await useAuthStore.getState().logout();
+
+    expect(await userCache.load()).toBeNull();
   });
 });
 

@@ -2,14 +2,17 @@
 import * as api from "@im-mall/api-client";
 import type { CaptchaAnswer, CurrentUser, ProfileInput, RegisterInput } from "@im-mall/api-client";
 import { create } from "zustand";
-import { resetAllStores } from "../platform";
+import { resetAllStores, tokenStorage, userCache } from "../platform";
 import { useDraftsStore } from "./drafts";
 
 type AuthState = {
-  /** restoring：启动时正在用 refresh token 恢复登录，界面显示启动画面。 */
+  /** restoring：启动时正在读本机的令牌和用户资料，界面什么都不显示。 */
   status: "restoring" | "anonymous" | "authenticated";
   user: CurrentUser | null;
-  /** 应用启动时调用一次，不会抛错。 */
+  /**
+   * 应用启动时调用一次，不会抛错。有令牌和本机的用户资料时立即变为已登录，再向服务端更新资料；
+   * 令牌被拒绝时回到登录页，网络不通时留在应用里（实时连接会一直重试）。
+   */
   restore: () => Promise<void>;
   /** username 可以是用户名或邮箱。失败抛 ApiError 或 NetworkError。 */
   login: (username: string, password: string, captcha: CaptchaAnswer | undefined) => Promise<void>;
@@ -35,8 +38,22 @@ export const useAuthStore = create<AuthState>()((set, get) => {
     user: null,
 
     async restore() {
-      const me = await api.restore();
-      set(me ? { status: "authenticated", user: me } : { status: "anonymous", user: null });
+      const token = await tokenStorage.load().catch(() => null);
+      if (!token) {
+        set({ status: "anonymous", user: null });
+        return;
+      }
+      const cached = await userCache.load().catch(() => null);
+      if (!cached) {
+        // 有令牌但本机没有资料（从旧版本升级上来）：只能等服务端返回。
+        const me = await api.restore();
+        set(me ? { status: "authenticated", user: me } : { status: "anonymous", user: null });
+        return;
+      }
+      set({ status: "authenticated", user: cached });
+      // 令牌被拒绝时 api-client 会调用 sessionExpired，这里不用处理。
+      const me = await api.getMe().catch(() => null);
+      if (me && get().user?.id === me.id) set({ user: me });
     },
 
     async login(username, password, captcha) {
@@ -69,4 +86,9 @@ export const useAuthStore = create<AuthState>()((set, get) => {
       else set({ status: "anonymous" });
     },
   };
+});
+
+// 用户资料有变化（登录、注册、修改资料、恢复）就记到本机，退出或登录失效时清掉。
+useAuthStore.subscribe((state, previous) => {
+  if (state.user !== previous.user) userCache.save(state.user).catch(() => {});
 });

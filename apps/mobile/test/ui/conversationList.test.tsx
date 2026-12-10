@@ -6,6 +6,7 @@ import MessagesTab from "../../app/(tabs)/index";
 import { resetAllStores } from "../../src/platform";
 import { useAuthStore } from "../../src/stores/auth";
 import { useConversationsStore } from "../../src/stores/conversations";
+import { useSocketStore } from "../../src/stores/socket";
 
 const mockPush = jest.fn();
 jest.mock("expo-router", () => ({ useRouter: () => ({ push: mockPush }) }));
@@ -85,5 +86,33 @@ describe("发起群聊入口与群变化", () => {
     await act(async () => useConversationsStore.getState().leaveGroup("g1"));
     expect(screen.queryByLabelText("新群名，1 条未读")).toBeNull();
     expect(screen.getByText("还没有会话")).toBeTruthy();
+  });
+});
+
+describe("顶部通知栏", () => {
+  afterEach(() => useSocketStore.setState({ status: "idle", disconnected: false }));
+
+  it("首次连接中显示“连接中…”（超过 2 秒也不说“已断开”），连上后消失", async () => {
+    listConversations.mockResolvedValue([group()]);
+    useSocketStore.setState({ status: "connecting", disconnected: true });
+    await render(<MessagesTab />);
+    expect(screen.getByText("连接中…")).toBeTruthy();
+    await act(async () => useSocketStore.setState({ status: "connected", disconnected: false }));
+    expect(screen.queryByText("连接中…")).toBeNull();
+  });
+
+  it("首次加载列表时只在通知栏提示“加载中…”", async () => {
+    listConversations.mockReturnValue(new Promise(() => {}));
+    useSocketStore.setState({ status: "connected" });
+    await render(<MessagesTab />);
+    expect(screen.getByText("加载中…")).toBeTruthy();
+    expect(screen.queryByText("还没有会话")).toBeNull();
+  });
+
+  it("连接失败超过 2 秒显示“连接已断开”", async () => {
+    listConversations.mockResolvedValue([group()]);
+    useSocketStore.setState({ status: "reconnecting", disconnected: true });
+    await render(<MessagesTab />);
+    expect(screen.getByText("连接已断开，正在重连…")).toBeTruthy();
   });
 });

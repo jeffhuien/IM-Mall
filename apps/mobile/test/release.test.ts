@@ -30,6 +30,11 @@ describe("App 配置", () => {
     expect(mobilePackage.dependencies).toHaveProperty("expo-system-ui");
   });
 
+  it("启动画面是纯白（透明图片），不是模板的占位图", () => {
+    expect(config.plugins).toContainEqual(["expo-splash-screen", { backgroundColor: "#ffffff", image: "./assets/splash-blank.png" }]);
+    expect(mobilePackage.dependencies).toHaveProperty("expo-splash-screen");
+  });
+
   it("图标和自适应图标是 1024×1024", () => {
     expect(pngSize(config.icon!)).toEqual([1024, 1024]);
     expect(pngSize(config.android!.adaptiveIcon!.foregroundImage!)).toEqual([1024, 1024]);

@@ -52,6 +52,7 @@ export default function MessagesTab() {
   const refresh = useConversationsStore(state => state.refresh);
   const assistantId = useAiStore(state => state.assistantId);
   const disconnected = useSocketStore(state => state.disconnected);
+  const socketStatus = useSocketStore(state => state.status);
   const [pulling, setPulling] = useState(false);
   const [error, setError] = useState("");
   const [openingAi, setOpeningAi] = useState(false);
@@ -63,6 +64,16 @@ export default function MessagesTab() {
   useEffect(() => {
     refresh().catch(() => {});
   }, [refresh]);
+
+  /** 顶部通知栏：打开应用后的连接与首次加载都显示在这里，不用整页的加载动画。 */
+  function notice() {
+    // 首次连接中不算“已断开”；连接失败后 socket store 的状态变为 reconnecting。
+    if (disconnected && socketStatus !== "connecting") return { text: "连接已断开，正在重连…", busy: false };
+    if (socketStatus === "connecting") return { text: "连接中…", busy: true };
+    if (!conversations.length && (status === "idle" || status === "loading")) return { text: "加载中…", busy: true };
+    return null;
+  }
+  const banner = notice();
 
   async function reload() {
     setError("");
@@ -105,12 +116,8 @@ export default function MessagesTab() {
           </Pressable>
         </View>
       );
-    if (status !== "ready" && !conversations.length)
-      return (
-        <View style={styles.center}>
-          <ActivityIndicator size="large" color={colors.primary} />
-        </View>
-      );
+    // 首次加载：只在顶部通知栏提示。
+    if (status !== "ready" && !conversations.length) return null;
     return (
       <FlatList
         data={conversations}
@@ -164,9 +171,10 @@ export default function MessagesTab() {
           onClose={() => setPlusOpen(false)}
         />
       )}
-      {disconnected && (
+      {banner && (
         <View style={styles.offline} accessibilityRole="alert">
-          <Text style={styles.offlineText}>连接已断开，正在重连…</Text>
+          {banner.busy && <ActivityIndicator size="small" color={colors.primary} />}
+          <Text style={styles.offlineText}>{banner.text}</Text>
         </View>
       )}
       {body()}
@@ -179,7 +187,7 @@ const styles = StyleSheet.create({
   headerBar: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingRight: 16 },
   header: { fontSize: 20, fontWeight: "700", color: colors.text, paddingHorizontal: 16, paddingVertical: 12 },
   plus: { fontSize: 26, lineHeight: 28, color: colors.primary },
-  offline: { backgroundColor: "#fffbeb", paddingHorizontal: 16, paddingVertical: 8 },
+  offline: { flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: "#fffbeb", paddingHorizontal: 16, paddingVertical: 8 },
   offlineText: { fontSize: 13, color: "#92400e" },
   center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 8, padding: 24 },
   emptyList: { flexGrow: 1 },
