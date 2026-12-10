@@ -265,7 +265,7 @@ describe("发送", () => {
     await fireEvent.press(sendButton());
 
     expect(sendMessage).toHaveBeenCalledTimes(1);
-    expect(sendMessage).toHaveBeenCalledWith({ conversationId: "c1", clientMessageId: expect.stringMatching(/^[0-9a-f]{32}$/), content: "你好\n世界" });
+    expect(sendMessage).toHaveBeenCalledWith({ conversationId: "c1", clientMessageId: expect.stringMatching(/^[A-Za-z0-9_-]{1,64}$/), content: "你好\n世界" });
     expect(input().props.value).toBe("");
     expect(screen.getByText("你好\n世界")).toBeTruthy();
     expect(screen.getByText("发送中…")).toBeTruthy();

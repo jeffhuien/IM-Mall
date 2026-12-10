@@ -218,6 +218,21 @@ describe("发送", () => {
     expect(stateOf().pending.map(p => p.content)).toEqual(["第二条"]);
   });
 
+  it("手机上没有 crypto 对象也能发送，每条的 clientMessageId 符合服务端格式且不重复", async () => {
+    await openWith12();
+    vi.stubGlobal("crypto", undefined);
+    sendMessage.mockReturnValue(new Promise(() => {}));
+
+    store().send("c1", "第一条");
+    store().send("c1", "第二条");
+    const ids = stateOf().pending.map(p => p.clientMessageId);
+    vi.unstubAllGlobals();
+
+    expect(ids).toHaveLength(2);
+    expect(new Set(ids).size).toBe(2);
+    for (const id of ids) expect(id).toMatch(/^[A-Za-z0-9_-]{1,64}$/);
+  });
+
   it("发送成功后更新会话列表的摘要（自己发的消息未读为 0）", async () => {
     await openWith12();
     useConversationsStore.setState({ conversations: [summary({ unreadCount: 0 })] });

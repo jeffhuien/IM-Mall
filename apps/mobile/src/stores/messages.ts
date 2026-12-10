@@ -57,12 +57,11 @@ export function selectConversationMessages(conversationId: string) {
 
 const lastSeqOf = (conv: ConversationMessages) => conv.messages.at(-1)?.seq ?? 0;
 
-/** clientMessageId：服务端只要求 1～64 位字母、数字、下划线或连字符。 */
-function newClientMessageId(): string {
-  const bytes = new Uint8Array(16);
-  globalThis.crypto.getRandomValues(bytes);
-  return Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
-}
+/**
+ * clientMessageId：服务端用它给同一发送者的消息去重，要求 1～64 位字母、数字、下划线或连字符。
+ * 不需要密码学随机数；手机上没有浏览器的 crypto 对象。
+ */
+const newClientMessageId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
 
 /** 消息已经出现在列表里的，从 pending 中去掉。 */
 function withoutConfirmed(pending: PendingMessage[], messages: Message[]): PendingMessage[] {
