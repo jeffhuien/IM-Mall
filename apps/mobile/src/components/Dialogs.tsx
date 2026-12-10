@@ -1,10 +1,10 @@
-// 聊天页的两个弹层：长按消息的操作菜单，和需要二次确认的对话框。
+// 两个弹层：长按后的操作菜单（聊天消息、收藏），和需要二次确认的对话框。
 import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
 import { colors } from "../theme";
 
 export type MenuItem = { label: string; danger?: boolean; onPress: () => void };
 
-/** 长按消息的操作菜单：点空白处关闭。后续要加操作（如收藏）时往 items 里加一项即可。 */
+/** 长按后的操作菜单：点空白处关闭。 */
 export function MessageMenu({ items, onClose }: { items: MenuItem[]; onClose: () => void }) {
   return (
     <Modal visible transparent animationType="fade" onRequestClose={onClose}>

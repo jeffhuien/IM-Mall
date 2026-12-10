@@ -1,0 +1,415 @@
+// “收藏”标签与详情的组件测试：接口（api-client）和剪贴板用假的，验证显示、交互和调用参数。
+import { ApiError, ErrorCode, type Favorite, type FavoritePage } from "@im-mall/api-client";
+import * as api from "@im-mall/api-client";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import * as Clipboard from "expo-clipboard";
+import { Linking } from "react-native";
+import FavoritesTab from "../../app/(tabs)/favorites";
+
+/** 页面注册的“进入页面时执行”的回调，用来模拟切走再切回来。 */
+const mockFocusEffects = new Set<() => void>();
+jest.mock("expo-router", () => ({
+  useFocusEffect: (effect: () => void) => {
+    const { useEffect } = jest.requireActual("react");
+    useEffect(() => {
+      mockFocusEffects.add(effect);
+      effect();
+      return () => void mockFocusEffects.delete(effect);
+    }, [effect]);
+  },
+}));
+jest.mock("expo-clipboard", () => ({ setStringAsync: jest.fn() }));
+jest.mock("@im-mall/api-client", () => ({
+  ...jest.requireActual("@im-mall/api-client"),
+  listFavorites: jest.fn(),
+  getFavoriteSummary: jest.fn(),
+  getFavorite: jest.fn(),
+  markFavoriteUsed: jest.fn(),
+  deleteFavorites: jest.fn(),
+}));
+
+const listFavorites = jest.mocked(api.listFavorites);
+const getFavoriteSummary = jest.mocked(api.getFavoriteSummary);
+const getFavorite = jest.mocked(api.getFavorite);
+const markFavoriteUsed = jest.mocked(api.markFavoriteUsed);
+const deleteFavorites = jest.mocked(api.deleteFavorites);
+const setClipboard = jest.mocked(Clipboard.setStringAsync);
+const openURL = jest.spyOn(Linking, "openURL");
+
+const favorite = (id: string, extra: Partial<Favorite> = {}): Favorite => ({
+  id,
+  type: "text",
+  title: `标题 ${id}`,
+  content: `内容 ${id}`,
+  source: "周末爬山 · Bob",
+  messageId: `m-${id}`,
+  tag: null,
+  file: null,
+  recalled: false,
+  createdAt: new Date(2020, 0, 2, 9, 5).toISOString(),
+  usedAt: new Date(2020, 0, 2, 9, 5).toISOString(),
+  ...extra,
+});
+const file = (name: string, extra: Partial<NonNullable<Favorite["file"]>> = {}) =>
+  ({ id: "f1", name, size: 2048, url: `https://s3/${name}`, thumbnailUrl: null, urlExpiresAt: null, width: null, height: null, ...extra }) as NonNullable<Favorite["file"]>;
+
+const text = favorite("t", { content: "周六八点出发" });
+const link = favorite("l", { type: "link", title: "example.com/a", content: "https://example.com/a" });
+const image = favorite("i", { type: "image", title: "山顶.jpg", content: "", file: file("peak.jpg", { thumbnailUrl: "https://s3/thumb.jpg" }) });
+const doc = favorite("f", { type: "file", title: "路线.pdf", content: "", file: file("route.pdf") });
+const note = favorite("n", { type: "note", title: "装备清单", content: "水、帽子", source: "我的笔记", messageId: null });
+const recalled = favorite("r", { title: "", content: null, recalled: true });
+const all = [text, link, image, doc, note, recalled];
+
+const page = (rows: Favorite[], nextCursor: string | null = null): FavoritePage => ({ rows, nextCursor, hasMore: nextCursor !== null });
+const summary = {
+  total: 6,
+  types: [
+    { type: "text" as const, count: 2 },
+    { type: "image" as const, count: 1 },
+  ],
+  tags: [],
+  usedBytes: 0,
+  quotaBytes: 0,
+  countLimit: 5000,
+};
+/** 列表参数：默认是“全部”、无关键词的第一页。 */
+const params = (extra: object = {}) => ({ type: undefined, q: undefined, cursor: null, limit: 20, ...extra });
+
+beforeEach(() => {
+  mockFocusEffects.clear();
+  listFavorites.mockReset().mockResolvedValue(page(all));
+  getFavoriteSummary.mockReset().mockResolvedValue(summary);
+  getFavorite.mockReset().mockImplementation(async id => all.find(item => item.id === id)!);
+  markFavoriteUsed.mockReset().mockResolvedValue(undefined);
+  deleteFavorites.mockReset().mockImplementation(async ids => ids.length);
+  setClipboard.mockReset().mockResolvedValue(true);
+  openURL.mockReset().mockResolvedValue(undefined);
+});
+
+const refocus = () => act(async () => mockFocusEffects.forEach(effect => effect()));
+const open = async (title: string) => fireEvent.press(await screen.findByRole("button", { name: `查看收藏：${title}` }));
+const press = (name: string) => fireEvent.press(screen.getByRole("button", { name }));
+
+describe("收藏列表", () => {
+  it("每条按类型显示内容、来源和收藏时间；分类显示数量", async () => {
+    await render(<FavoritesTab />);
+    expect(await screen.findByText("周六八点出发")).toBeTruthy();
+    expect(screen.getByText("https://example.com/a")).toBeTruthy();
+    expect(screen.getByTestId("favorite-thumbnail").props.source).toEqual({ uri: "https://s3/thumb.jpg" });
+    expect(screen.getByText("路线.pdf")).toBeTruthy();
+    expect(screen.getByText("2.0 KB")).toBeTruthy();
+    expect(screen.getByText("装备清单")).toBeTruthy();
+    expect(screen.getByText("水、帽子")).toBeTruthy();
+    expect(screen.getByText("我的笔记 · 2020年1月2日 09:05")).toBeTruthy();
+    expect(screen.getAllByText("周末爬山 · Bob · 2020年1月2日 09:05")).toHaveLength(5);
+    for (const name of ["全部 6", "笔记 0", "文字 2", "图片 1", "文件 0", "链接 0"]) expect(screen.getByRole("tab", { name })).toBeTruthy();
+    expect(listFavorites).toHaveBeenCalledWith(params());
+  });
+
+  it("点分类按类型请求", async () => {
+    await render(<FavoritesTab />);
+    await screen.findByText("周六八点出发");
+    listFavorites.mockResolvedValue(page([image]));
+    await fireEvent.press(screen.getByRole("tab", { name: "图片 1" }));
+    expect(listFavorites).toHaveBeenLastCalledWith(params({ type: "image" }));
+    await waitFor(() => expect(screen.queryByText("周六八点出发")).toBeNull());
+    expect(screen.getByText("山顶.jpg")).toBeTruthy();
+
+    await fireEvent.press(screen.getByRole("tab", { name: "全部 6" }));
+    expect(listFavorites).toHaveBeenLastCalledWith(params());
+  });
+
+  it("停止输入后按关键词（去掉首尾空白）搜索，没有结果时提示", async () => {
+    await render(<FavoritesTab />);
+    await screen.findByText("周六八点出发");
+    listFavorites.mockResolvedValue(page([]));
+    await fireEvent.changeText(screen.getByLabelText("搜索收藏"), "帐");
+    await fireEvent.changeText(screen.getByLabelText("搜索收藏"), " 帐篷 ");
+    expect(await screen.findByText("没有找到“帐篷”")).toBeTruthy();
+    expect(listFavorites.mock.calls).toEqual([[params()], [params({ q: "帐篷" })]]);
+  });
+
+  it("滚到底部按游标加载更多；失败时保留已有的，点“加载更多”重试", async () => {
+    listFavorites
+      .mockResolvedValueOnce(page([text], "c1"))
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce(page([text, link]));
+    await render(<FavoritesTab />);
+    await screen.findByText("周六八点出发");
+
+    await fireEvent(screen.getByTestId("favorite-list"), "endReached");
+    expect(await screen.findByText("无法连接服务器，请稍后重试")).toBeTruthy();
+    expect(screen.getByText("周六八点出发")).toBeTruthy();
+
+    await press("加载更多");
+    expect(await screen.findByText("https://example.com/a")).toBeTruthy();
+    expect(listFavorites).toHaveBeenLastCalledWith(params({ cursor: "c1" }));
+    // 两页重叠的那条只显示一次。
+    expect(screen.getAllByText("周六八点出发")).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: "加载更多" })).toBeNull();
+  });
+
+  it("换分类后，之前那次请求的结果被丢弃", async () => {
+    const first = Promise.withResolvers<FavoritePage>();
+    listFavorites.mockReturnValueOnce(first.promise).mockResolvedValue(page([image]));
+    await render(<FavoritesTab />);
+    await fireEvent.press(screen.getByRole("tab", { name: "图片 1" }));
+    await act(async () => first.resolve(page([text])));
+    expect(screen.getByText("山顶.jpg")).toBeTruthy();
+    expect(screen.queryByText("周六八点出发")).toBeNull();
+  });
+
+  it("没有收藏时显示空状态", async () => {
+    listFavorites.mockResolvedValue(page([]));
+    await render(<FavoritesTab />);
+    expect(await screen.findByText("这里还没有收藏")).toBeTruthy();
+  });
+
+  it("加载失败显示原因，点“重试”再次请求", async () => {
+    listFavorites.mockRejectedValueOnce(new ApiError(500, ErrorCode.INTERNAL_ERROR, "服务器开小差了", null, ""));
+    await render(<FavoritesTab />);
+    expect(await screen.findByText("服务器开小差了")).toBeTruthy();
+    await press("重试");
+    expect(await screen.findByText("周六八点出发")).toBeTruthy();
+  });
+
+  it("每次回到这个标签都重新加载", async () => {
+    listFavorites.mockResolvedValueOnce(page([]));
+    await render(<FavoritesTab />);
+    await screen.findByText("这里还没有收藏");
+    await refocus();
+    expect(await screen.findByText("周六八点出发")).toBeTruthy();
+    expect(getFavoriteSummary).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("收藏详情", () => {
+  it("文字：打开时记录使用并刷新，复制正文后提示“已复制”", async () => {
+    await render(<FavoritesTab />);
+    await open("标题 t");
+    expect(screen.getByText("文字详情")).toBeTruthy();
+    expect(screen.getByText("来源：周末爬山 · Bob")).toBeTruthy();
+    expect(markFavoriteUsed).toHaveBeenCalledWith("t");
+    expect(getFavorite).toHaveBeenCalledWith("t");
+
+    await press("复制");
+    expect(setClipboard).toHaveBeenCalledWith("周六八点出发");
+    expect(await screen.findByText("已复制")).toBeTruthy();
+    expect(markFavoriteUsed).toHaveBeenCalledTimes(2);
+
+    await press("返回");
+    expect(screen.queryByText("文字详情")).toBeNull();
+  });
+
+  it("复制失败时提示", async () => {
+    setClipboard.mockRejectedValue(new Error("denied"));
+    await render(<FavoritesTab />);
+    await open("装备清单");
+    await press("复制");
+    expect(setClipboard).toHaveBeenCalledWith("水、帽子");
+    expect(await screen.findByText("复制失败")).toBeTruthy();
+  });
+
+  it("链接：用浏览器打开", async () => {
+    await render(<FavoritesTab />);
+    await open("example.com/a");
+    await press("打开链接");
+    expect(openURL).toHaveBeenCalledWith("https://example.com/a");
+    expect(markFavoriteUsed).toHaveBeenCalledTimes(2);
+  });
+
+  it("不是 http、https 的链接不提供“打开链接”", async () => {
+    const bad = favorite("bad", { type: "link", title: "坏链接", content: "javascript:alert(1)" });
+    listFavorites.mockResolvedValue(page([bad]));
+    getFavorite.mockResolvedValue(bad);
+    await render(<FavoritesTab />);
+    await open("坏链接");
+    expect(screen.queryByRole("button", { name: "打开链接" })).toBeNull();
+  });
+
+  it("图片：用刷新后的地址显示，点击全屏看原图", async () => {
+    getFavorite.mockResolvedValue({ ...image, file: file("fresh.jpg") });
+    await render(<FavoritesTab />);
+    await open("山顶.jpg");
+    await waitFor(() => expect(screen.getByTestId("detail-image").props.source).toEqual({ uri: "https://s3/fresh.jpg" }));
+    expect(screen.queryByTestId("full-image")).toBeNull();
+
+    await fireEvent.press(screen.getByRole("imagebutton", { name: "查看原图" }));
+    expect(screen.getByTestId("full-image").props.source).toEqual({ uri: "https://s3/fresh.jpg" });
+    expect(markFavoriteUsed).toHaveBeenCalledTimes(2);
+    await press("关闭");
+    expect(screen.queryByTestId("full-image")).toBeNull();
+  });
+
+  it("文件：“下载”重新获取地址后用浏览器打开", async () => {
+    await render(<FavoritesTab />);
+    await open("路线.pdf");
+    getFavorite.mockResolvedValue({ ...doc, file: file("route-v2.pdf") });
+    await press("下载");
+    await waitFor(() => expect(openURL).toHaveBeenCalledWith("https://s3/route-v2.pdf"));
+    expect(markFavoriteUsed).toHaveBeenCalledTimes(2);
+  });
+
+  it("系统打不开文件时提示", async () => {
+    openURL.mockRejectedValue(new Error("no app"));
+    await render(<FavoritesTab />);
+    await open("路线.pdf");
+    await press("下载");
+    expect(await screen.findByText("无法打开文件")).toBeTruthy();
+  });
+
+  it("已在别处删除：从列表移除并关闭详情，显示原因", async () => {
+    getFavorite.mockRejectedValue(new ApiError(404, ErrorCode.NOT_FOUND, "收藏不存在", null, ""));
+    await render(<FavoritesTab />);
+    await open("标题 t");
+    expect(await screen.findByText("收藏不存在")).toBeTruthy();
+    expect(screen.queryByText("文字详情")).toBeNull();
+    expect(screen.queryByText("周六八点出发")).toBeNull();
+    expect(getFavoriteSummary).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("原消息已撤回", () => {
+  it("列表和详情只显示撤回提示：没有任何查看内容的操作，不记录使用", async () => {
+    listFavorites.mockResolvedValue(page([recalled]));
+    await render(<FavoritesTab />);
+    expect(await screen.findByText("原消息已撤回")).toBeTruthy();
+    await open("原消息已撤回");
+    expect(screen.getByText("原消息已撤回，内容不再可见。")).toBeTruthy();
+    for (const name of ["复制", "打开链接", "下载"]) expect(screen.queryByRole("button", { name })).toBeNull();
+    expect(markFavoriteUsed).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "删除收藏" })).toBeTruthy();
+  });
+
+  it("列表加载之后才撤回：打开详情后内容消失，列表同步更新", async () => {
+    listFavorites.mockResolvedValue(page([text]));
+    getFavorite.mockResolvedValue({ ...text, title: "", content: null, recalled: true });
+    await render(<FavoritesTab />);
+    await open("标题 t");
+    expect(await screen.findByText("原消息已撤回，内容不再可见。")).toBeTruthy();
+    expect(screen.queryByText("周六八点出发")).toBeNull();
+    expect(screen.queryByRole("button", { name: "复制" })).toBeNull();
+    await press("返回");
+    expect(screen.getByRole("button", { name: "查看收藏：原消息已撤回" })).toBeTruthy();
+  });
+
+  it("详情打开期间撤回：点“下载”不会打开文件", async () => {
+    await render(<FavoritesTab />);
+    await open("路线.pdf");
+    getFavorite.mockResolvedValue({ ...doc, title: "", content: null, file: null, recalled: true });
+    await press("下载");
+    expect(await screen.findByText("原消息已撤回，内容不再可见。")).toBeTruthy();
+    expect(openURL).not.toHaveBeenCalled();
+  });
+
+  it("图片撤回后列表没有缩略图，长按菜单只有“删除”", async () => {
+    listFavorites.mockResolvedValue(page([{ ...image, title: "", file: null, recalled: true }]));
+    await render(<FavoritesTab />);
+    await fireEvent(await screen.findByText("原消息已撤回"), "longPress");
+    expect(screen.queryByTestId("favorite-thumbnail")).toBeNull();
+    expect(screen.queryByRole("button", { name: "复制" })).toBeNull();
+    expect(screen.getByRole("button", { name: "删除" })).toBeTruthy();
+  });
+});
+
+describe("删除收藏", () => {
+  it("长按删除：二次确认后调用接口，从列表移除，刷新数量", async () => {
+    await render(<FavoritesTab />);
+    await fireEvent(await screen.findByText("周六八点出发"), "longPress");
+    await press("删除");
+    expect(screen.getByText("删除这条收藏？删除后不可恢复，原消息不受影响。")).toBeTruthy();
+    expect(deleteFavorites).not.toHaveBeenCalled();
+    await press("删除");
+
+    expect(deleteFavorites).toHaveBeenCalledWith(["t"]);
+    expect(await screen.findByText("已删除 1 项收藏")).toBeTruthy();
+    expect(screen.queryByText("周六八点出发")).toBeNull();
+    expect(getFavoriteSummary).toHaveBeenCalledTimes(2);
+  });
+
+  it("长按菜单可以直接复制", async () => {
+    await render(<FavoritesTab />);
+    await fireEvent(await screen.findByText("周六八点出发"), "longPress");
+    await press("复制");
+    expect(setClipboard).toHaveBeenCalledWith("周六八点出发");
+    expect(await screen.findByText("已复制")).toBeTruthy();
+  });
+
+  it("详情里删除：取消不删；确认后关闭详情并从列表移除", async () => {
+    await render(<FavoritesTab />);
+    await open("标题 t");
+    await press("删除收藏");
+    await press("取消");
+    expect(deleteFavorites).not.toHaveBeenCalled();
+
+    await press("删除收藏");
+    await press("删除");
+    expect(deleteFavorites).toHaveBeenCalledWith(["t"]);
+    await waitFor(() => expect(screen.queryByText("文字详情")).toBeNull());
+    expect(screen.queryByText("周六八点出发")).toBeNull();
+  });
+
+  it("多选删除：勾选几条，二次确认后批量删除", async () => {
+    await render(<FavoritesTab />);
+    await screen.findByText("周六八点出发");
+    await press("多选");
+    expect(screen.getByRole("button", { name: "删除所选" }).props.accessibilityState).toMatchObject({ disabled: true });
+
+    await fireEvent.press(screen.getByRole("checkbox", { name: "选择收藏：标题 t" }));
+    await fireEvent.press(screen.getByRole("checkbox", { name: "选择收藏：路线.pdf" }));
+    await fireEvent.press(screen.getByRole("checkbox", { name: "选择收藏：装备清单" }));
+    await fireEvent.press(screen.getByRole("checkbox", { name: "选择收藏：装备清单" }));
+    expect(screen.getByText("已选 2 项")).toBeTruthy();
+    expect(getFavorite).not.toHaveBeenCalled();
+
+    await press("删除所选");
+    expect(screen.getByText("删除选中的 2 项收藏？")).toBeTruthy();
+    await press("删除");
+    expect(deleteFavorites).toHaveBeenCalledWith(["t", "f"]);
+    expect(await screen.findByText("已删除 2 项收藏")).toBeTruthy();
+    expect(screen.queryByText("周六八点出发")).toBeNull();
+    expect(screen.queryByText("路线.pdf")).toBeNull();
+    expect(screen.getByText("装备清单")).toBeTruthy();
+    expect(screen.getByText("已选 0 项")).toBeTruthy();
+
+    await press("完成");
+    expect(screen.queryByText("已选 0 项")).toBeNull();
+  });
+
+  it("全选、取消全选；换分类时清空已选", async () => {
+    await render(<FavoritesTab />);
+    await screen.findByText("周六八点出发");
+    await press("多选");
+    await press("全选");
+    expect(screen.getByText("已选 6 项")).toBeTruthy();
+    await press("取消全选");
+    expect(screen.getByText("已选 0 项")).toBeTruthy();
+
+    await press("全选");
+    await fireEvent.press(screen.getByRole("tab", { name: "图片 1" }));
+    expect(screen.getByText("已选 0 项")).toBeTruthy();
+  });
+
+  it("已加载的全部删完但还有下一页：自动重新加载", async () => {
+    listFavorites.mockResolvedValueOnce(page([text], "c1")).mockResolvedValue(page([link]));
+    await render(<FavoritesTab />);
+    await screen.findByText("周六八点出发");
+    await press("多选");
+    await press("全选");
+    await press("删除所选");
+    await press("删除");
+    expect(await screen.findByText("https://example.com/a")).toBeTruthy();
+    expect(listFavorites).toHaveBeenLastCalledWith(params());
+  });
+
+  it("删除失败：保留收藏并显示原因", async () => {
+    deleteFavorites.mockRejectedValue(new Error("offline"));
+    await render(<FavoritesTab />);
+    await fireEvent(await screen.findByText("周六八点出发"), "longPress");
+    await press("删除");
+    await press("删除");
+    expect(await screen.findByText("无法连接服务器，请稍后重试")).toBeTruthy();
+    expect(screen.getByText("周六八点出发")).toBeTruthy();
+  });
+});

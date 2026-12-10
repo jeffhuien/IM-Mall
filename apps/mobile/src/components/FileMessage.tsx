@@ -53,15 +53,22 @@ export function ImageMessage({ file, onLongPress }: { file: MessageFile; onLongP
       <Pressable onPress={() => setOpen(true)} onLongPress={onLongPress} accessibilityRole="imagebutton" accessibilityLabel={`查看图片 ${file.name}`}>
         <Image testID="message-image" source={{ uri: shown }} style={[styles.image, size]} resizeMode="cover" onError={onError} />
       </Pressable>
-      <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
-        <View style={styles.viewer}>
-          <Image testID="full-image" source={{ uri: url ?? shown }} style={styles.full} resizeMode="contain" onError={onError} />
-          <Pressable style={styles.close} onPress={() => setOpen(false)} accessibilityRole="button" accessibilityLabel="关闭">
-            <Text style={styles.closeText}>关闭</Text>
-          </Pressable>
-        </View>
-      </Modal>
+      {open && <ImageViewer uri={url ?? shown} onClose={() => setOpen(false)} onError={onError} />}
     </>
+  );
+}
+
+/** 全屏看图。 */
+export function ImageViewer({ uri, onClose, onError }: { uri: string; onClose: () => void; onError?: () => void }) {
+  return (
+    <Modal visible transparent animationType="fade" onRequestClose={onClose}>
+      <View style={styles.viewer}>
+        <Image testID="full-image" source={{ uri }} style={styles.full} resizeMode="contain" onError={onError} />
+        <Pressable style={styles.close} onPress={onClose} accessibilityRole="button" accessibilityLabel="关闭">
+          <Text style={styles.closeText}>关闭</Text>
+        </Pressable>
+      </View>
+    </Modal>
   );
 }
 
