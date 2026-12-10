@@ -16,8 +16,9 @@ import { useMessagesStore } from "../../src/stores/messages";
 import { useSocketStore } from "../../src/stores/socket";
 
 const mockBack = jest.fn();
+const mockPush = jest.fn();
 jest.mock("expo-router", () => ({
-  useRouter: () => ({ back: mockBack }),
+  useRouter: () => ({ back: mockBack, push: mockPush }),
   useLocalSearchParams: () => ({ conversationId: "c1" }),
 }));
 jest.mock("expo-secure-store", () => ({ getItemAsync: async () => null, setItemAsync: async () => {}, deleteItemAsync: async () => {} }));
@@ -1179,5 +1180,25 @@ describe("@提及：显示", () => {
     expect(screen.getByTestId("mention-bubble")).toBeTruthy();
     expect(flat(screen.getByText("@我")).fontWeight).toBe("600");
     expect(screen.getByText(" 和 @Dave")).toBeTruthy();
+  });
+});
+
+describe("群资料入口与群名", () => {
+  it("群聊顶部可以进入群资料页", async () => {
+    await openChat(group());
+    await fireEvent.press(screen.getByRole("button", { name: "群资料" }));
+    expect(mockPush).toHaveBeenCalledWith("/group/c1");
+  });
+
+  it("私聊没有群资料入口", async () => {
+    await openChat(conversation());
+    expect(screen.queryByRole("button", { name: "群资料" })).toBeNull();
+  });
+
+  it("群名变化（conversation.updated）实时反映到聊天页顶部", async () => {
+    await openChat(group());
+    getConversation.mockResolvedValue({ ...group({ title: "新群名" }), members: [] } as never);
+    await act(async () => useConversationsStore.getState().updated("c1"));
+    expect(await screen.findByText("新群名")).toBeTruthy();
   });
 });

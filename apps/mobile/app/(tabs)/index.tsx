@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Avatar } from "../../src/components/Avatar";
+import { MessageMenu } from "../../src/components/Dialogs";
 import { formatListTime, summaryOf, titleOf } from "../../src/conversation";
 import { describeError } from "../../src/errors";
 import { useAiStore } from "../../src/stores/ai";
@@ -54,6 +55,7 @@ export default function MessagesTab() {
   const [pulling, setPulling] = useState(false);
   const [error, setError] = useState("");
   const [openingAi, setOpeningAi] = useState(false);
+  const [plusOpen, setPlusOpen] = useState(false);
   /** 已有 AI 助手私聊（发过消息才出现在列表里）后，它作为普通会话显示，不再重复显示入口。 */
   const showAiEntry = !!assistantId && !conversations.some(item => item.type === "direct" && item.peer?.id === assistantId);
 
@@ -142,7 +144,26 @@ export default function MessagesTab() {
 
   return (
     <SafeAreaView style={styles.page} edges={["top"]}>
-      <Text style={styles.header}>消息</Text>
+      <View style={styles.headerBar}>
+        <Text style={styles.header}>消息</Text>
+        <Pressable onPress={() => setPlusOpen(true)} hitSlop={12} accessibilityRole="button" accessibilityLabel="更多操作">
+          <Text style={styles.plus}>＋</Text>
+        </Pressable>
+      </View>
+      {plusOpen && (
+        <MessageMenu
+          items={[
+            {
+              label: "发起群聊",
+              onPress: () => {
+                setPlusOpen(false);
+                router.push("/group-create");
+              },
+            },
+          ]}
+          onClose={() => setPlusOpen(false)}
+        />
+      )}
       {disconnected && (
         <View style={styles.offline} accessibilityRole="alert">
           <Text style={styles.offlineText}>连接已断开，正在重连…</Text>
@@ -155,7 +176,9 @@ export default function MessagesTab() {
 
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.background },
+  headerBar: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingRight: 16 },
   header: { fontSize: 20, fontWeight: "700", color: colors.text, paddingHorizontal: 16, paddingVertical: 12 },
+  plus: { fontSize: 26, lineHeight: 28, color: colors.primary },
   offline: { backgroundColor: "#fffbeb", paddingHorizontal: 16, paddingVertical: 8 },
   offlineText: { fontSize: 13, color: "#92400e" },
   center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 8, padding: 24 },
