@@ -42,9 +42,10 @@ describe("eas.json 的 preview 配置", () => {
     expect(`pnpm@${preview.pnpm}`).toBe(rootPackage.packageManager);
   });
 
-  it("连接线上后端，商城未启用时留空", async () => {
+  it("连接线上后端；商城未启用，不设置地址（eas.json 不允许空字符串）", async () => {
     const { defaultApiUrl } = await import("../src/platform");
     expect(preview.env.EXPO_PUBLIC_API_URL).toBe(defaultApiUrl);
-    expect(preview.env.EXPO_PUBLIC_MALL_URL).toBe("");
+    expect(preview.env).not.toHaveProperty("EXPO_PUBLIC_MALL_URL");
+    expect(Object.values(preview.env)).not.toContain("");
   });
 });

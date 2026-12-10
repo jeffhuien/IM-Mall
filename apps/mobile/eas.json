@@ -10,8 +10,7 @@
         "buildType": "apk"
       },
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://im.512800.xyz",
-        "EXPO_PUBLIC_MALL_URL": ""
+        "EXPO_PUBLIC_API_URL": "https://im.512800.xyz"
       }
     }
   }

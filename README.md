@@ -169,7 +169,7 @@ infra/local/mysql-init/    容器首次初始化时执行的 SQL（创建测试�
 
 4. 检查：`pnpm check`（含 `@im-mall/mobile` 的 oxlint、tsc、vitest；移动端没有 `build`，CI 不构建 APK）、`pnpm fmt:check`。
 
-5. 构建 APK（用 EAS 云端构建，需要 Expo 账号；配置在 `apps/mobile/eas.json` 的 `preview`，连接线上后端 https://im.512800.xyz，商城线上未启用所以地址留空）：
+5. 构建 APK（用 EAS 云端构建，需要 Expo 账号；配置在 `apps/mobile/eas.json` 的 `preview`，连接线上后端 https://im.512800.xyz，商城线上未启用，所以没有设置 `EXPO_PUBLIC_MALL_URL`；启用后加到同一处的 `env`）：
 
    ~~~bash
    npm install -g eas-cli     # 第一次
