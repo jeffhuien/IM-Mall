@@ -24,6 +24,7 @@ IM + MKSaas 演示项目：FastAPI 主站（MySQL）+ Vue Web + 独立商城 MKS
 - 收藏（[F01 PRD](docs/PRD/F01-收藏.md) 1.0、[F01-01 方案](docs/design/F01-01-收藏.md) 1.1）：2026-12-02 按精简方案完成后端与前端（F01-01 第 7 节：独立标签表、每条收藏一个标签、不做转发），已合并并随 `v26.1203.01` 上线（线上迁移 b48e0e9c6c56 已执行），2026-12-03 验收通过；收藏转发决定不做。撤回的消息在收藏中不能再查看（任何类型）。
 - P6 桌面端（[P6 PRD](docs/PRD/P6-桌面端.md)）2026-12-05 完成：apps/desktop（Electron + electron-vite），渲染进程直接复用 apps/web 的页面和 store，只换一套 platform（`apps/desktop/src/renderer/platform.ts`），没有抽 packages/ui-vue。前端检查统一用 Turborepo（`pnpm check`，和 CI 一致）。桌面端发版推 `desktop-vX.Y.Z` tag（和部署用的 `v*` tag 分开），由 `.github/workflows/desktop-release.yml` 构建三平台安装包并发布到 GitHub Release。安装版经 `app://im-mall/` 加载页面，生产 `.env` 要有 `CORS_ALLOWED_ORIGINS=app://im-mall`。下一阶段未定：P7 移动端未开始，P5 音视频因服务器资源不足暂不做。
 - 商城入口与 SSO：登录后 `/mall` 用 iframe 嵌入商城，一次性签名票据经 postMessage 交给商城握手页，兑换 Better Auth 会话；票据不进 URL/存储/日志。主站退出不联动商城（按需求决定）。
+- 演示数据每天重置：服务器 root 的 crontab 每天 UTC 20:00 运行 `infra/prod/reset-demo.sh`（即 `app.scripts.reset_demo_data`），删除四个演示账号参与的全部会话（含与其他用户的）并写入预置对话，见 P1-07 第 6 节。
 - 商城自助注册已关闭（`IM_MALL_ALLOW_SELF_SIGNUP=false`）；不要为了让商城能注册而打开它，除非明确要单独运行商城。
 
 ## 关键约束
