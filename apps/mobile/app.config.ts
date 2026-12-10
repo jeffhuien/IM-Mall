@@ -1,7 +1,7 @@
 import type { ExpoConfig } from "expo/config";
 
-// 接口地址指向 http:// 时（本地开发连局域网里的后端）才允许明文 HTTP；默认的线上地址是 https，不开放（技术方案 4 节）。
-const allowCleartext = process.env.EXPO_PUBLIC_API_URL?.trim().startsWith("http://") ?? false;
+// 接口地址或商城地址指向 http:// 时（本地开发连局域网里的服务）才允许明文 HTTP；默认的线上地址是 https，不开放（技术方案 4 节）。
+const allowCleartext = [process.env.EXPO_PUBLIC_API_URL, process.env.EXPO_PUBLIC_MALL_URL].some(url => url?.trim().startsWith("http://"));
 
 const config: ExpoConfig = {
   name: "IM Mall",

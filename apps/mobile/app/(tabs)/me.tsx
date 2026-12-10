@@ -51,6 +51,10 @@ export default function MeTab() {
             <Text style={styles.arrow}>›</Text>
           </Pressable>
         )}
+        <Pressable style={styles.entry} onPress={() => router.push("/mall")} accessibilityRole="button" accessibilityLabel="商城">
+          <Text style={styles.entryText}>商城</Text>
+          <Text style={styles.arrow}>›</Text>
+        </Pressable>
       </View>
       <Pressable style={[styles.logout, loggingOut && styles.disabled]} onPress={confirmLogout} disabled={loggingOut} accessibilityRole="button">
         <Text style={styles.logoutText}>{loggingOut ? "正在退出…" : "退出登录"}</Text>
