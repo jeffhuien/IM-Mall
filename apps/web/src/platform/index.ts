@@ -18,6 +18,12 @@ export const mallUrl: string | null = configuredMallUrl.trim().replace(/\/+$/, "
 /** Windows 桌面端安装包的下载页：GitHub Release（由 .github/workflows/desktop-release.yml 构建并发布），登录页显示链接。 */
 export const desktopDownloadUrl: string | null = "https://github.com/jeffhuien/IM-Mall/releases/latest";
 
+/**
+ * Android 安装包（APK）的下载页：GitHub Release 中标题带 Android 的版本，手动发布（README“移动端”），登录页显示链接。
+ * 移动端的 Release 不能标记为 latest，否则上面的桌面端下载页会指向它。
+ */
+export const mobileDownloadUrl = "https://github.com/jeffhuien/IM-Mall/releases?q=Android&expanded=true";
+
 /** 是否允许用户调整“显示尺寸”。Web 端可以；桌面端窗口本身能调整大小，界面固定铺满窗口。 */
 export const canChangeWindowSize = true;
 

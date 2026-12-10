@@ -2,7 +2,7 @@
 import { ApiError, type DemoAccounts, ErrorCode, listDemoAccounts } from "@im-mall/api-client";
 import * as icons from "@element-plus/icons-vue";
 import type { FormInstance, FormRules } from "element-plus";
-import { desktopDownloadUrl } from "~/platform";
+import { desktopDownloadUrl, mobileDownloadUrl } from "~/platform";
 
 // 由 ui-design/pages/login.html 移植：模板与样式类保持一致，图形验证码、演示账号与登录走真实接口。
 definePage({ meta: { public: true, guestOnly: true } });
@@ -272,8 +272,12 @@ onMounted(async () => {
           </p>
         </section>
 
-        <p v-if="desktopDownloadUrl" class="text-center text-sm text-muted">
-          也可以用 Windows 桌面端：<el-link type="primary" :href="desktopDownloadUrl" target="_blank" rel="noopener" underline="never" class="!align-baseline !font-semibold">下载安装包</el-link>
+        <p class="text-center text-sm text-muted">
+          <template v-if="desktopDownloadUrl">
+            也可以用 Windows 桌面端：<el-link type="primary" :href="desktopDownloadUrl" target="_blank" rel="noopener" underline="never" class="!align-baseline !font-semibold">下载安装包</el-link>
+            ·
+          </template>
+          <el-link type="primary" :href="mobileDownloadUrl" target="_blank" rel="noopener" underline="never" class="!align-baseline !font-semibold">Android 版下载</el-link>
         </p>
       </div>
     </main>

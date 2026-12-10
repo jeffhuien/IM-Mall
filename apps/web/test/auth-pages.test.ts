@@ -230,3 +230,19 @@ describe("登录页", () => {
     wrapper.unmount();
   });
 });
+
+describe("登录页的下载链接", () => {
+  it("桌面端安装包旁显示“Android 版下载”，指向 GitHub Release", async () => {
+    mocks.demoAccounts.mockResolvedValue({ password: "im-mall-demo", rows: [] });
+    const wrapper = await mountPage(LoginPage, "/login");
+    const link = (text: string) =>
+      wrapper
+        .findAll("a")
+        .find(item => item.text() === text)
+        ?.attributes();
+
+    expect(link("Android 版下载")).toMatchObject({ href: "https://github.com/jeffhuien/IM-Mall/releases?q=Android&expanded=true", target: "_blank" });
+    expect(link("下载安装包")).toMatchObject({ href: "https://github.com/jeffhuien/IM-Mall/releases/latest" });
+    wrapper.unmount();
+  });
+});

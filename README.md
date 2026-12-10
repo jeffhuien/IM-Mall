@@ -141,7 +141,7 @@ infra/local/mysql-init/    容器首次初始化时执行的 SQL（创建测试�
 
 ### 移动端
 
-移动端在 `apps/mobile`（Expo + React Native），目前只有脚手架：启动后首页显示后端返回的演示账号，证明 `packages/api-client` 能在 React Native 中使用。范围见 [P7 PRD](docs/PRD/P7-移动端.md)，技术方案见 [P7-01](docs/design/P7-01-移动端.md)。
+移动端在 `apps/mobile`（Expo + React Native，目前只出 Android APK），功能与 Web 端一致。范围见 [P7 PRD](docs/PRD/P7-移动端.md)，技术方案见 [P7-01](docs/design/P7-01-移动端.md)。
 
 1. 启动（仓库根目录）：
 
@@ -168,6 +168,31 @@ infra/local/mysql-init/    容器首次初始化时执行的 SQL（创建测试�
    - 局域网：设置 `EXPO_PUBLIC_MALL_URL=http://<电脑局域网 IP>:3000`，并把 `apps/mksaas/.env` 的 `NEXT_PUBLIC_BASE_URL` 改成同一个地址（商城页面用它请求自己的接口）。
 
 4. 检查：`pnpm check`（含 `@im-mall/mobile` 的 oxlint、tsc、vitest；移动端没有 `build`，CI 不构建 APK）、`pnpm fmt:check`。
+
+5. 构建 APK（用 EAS 云端构建，需要 Expo 账号；配置在 `apps/mobile/eas.json` 的 `preview`，连接线上后端 https://im.512800.xyz，商城线上未启用，所以没有设置 `EXPO_PUBLIC_MALL_URL`；启用后加到同一处的 `env`）：
+
+   ~~~bash
+   npm install -g eas-cli     # 第一次
+   eas login                  # 第一次
+   git switch main && git pull && pnpm install
+   cd apps/mobile && eas build -p android --profile preview
+   ~~~
+
+   第一次构建会问是否生成 Android 签名密钥，选是，由 EAS 生成并托管（以后的版本要用同一个密钥，手机上才能覆盖安装）。免费额度排队可能较慢。构建完成后打开终端给出的链接下载 APK，改名为 `IM-Mall-v0.1.0.apk`。
+
+6. 发布到 GitHub Release（仓库根目录）。tag 用 `mobile-vX.Y.Z`，不会触发部署（`v*`）和桌面端构建（`desktop-v*`）：
+
+   ~~~bash
+   git tag mobile-v0.1.0 && git push origin mobile-v0.1.0     # 打在构建所用的提交上
+   gh release create mobile-v0.1.0 <下载目录>/IM-Mall-v0.1.0.apk --verify-tag --latest=false \
+     --title "IM Mall Android 0.1.0" --notes "连接线上后端 https://im.512800.xyz。安装时需要允许“安装未知来源应用”。"
+   ~~~
+
+   - `--latest=false` 不能省：Web 登录页的桌面端“下载安装包”指向 `releases/latest`，移动端版本一旦成为 latest，那个链接就找不到桌面端安装包了。在网页上发布时，取消勾选 “Set as the latest release”。
+   - 标题要带 `Android`：登录页的“Android 版下载”按它筛选 Release。
+   - 仓库是私有的，只有能访问仓库的 GitHub 账号能打开下载页（桌面端下载链接相同）。
+
+   发新版本：先改 `apps/mobile/app.config.ts` 的 `version`，并把 `android.versionCode` 加 1，合并后重复第 5、6 步。真机验收按 [P7 真机验收清单](docs/PRD/P7-真机验收清单.md)。
 
 ### 演示账号
 

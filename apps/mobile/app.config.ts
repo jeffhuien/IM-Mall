@@ -6,6 +6,7 @@ const allowCleartext = [process.env.EXPO_PUBLIC_API_URL, process.env.EXPO_PUBLIC
 const config: ExpoConfig = {
   name: "IM Mall",
   slug: "im-mall",
+  // 发新版本时同时改 version 和 android.versionCode（README“移动端”）。
   version: "0.1.0",
   scheme: "immall",
   orientation: "portrait",
@@ -14,7 +15,9 @@ const config: ExpoConfig = {
   platforms: ["android"],
   android: {
     package: "com.immall.mobile",
-    adaptiveIcon: { foregroundImage: "./assets/icon.png", backgroundColor: "#ffffff" },
+    versionCode: 1,
+    // 启动器只显示自适应图标中间约 2/3（常见是圆形），所以前景是缩到 80% 的 logo，否则气泡会被裁掉。
+    adaptiveIcon: { foregroundImage: "./assets/adaptive-icon.png", backgroundColor: "#2356d0" },
   },
   plugins: [
     "expo-router",
@@ -23,6 +26,8 @@ const config: ExpoConfig = {
     ["expo-build-properties", { android: { usesCleartextTraffic: allowCleartext } }],
   ],
   experiments: { typedRoutes: true },
+  // EAS 项目 ID（不是密钥）。app.config.ts 是动态配置，eas init 不会自动写入。
+  extra: { eas: { projectId: "7ec16bfe-de8e-4196-9ce1-7ed5ee8e9d34" } },
 };
 
 export default config;
