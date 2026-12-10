@@ -20,6 +20,9 @@ export const apiBaseUrl = `${apiUrl}/api`;
 /** Socket.IO 与 REST 用同一个后端，路径为 /api/socket.io。 */
 export const realtimeEndpoint = { url: apiUrl, path: "/api/socket.io" };
 
+/** 头像地址是后端的相对路径（/api/v1/avatars/{fileId}），App 里要拼上后端地址；其他地址（本地图片、预签名地址）原样返回。 */
+export const assetUrl = (url: string) => (url.startsWith("/") ? `${apiUrl}${url}` : url);
+
 const TOKEN_KEY = "im-mall.refresh_token";
 
 /** refresh token 只存在 expo-secure-store（Android Keystore 加密），重启 App 后仍保持登录；不要放进 AsyncStorage 等普通存储。 */

@@ -31,6 +31,7 @@ export default function RootLayout() {
         <Stack.Screen name="friend/[userId]" />
         <Stack.Screen name="new-friends" />
         <Stack.Screen name="notifications" />
+        <Stack.Screen name="profile" />
         <Stack.Screen name="add-friend" />
         <Stack.Screen name="group-create" />
         <Stack.Screen name="group/[conversationId]" />

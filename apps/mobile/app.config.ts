@@ -19,7 +19,7 @@ const config: ExpoConfig = {
   plugins: [
     "expo-router",
     "expo-secure-store",
-    ["expo-image-picker", { cameraPermission: "用于拍照发送给聊天对象", photosPermission: false, microphonePermission: false }],
+    ["expo-image-picker", { cameraPermission: "用于拍照发送给聊天对象或设置头像", photosPermission: false, microphonePermission: false }],
     ["expo-build-properties", { android: { usesCleartextTraffic: allowCleartext } }],
   ],
   experiments: { typedRoutes: true },
