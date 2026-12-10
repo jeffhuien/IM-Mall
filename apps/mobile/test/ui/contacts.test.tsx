@@ -82,7 +82,7 @@ describe("好友列表", () => {
   });
 
   it("加载中显示转圈；没有好友显示空状态", async () => {
-    let resolve: (list: Friend[]) => void = () => {};
+    let resolve!: (list: Friend[]) => void;
     listFriends.mockReturnValue(new Promise(r => (resolve = r)));
     await render(<ContactsTab />);
     expect(screen.queryByText("还没有好友")).toBeNull();

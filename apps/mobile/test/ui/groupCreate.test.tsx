@@ -188,7 +188,7 @@ describe("创建", () => {
   });
 
   it("提交中不能重复提交", async () => {
-    let finish: (value: ConversationDetail) => void = () => {};
+    let finish!: (value: ConversationDetail) => void;
     createGroup.mockReturnValue(new Promise(resolve => (finish = resolve)));
     await render(<GroupCreateScreen />);
     await fireEvent.press(await screen.findByRole("checkbox", { name: "Alice" }));

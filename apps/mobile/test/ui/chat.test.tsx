@@ -461,18 +461,18 @@ describe("不能发言", () => {
   });
 });
 
-describe("重新发送好友申请（对方已不是好友的私聊）", () => {
-  const request = (status: "pending" | "accepted") => ({
-    id: "r1",
-    requester: { ...BOB, id: "me" },
-    addressee: BOB,
-    message: "",
-    status,
-    createdAt: "2026-02-01T00:00:00Z",
-    handledAt: status === "accepted" ? "2026-02-01T00:00:01Z" : null,
-  });
-  const reAddButton = () => screen.getByRole("button", { name: "重新发送好友申请" });
+const request = (status: "pending" | "accepted") => ({
+  id: "r1",
+  requester: { ...BOB, id: "me" },
+  addressee: BOB,
+  message: "",
+  status,
+  createdAt: "2026-02-01T00:00:00Z",
+  handledAt: status === "accepted" ? "2026-02-01T00:00:01Z" : null,
+});
+const reAddButton = () => screen.getByRole("button", { name: "重新发送好友申请" });
 
+describe("重新发送好友申请（对方已不是好友的私聊）", () => {
   it("私聊已不是好友：不显示输入框，显示“重新发送好友申请”", async () => {
     await openChat(conversation({ canSend: false }));
     expect(reAddButton()).toBeTruthy();
@@ -1064,13 +1064,14 @@ describe("撤回", () => {
   });
 });
 
-describe("@提及：输入", () => {
-  const selection = (n: number) => fireEvent(input(), "selectionChange", { nativeEvent: { selection: { start: n, end: n } } });
-  const typeText = async (value: string) => {
-    await fireEvent.changeText(input(), value);
-    await selection(value.length);
-  };
+const selection = (n: number) => fireEvent(input(), "selectionChange", { nativeEvent: { selection: { start: n, end: n } } });
 
+const typeText = async (value: string) => {
+  await fireEvent.changeText(input(), value);
+  await selection(value.length);
+};
+
+describe("@提及：输入", () => {
   it("群聊输入 @：弹出群成员列表，不含自己；继续输入可以筛选（昵称或用户名，不区分大小写）", async () => {
     await openGroup(group(), [message(1)]);
     await typeText("@");
@@ -1158,9 +1159,9 @@ describe("@提及：输入", () => {
   });
 });
 
-describe("@提及：显示", () => {
-  const flat = (element: { props: { style?: unknown } }) => StyleSheet.flatten(element.props.style as never) as Record<string, unknown>;
+const flat = (element: { props: { style?: unknown } }) => StyleSheet.flatten(element.props.style as never) as Record<string, unknown>;
 
+describe("@提及：显示", () => {
   it("提及了我的消息整条高亮，其中“@我”加粗；没提及我的消息不高亮；别人的“@名字”只是强调色", async () => {
     await openGroup(group(), [message(1, { content: "@我 看一下 @Carl", mentions: ["me", "u-carl"] }), message(2, { content: "普通消息" })]);
 

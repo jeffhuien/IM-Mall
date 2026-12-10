@@ -82,7 +82,7 @@ describe("refresh", () => {
   });
 
   it("退出登录时重置；退出前还在途中的请求返回后丢弃", async () => {
-    let resolve: (list: Friend[]) => void = () => {};
+    let resolve!: (list: Friend[]) => void;
     vi.mocked(api.listFriends).mockReturnValue(new Promise(r => (resolve = r)));
     const loading = store().refresh();
     resetAllStores();
@@ -92,6 +92,8 @@ describe("refresh", () => {
     expect(store().status).toBe("idle");
   });
 });
+
+const canSend = (id: string) => useConversationsStore.getState().conversations.find(item => item.id === id)?.canSend;
 
 describe("remove", () => {
   beforeEach(async () => {
@@ -105,7 +107,6 @@ describe("remove", () => {
     await store().remove("1");
     expect(api.removeFriend).toHaveBeenCalledWith("1");
     expect(names()).toEqual(["Bob"]);
-    const canSend = (id: string) => useConversationsStore.getState().conversations.find(item => item.id === id)?.canSend;
     expect(canSend("d1")).toBe(false);
     expect(canSend("d2")).toBe(true);
   });

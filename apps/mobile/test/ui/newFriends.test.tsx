@@ -110,7 +110,7 @@ describe("申请列表", () => {
   });
 
   it("加载中显示转圈；没有申请显示空状态", async () => {
-    let resolve: (value: FriendRequestPage) => void = () => {};
+    let resolve!: (value: FriendRequestPage) => void;
     listFriendRequests.mockReturnValue(new Promise(r => (resolve = r)));
     await render(<NewFriendsScreen />);
     expect(screen.queryByText("还没有好友申请")).toBeNull();
@@ -190,7 +190,7 @@ describe("同意与拒绝", () => {
 
   it("处理中不能重复点击", async () => {
     serve([incoming("alice")], []);
-    let resolve: (value: FriendRequest) => void = () => {};
+    let resolve!: (value: FriendRequest) => void;
     handleFriendRequest.mockReturnValue(new Promise(r => (resolve = r)));
     await render(<NewFriendsScreen />);
     await fireEvent.press(await screen.findByRole("button", { name: "同意 alice" }));

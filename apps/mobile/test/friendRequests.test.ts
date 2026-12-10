@@ -36,8 +36,9 @@ describe("otherOf", () => {
   });
 });
 
+const user = (relation: UserSearchResult["relation"]): UserSearchResult => ({ ...brief("u1"), relation, pendingRequestId: relation === "request_received" ? "r1" : null });
+
 describe("relationOf", () => {
-  const user = (relation: UserSearchResult["relation"]): UserSearchResult => ({ ...brief("u1"), relation, pendingRequestId: relation === "request_received" ? "r1" : null });
   const none = new Set<string>();
 
   it("按服务端关系：好友、已申请、对方申请了我、无关系", () => {

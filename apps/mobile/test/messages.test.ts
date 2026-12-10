@@ -388,12 +388,13 @@ describe("被移出群聊与退出登录", () => {
   });
 });
 
+const photo = (name: string) => ({ kind: "image" as const, uri: `file:///cache/${name}`, name, mimeType: "image/jpeg", size: 1000, width: 400, height: 300 });
+
 describe("图片与文件消息", () => {
   const sendMessage = vi.fn();
   const createUpload = vi.mocked(api.createUpload);
   const uploadToStorage = vi.mocked(api.uploadToStorage);
   const blob = { size: 1000 } as Blob;
-  const photo = (name: string) => ({ kind: "image" as const, uri: `file:///cache/${name}`, name, mimeType: "image/jpeg", size: 1000, width: 400, height: 300 });
   const pdf = { kind: "file" as const, uri: "file:///cache/a.pdf", name: "a.pdf", mimeType: "application/pdf", size: 1000, width: null, height: null };
   const form = { method: "PUT" as const, url: "https://storage.test/put", headers: { "Content-Type": "image/jpeg" } };
 
@@ -457,8 +458,8 @@ describe("图片与文件消息", () => {
 
   it("上传过程中更新进度（只在百分比变化时），上传完成后记下 fileId", async () => {
     await openWith12();
-    let report: (loaded: number, total: number) => void = () => {};
-    let finish: () => void = () => {};
+    let report!: (loaded: number, total: number) => void;
+    let finish!: () => void;
     uploadToStorage.mockImplementation((_form, _file, onProgress) => {
       report = onProgress!;
       return new Promise<void>(resolve => (finish = resolve));
@@ -590,9 +591,9 @@ describe("@提及", () => {
   });
 });
 
-describe("撤回", () => {
-  const recalledOf = (seq: number, by = BOB): Message => ({ ...message(seq), content: "", file: null, mentions: [], recall: { by, at: "2026-01-01T01:00:00Z" } }) as Message;
+const recalledOf = (seq: number, by = BOB): Message => ({ ...message(seq), content: "", file: null, mentions: [], recall: { by, at: "2026-01-01T01:00:00Z" } }) as Message;
 
+describe("撤回", () => {
   it("applyRecall：已加载的同 id 消息整条替换，seq 与其他消息不变；没加载的会话、没加载到的消息不处理", async () => {
     await openWith12();
     store().applyRecall(recalledOf(2));
