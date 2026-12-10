@@ -1,7 +1,6 @@
 // AI 助手，对应 apps/web/src/stores/ai.ts（docs/design/P3-06 第 6 节）：是否启用，以及各会话里正在生成的回复。
 // 流式文字只在内存里，不落库：回复写入后服务端推送普通的 message.created，收到时移除临时气泡。
 // 私聊里的智能体（P3-07）在一轮中会多次调用模型：每次开始时清空文字、保留进度行；停在确认卡片上时，卡片消息到达也移除临时气泡。
-import * as api from "@im-mall/api-client";
 import type { AiReplyRef, Features, Message } from "@im-mall/api-client";
 import { create } from "zustand";
 import { aiCardClientIdPrefix, aiReplyClientId } from "../ai";
@@ -20,8 +19,7 @@ type AiState = {
   assistantId: string | null;
   /** 会话 ID → 正在生成的回复；一个会话同时只显示最新的一轮。 */
   streaming: Record<string, AiStreaming>;
-  /** 读取功能开关（AI 助手是否启用）。每次连上实时连接时调用；拿不到就保持原样，下次再试。 */
-  refreshFeatures: () => Promise<void>;
+  /** 功能开关由 notifications store 在每次连上实时连接时读取后交给这里（与 Web 端相同）。 */
   applyFeatures: (features: Features) => void;
   /** 开始一次模型调用（重试时也会再发）：清空文字；同一轮的进度行保留。 */
   started: (ref: AiReplyRef) => void;
@@ -55,14 +53,6 @@ export const useAiStore = create<AiState>()((set, get) => {
   return {
     assistantId: null,
     streaming: {},
-
-    async refreshFeatures() {
-      try {
-        get().applyFeatures(await api.getFeatures());
-      } catch {
-        // 保持原样，下次连上时再试。
-      }
-    },
 
     applyFeatures(features) {
       set({ assistantId: features.aiAssistant?.userId ?? null });

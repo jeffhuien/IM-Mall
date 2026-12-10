@@ -3,9 +3,7 @@ import type { AiAction, Message } from "@im-mall/api-client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("expo-secure-store", () => ({ getItemAsync: async () => null, setItemAsync: async () => {}, deleteItemAsync: async () => {} }));
-vi.mock("@im-mall/api-client", async importOriginal => ({ ...(await importOriginal<typeof import("@im-mall/api-client")>()), getFeatures: vi.fn() }));
 
-import * as api from "@im-mall/api-client";
 import { aiCardClientIdPrefix, aiReplyClientId, effectiveActionStatus, formatRemaining } from "../src/ai";
 import { resetAllStores } from "../src/platform";
 import { useAiStore } from "../src/stores/ai";
@@ -16,7 +14,6 @@ const botMessage = (clientMessageId: string, conversationId = "c1") => ({ conver
 
 beforeEach(() => {
   resetAllStores();
-  vi.mocked(api.getFeatures).mockReset();
 });
 
 describe("功能开关", () => {
@@ -25,15 +22,6 @@ describe("功能开关", () => {
     expect(store().assistantId).toBe("bot-1");
     store().applyFeatures({ notifications: true, aiAssistant: null });
     expect(store().assistantId).toBeNull();
-  });
-
-  it("refreshFeatures 读取接口；失败时保持原样", async () => {
-    vi.mocked(api.getFeatures).mockResolvedValueOnce({ notifications: true, aiAssistant: { userId: "bot-1" } });
-    await store().refreshFeatures();
-    expect(store().assistantId).toBe("bot-1");
-    vi.mocked(api.getFeatures).mockRejectedValueOnce(new Error("offline"));
-    await store().refreshFeatures();
-    expect(store().assistantId).toBe("bot-1");
   });
 
   it("退出登录后清空", () => {

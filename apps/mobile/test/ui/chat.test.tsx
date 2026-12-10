@@ -7,12 +7,13 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-
 import * as Clipboard from "expo-clipboard";
 import * as DocumentPicker from "expo-document-picker";
 import * as ImagePicker from "expo-image-picker";
-import { Linking, StyleSheet } from "react-native";
+import { FlatList, Linking, StyleSheet } from "react-native";
 import ChatScreen from "../../app/chat/[conversationId]";
 import { resetAllStores } from "../../src/platform";
 import { useAuthStore } from "../../src/stores/auth";
 import { useConversationsStore } from "../../src/stores/conversations";
 import { useMessagesStore } from "../../src/stores/messages";
+import { useNotificationsStore } from "../../src/stores/notifications";
 import { useSocketStore } from "../../src/stores/socket";
 
 const mockBack = jest.fn();
@@ -1216,5 +1217,64 @@ describe("群资料入口与群名", () => {
     getConversation.mockResolvedValue({ ...group({ title: "新群名" }), members: [] } as never);
     await act(async () => useConversationsStore.getState().updated("c1"));
     expect(await screen.findByText("新群名")).toBeTruthy();
+  });
+});
+
+const target = (seq: number) => ({ conversationId: "c1", messageId: `m${seq}`, seq });
+
+describe("从 @ 通知定位到消息", () => {
+  let scrollToIndex: jest.SpyInstance;
+
+  beforeEach(() => {
+    scrollToIndex = jest.spyOn(FlatList.prototype, "scrollToIndex").mockImplementation(() => {});
+  });
+  afterEach(() => scrollToIndex.mockRestore());
+
+  it("消息已加载：滚动到它并高亮，2 秒后取消高亮", async () => {
+    useNotificationsStore.getState().setJumpTarget(target(1));
+    await openChat(group(), [message(1), message(2)]);
+
+    expect(await screen.findByTestId("flash-message")).toBeTruthy();
+    // 倒置列表：下标从最新一条算起，m1 排在 m2 之后。
+    await waitFor(() => expect(scrollToIndex).toHaveBeenCalledWith({ index: 1, viewPosition: 0.5, animated: false }));
+    expect(useNotificationsStore.getState().jumpTarget).toBeNull();
+    await waitFor(() => expect(screen.queryByTestId("flash-message")).toBeNull(), { timeout: 4000 });
+  });
+
+  it("消息更早：向上逐页加载直到出现它", async () => {
+    useConversationsStore.setState({ status: "ready", conversations: [group()] });
+    useNotificationsStore.getState().setJumpTarget(target(1));
+    listMessages.mockImplementation(async (_id, params) => {
+      if (params?.before === 3) return page([message(2)], true);
+      if (params?.before === 2) return page([message(1)], false);
+      return params?.after ? page([]) : page([message(3)], true);
+    });
+    await render(<ChatScreen />);
+
+    expect(await screen.findByTestId("flash-message")).toBeTruthy();
+    expect(listMessages).toHaveBeenCalledWith("c1", { before: 3, limit: 50 });
+    expect(listMessages).toHaveBeenCalledWith("c1", { before: 2, limit: 50 });
+    expect(screen.getByText("消息 1")).toBeTruthy();
+  });
+
+  it("最多向上加载 20 页，之后停在会话里，不高亮", async () => {
+    useConversationsStore.setState({ status: "ready", conversations: [group()] });
+    useNotificationsStore.getState().setJumpTarget(target(1));
+    listMessages.mockImplementation(async (_id, params) => {
+      if (params?.before) return page([message(params.before - 1)], true);
+      return params?.after ? page([]) : page([message(100)], true);
+    });
+    await render(<ChatScreen />);
+
+    await waitFor(() => expect(useNotificationsStore.getState().jumpTarget).toBeNull());
+    expect(listMessages.mock.calls.filter(([, params]) => params?.before)).toHaveLength(20);
+    expect(screen.queryByTestId("flash-message")).toBeNull();
+  });
+
+  it("别的会话的定位目标不处理", async () => {
+    useNotificationsStore.getState().setJumpTarget({ conversationId: "c2", messageId: "m1", seq: 1 });
+    await openChat(group());
+    expect(screen.queryByTestId("flash-message")).toBeNull();
+    expect(scrollToIndex).not.toHaveBeenCalled();
   });
 });

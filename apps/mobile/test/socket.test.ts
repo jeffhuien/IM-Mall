@@ -32,6 +32,7 @@ vi.mock("@im-mall/api-client", async importOriginal => ({
   listConversations: vi.fn(),
   getConversation: vi.fn(),
   getFeatures: vi.fn(),
+  getUnreadNotificationCount: vi.fn(),
   listFriends: vi.fn(),
   pendingRequestCount: vi.fn(),
   getAccessToken: vi.fn(),
@@ -45,6 +46,7 @@ import { useAuthStore } from "../src/stores/auth";
 import { useConversationsStore } from "../src/stores/conversations";
 import { useFriendsStore } from "../src/stores/friends";
 import { useMessagesStore } from "../src/stores/messages";
+import { useNotificationsStore } from "../src/stores/notifications";
 import { useSocketStore } from "../src/stores/socket";
 
 let fake: FakeSocket;
@@ -61,6 +63,7 @@ beforeEach(() => {
   vi.mocked(api.getFeatures)
     .mockReset()
     .mockResolvedValue({ notifications: false, aiAssistant: null } as never);
+  vi.mocked(api.getUnreadNotificationCount).mockReset().mockResolvedValue({ count: 0 });
   vi.mocked(api.refresh)
     .mockReset()
     .mockResolvedValue(undefined as never);
@@ -385,5 +388,36 @@ describe("AI 助手事件", () => {
     fake.fire("connect");
     expect(useAiStore.getState().streaming).toEqual({});
     await vi.waitFor(() => expect(useAiStore.getState().assistantId).toBe("bot-1"));
+  });
+});
+
+describe("通知", () => {
+  const notification = { id: "n1", type: "mention", readAt: null } as never;
+
+  it("每次连上后读取功能开关和未读数（含重连、回到前台）", async () => {
+    vi.mocked(api.getFeatures).mockResolvedValue({ notifications: true, aiAssistant: null });
+    vi.mocked(api.getUnreadNotificationCount).mockResolvedValue({ count: 4 });
+    store().connect();
+    fake.fire("connect");
+    await vi.waitFor(() => expect(useNotificationsStore.getState().unreadCount).toBe(4));
+    expect(useNotificationsStore.getState().enabled).toBe(true);
+
+    vi.mocked(api.getUnreadNotificationCount).mockResolvedValue({ count: 6 });
+    store().appStateChanged("background");
+    store().appStateChanged("active");
+    fake.fire("connect");
+    await vi.waitFor(() => expect(useNotificationsStore.getState().unreadCount).toBe(6));
+  });
+
+  it("notification.created 更新未读数并插到列表顶部；notification.read 同步已读和未读数", () => {
+    useNotificationsStore.setState({ enabled: true, loaded: true, unreadCount: 0, items: [] });
+    store().connect();
+    fake.fire("notification.created", { notification, unreadCount: 1 });
+    expect(useNotificationsStore.getState().unreadCount).toBe(1);
+    expect(useNotificationsStore.getState().items.map(n => n.id)).toEqual(["n1"]);
+
+    fake.fire("notification.read", { ids: ["n1"], unreadCount: 0 });
+    expect(useNotificationsStore.getState().unreadCount).toBe(0);
+    expect(useNotificationsStore.getState().items[0]?.readAt).not.toBeNull();
   });
 });

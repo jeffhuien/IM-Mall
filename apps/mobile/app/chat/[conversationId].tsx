@@ -20,10 +20,13 @@ import { useAuthStore } from "../../src/stores/auth";
 import { useConversationsStore } from "../../src/stores/conversations";
 import { useDraftsStore } from "../../src/stores/drafts";
 import { selectConversationMessages, useMessagesStore } from "../../src/stores/messages";
+import { useNotificationsStore } from "../../src/stores/notifications";
 import { colors } from "../../src/theme";
 
 /** 离底部不到这个距离算“停在底部”。 */
 const AT_BOTTOM_PX = 80;
+/** 从 @ 通知定位消息时最多向上加载的页数（docs/design/P3-04 Q2）。 */
+const JUMP_MAX_PAGES = 20;
 
 export default function ChatScreen() {
   const router = useRouter();
@@ -155,6 +158,52 @@ export default function ChatScreen() {
   useEffect(() => {
     if (unread > 0 && !newBelowNow.current) useConversationsStore.getState().markRead(id);
   }, [id, unread, newBelow]);
+
+  // ---------- 从 @ 通知定位到消息（docs/design/P3-04 Q2） ----------
+  const jumpTarget = useNotificationsStore(state => state.jumpTarget);
+  const jumpPages = useRef(0);
+  /** 刚定位到的消息：高亮 2 秒。 */
+  const [flashId, setFlashId] = useState<string | null>(null);
+  // 离开聊天页时放弃还没完成的定位。
+  useEffect(() => () => useNotificationsStore.getState().setJumpTarget(null), [id]);
+  useEffect(() => {
+    if (jumpTarget?.conversationId !== id || thread.status !== "ready" || thread.loadingBefore) return;
+    const first = thread.messages[0];
+    // 缓存的会话还没补齐到这条消息：等补齐完成。
+    if ((thread.messages.at(-1)?.seq ?? 0) < jumpTarget.seq) return;
+    // 消息更早时向上逐页加载，直到出现它。
+    if (first && first.seq > jumpTarget.seq && thread.hasMoreBefore && jumpPages.current < JUMP_MAX_PAGES) {
+      jumpPages.current++;
+      useMessagesStore
+        .getState()
+        .loadOlder(id)
+        .catch(error => {
+          setOlderError(describeError(error));
+          useNotificationsStore.getState().setJumpTarget(null);
+        });
+      return;
+    }
+    jumpPages.current = 0;
+    useNotificationsStore.getState().setJumpTarget(null);
+    if (thread.messages.some(m => m.id === jumpTarget.messageId)) setFlashId(jumpTarget.messageId);
+  }, [id, jumpTarget, thread]);
+
+  // 等这条消息渲染进列表后滚动过去（打开会话时的滚到底部已经完成）。
+  useEffect(() => {
+    if (!flashId) return;
+    const frame = requestAnimationFrame(() => scrollToMessage(flashId));
+    const timer = setTimeout(() => setFlashId(null), 2000);
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(timer);
+    };
+  }, [flashId]);
+
+  function scrollToMessage(messageId: string) {
+    // 倒置列表的下标从最新一条算起。
+    const index = rows.toReversed().findIndex(row => row.key === messageId);
+    if (index >= 0) list.current?.scrollToIndex({ index, viewPosition: 0.5, animated: false });
+  }
 
   function loadOlder() {
     setOlderError("");
@@ -322,6 +371,7 @@ export default function ChatScreen() {
               row={item}
               group={isGroup}
               myId={myId}
+              flash={item.key === flashId}
               onLongPress={openMenu}
               onRetry={cid => useMessagesStore.getState().retry(id, cid)}
               onDiscard={cid => useMessagesStore.getState().discard(id, cid)}
@@ -329,6 +379,11 @@ export default function ChatScreen() {
           )}
           // 倒置列表的“头部”在最底部：正在生成的 AI 回复显示在最新一条消息之后。
           ListHeaderComponent={aiStreaming ? <AiStreamingBubble streaming={aiStreaming} group={isGroup} /> : undefined}
+          // 目标消息还没渲染过时 scrollToIndex 会失败：先按平均高度滚过去，渲染出来后再对准。
+          onScrollToIndexFailed={({ index, averageItemLength }) => {
+            list.current?.scrollToOffset({ offset: averageItemLength * index, animated: false });
+            setTimeout(() => list.current?.scrollToIndex({ index, viewPosition: 0.5, animated: false }), 100);
+          }}
           onEndReached={loadOlder}
           onEndReachedThreshold={0.5}
           onScroll={event => {

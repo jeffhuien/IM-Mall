@@ -11,6 +11,8 @@ type Props = {
   /** 群聊里别人发的消息显示发送者的名字和头像。 */
   group: boolean;
   myId: string;
+  /** 刚从通知定位到这条消息：短暂高亮。 */
+  flash?: boolean;
   /** 长按一条已发送的消息：打开操作菜单。 */
   onLongPress: (message: Message) => void;
   onRetry: (clientMessageId: string) => void;
@@ -18,7 +20,7 @@ type Props = {
 };
 
 /** 消息列表中的一行：日期分隔、撤回提示，或一条消息气泡（自己的靠右，别人的靠左）。文字按纯文本显示，图片、文件见 FileMessage。 */
-export function MessageRow({ row, group, myId, onLongPress, onRetry, onDiscard }: Props) {
+export function MessageRow({ row, group, myId, flash, onLongPress, onRetry, onDiscard }: Props) {
   if (row.kind === "day") return <Text style={styles.system}>{row.label}</Text>;
   if (row.kind === "recalled") return <Text style={styles.system}>{row.text}</Text>;
 
@@ -27,7 +29,7 @@ export function MessageRow({ row, group, myId, onLongPress, onRetry, onDiscard }
   const message = row.message;
   const longPress = message ? () => onLongPress(message) : undefined;
   return (
-    <View style={[styles.line, row.mine && styles.lineMine]}>
+    <View style={[styles.line, row.mine && styles.lineMine, flash && styles.flash]} testID={flash ? "flash-message" : undefined}>
       {showSender && <Avatar name={row.senderName} url={row.avatarUrl} size={36} />}
       <View style={[styles.column, row.mine && styles.columnMine]}>
         {showSender && (
@@ -80,6 +82,7 @@ const styles = StyleSheet.create({
   system: { alignSelf: "center", marginVertical: 8, fontSize: 12, color: colors.muted },
   line: { flexDirection: "row", alignItems: "flex-start", gap: 8, marginVertical: 6, paddingHorizontal: 12 },
   lineMine: { justifyContent: "flex-end" },
+  flash: { backgroundColor: colors.primaryLight },
   column: { maxWidth: "75%", alignItems: "flex-start" },
   columnMine: { alignItems: "flex-end" },
   sender: { marginBottom: 2, fontSize: 12, color: colors.muted },
