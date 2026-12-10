@@ -169,32 +169,40 @@ infra/local/mysql-init/    容器首次初始化时执行的 SQL（创建测试�
    - 模拟器或 USB 连接的手机：`adb reverse tcp:3000 tcp:3000`，设置 `EXPO_PUBLIC_MALL_URL=http://127.0.0.1:3000`，商城配置与 Web 端调试相同。
    - 局域网：设置 `EXPO_PUBLIC_MALL_URL=http://<电脑局域网 IP>:3000`，并把 `apps/mksaas/.env` 的 `NEXT_PUBLIC_BASE_URL` 改成同一个地址（商城页面用它请求自己的接口）。
 
-4. 检查：`pnpm check`（含 `@im-mall/mobile` 的 oxlint、tsc、vitest；移动端没有 `build`，CI 不构建 APK）、`pnpm fmt:check`。
+4. 检查：`pnpm check`（含 `@im-mall/mobile` 的 oxlint、tsc、vitest；移动端没有 `build`，`ci.yml` 不构建 APK）、`pnpm fmt:check`。
 
-5. 构建 APK（用 EAS 云端构建，需要 Expo 账号；配置在 `apps/mobile/eas.json` 的 `preview`，连接线上后端 https://im.512800.xyz，商城线上未启用，所以没有设置 `EXPO_PUBLIC_MALL_URL`；启用后加到同一处的 `env`）。APK 只包含 arm64-v8a（近几年的手机都是），32 位老手机、不支持 ARM 转译的电脑模拟器装不了：
-
-   ~~~bash
-   npm install -g eas-cli     # 第一次
-   eas login                  # 第一次
-   git switch main && git pull && pnpm install
-   cd apps/mobile && eas build -p android --profile preview
-   ~~~
-
-   第一次构建会问是否生成 Android 签名密钥，选是，由 EAS 生成并托管（以后的版本要用同一个密钥，手机上才能覆盖安装）。免费额度排队可能较慢。构建完成后打开终端给出的链接下载 APK，改名为 `IM-Mall-v0.1.0.apk`。
-
-6. 发布到 GitHub Release（仓库根目录）。tag 用 `mobile-vX.Y.Z`，不会触发部署（`v*`）和桌面端构建（`desktop-v*`）：
+5. 发布 APK：推送 `mobile-vX.Y.Z` tag（与部署用的 `v*`、桌面端的 `desktop-v*` 分开），[mobile-release.yml](.github/workflows/mobile-release.yml) 在 GitHub Actions 上分别构建两个包，都成功后创建 GitHub Release：
 
    ~~~bash
-   git tag mobile-v0.1.0 && git push origin mobile-v0.1.0     # 打在构建所用的提交上
-   gh release create mobile-v0.1.0 <下载目录>/IM-Mall-v0.1.0.apk --verify-tag --latest=false \
-     --title "IM Mall Android 0.1.0" --notes "连接线上后端 https://im.512800.xyz。安装时需要允许“安装未知来源应用”。"
+   git tag mobile-v0.1.0 && git push origin mobile-v0.1.0     # X.Y.Z 必须等于 app.config.ts 的 version，否则构建失败
    ~~~
 
-   - `--latest=false` 不能省：Web 登录页的桌面端“下载安装包”指向 `releases/latest`，移动端版本一旦成为 latest，那个链接就找不到桌面端安装包了。在网页上发布时，取消勾选 “Set as the latest release”。
-   - 标题要带 `Android`：登录页的“Android 版下载”按它筛选 Release。
+   | 文件 | 架构 |
+   |---|---|
+   | `im-mall-0.1.0-arm64-v8a.apk` | 64 位，近几年的手机 |
+   | `im-mall-0.1.0-armeabi-v7a.apk` | 32 位老手机 |
+
+   - 连接线上后端 https://im.512800.xyz（写在工作流的 env 里）；商城线上未启用，没有设置 `EXPO_PUBLIC_MALL_URL`，启用后加到同一处。
+   - Release 标题是 `IM Mall Android X.Y.Z`（登录页的“Android 版下载”按 Android 筛选），并且不标记为 latest（登录页的桌面端下载链接指向 `releases/latest`）。
+   - Actions 页面手动运行（Run workflow）只上传构建产物，不发布；没有配置签名 secrets 时用 debug 签名，只能用来试装。
    - 仓库是私有的，只有能访问仓库的 GitHub 账号能打开下载页（桌面端下载链接相同）。
 
-   发新版本：先改 `apps/mobile/app.config.ts` 的 `version`，并把 `android.versionCode` 加 1，合并后重复第 5、6 步。真机验收按 [P7 真机验收清单](docs/PRD/P7-真机验收清单.md)。
+   发新版本：先改 `apps/mobile/app.config.ts` 的 `version`，并把 `android.versionCode` 加 1，合并到 main 后打 tag。真机验收按 [P7 真机验收清单](docs/PRD/P7-真机验收清单.md)。
+
+6. 签名密钥（第一次）：手机上要能覆盖安装，所有版本必须用同一个 keystore。用 EAS 已经生成并托管的那份，放进仓库的 Actions secrets：
+
+   ~~~bash
+   cd apps/mobile
+   eas credentials -p android     # 选 preview → Keystore → Download existing keystore，得到 .jks 文件，终端会显示密码与别名
+   gh secret set ANDROID_KEYSTORE_BASE64 < <(base64 -w0 <下载的文件>.jks)
+   gh secret set ANDROID_KEYSTORE_PASSWORD   # 按提示粘贴
+   gh secret set ANDROID_KEY_ALIAS
+   gh secret set ANDROID_KEY_PASSWORD
+   ~~~
+
+   keystore 文件和密码不要提交进仓库。没有装过 EAS 构建的 APK 时也可以用 `keytool -genkeypair -v -keystore release.jks -keyalg RSA -keysize 2048 -validity 10000 -alias im-mall` 新建一份，但之后就不能再换。构建日志的“校验签名”一步会打印证书 SHA-256，可以和 `eas credentials` 显示的指纹核对。
+
+7. 备用：EAS 云端构建（需要 Expo 账号，免费档排队慢，只含 arm64-v8a）：`cd apps/mobile && eas build -p android --profile preview`，配置在 `apps/mobile/eas.json`。产物要手动改名后用 `gh release create ... --latest=false` 上传。
 
 ### 演示账号
 

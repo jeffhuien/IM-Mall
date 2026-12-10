@@ -19,7 +19,7 @@ export const mallUrl: string | null = configuredMallUrl.trim().replace(/\/+$/, "
 export const desktopDownloadUrl: string | null = "https://github.com/jeffhuien/IM-Mall/releases/latest";
 
 /**
- * Android 安装包（APK）的下载页：GitHub Release 中标题带 Android 的版本，手动发布（README“移动端”），登录页显示链接。
+ * Android 安装包（APK）的下载页：GitHub Release 中标题带 Android 的版本（由 .github/workflows/mobile-release.yml 构建并发布），登录页显示链接。
  * 移动端的 Release 不能标记为 latest，否则上面的桌面端下载页会指向它。
  */
 export const mobileDownloadUrl = "https://github.com/jeffhuien/IM-Mall/releases?q=Android&expanded=true";
