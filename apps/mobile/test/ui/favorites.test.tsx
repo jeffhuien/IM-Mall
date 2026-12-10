@@ -26,6 +26,11 @@ jest.mock("@im-mall/api-client", () => ({
   getFavorite: jest.fn(),
   markFavoriteUsed: jest.fn(),
   deleteFavorites: jest.fn(),
+  createFavoriteTag: jest.fn(),
+  deleteFavoriteTag: jest.fn(),
+  setFavoriteTag: jest.fn(),
+  createNote: jest.fn(),
+  updateNote: jest.fn(),
 }));
 
 const listFavorites = jest.mocked(api.listFavorites);
@@ -33,6 +38,11 @@ const getFavoriteSummary = jest.mocked(api.getFavoriteSummary);
 const getFavorite = jest.mocked(api.getFavorite);
 const markFavoriteUsed = jest.mocked(api.markFavoriteUsed);
 const deleteFavorites = jest.mocked(api.deleteFavorites);
+const createFavoriteTag = jest.mocked(api.createFavoriteTag);
+const deleteFavoriteTag = jest.mocked(api.deleteFavoriteTag);
+const setFavoriteTag = jest.mocked(api.setFavoriteTag);
+const createNote = jest.mocked(api.createNote);
+const updateNote = jest.mocked(api.updateNote);
 const setClipboard = jest.mocked(Clipboard.setStringAsync);
 const openURL = jest.spyOn(Linking, "openURL");
 
@@ -73,8 +83,8 @@ const summary = {
   quotaBytes: 0,
   countLimit: 5000,
 };
-/** 列表参数：默认是“全部”、无关键词的第一页。 */
-const params = (extra: object = {}) => ({ type: undefined, q: undefined, cursor: null, limit: 20, ...extra });
+/** 列表参数：默认是“全部”、无标签、无关键词的第一页。 */
+const params = (extra: object = {}) => ({ type: undefined, tagId: undefined, q: undefined, cursor: null, limit: 20, ...extra });
 
 beforeEach(() => {
   mockFocusEffects.clear();
@@ -83,6 +93,11 @@ beforeEach(() => {
   getFavorite.mockReset().mockImplementation(async id => all.find(item => item.id === id)!);
   markFavoriteUsed.mockReset().mockResolvedValue(undefined);
   deleteFavorites.mockReset().mockImplementation(async ids => ids.length);
+  createFavoriteTag.mockReset();
+  deleteFavoriteTag.mockReset().mockResolvedValue(undefined);
+  setFavoriteTag.mockReset().mockImplementation(async ids => ids.length);
+  createNote.mockReset().mockResolvedValue(note);
+  updateNote.mockReset();
   setClipboard.mockReset().mockResolvedValue(true);
   openURL.mockReset().mockResolvedValue(undefined);
 });
@@ -303,12 +318,13 @@ describe("原消息已撤回", () => {
     expect(openURL).not.toHaveBeenCalled();
   });
 
-  it("图片撤回后列表没有缩略图，长按菜单只有“删除”", async () => {
+  it("图片撤回后列表没有缩略图，长按菜单只能改标签和删除", async () => {
     listFavorites.mockResolvedValue(page([{ ...image, title: "", file: null, recalled: true }]));
     await render(<FavoritesTab />);
     await fireEvent(await screen.findByText("原消息已撤回"), "longPress");
     expect(screen.queryByTestId("favorite-thumbnail")).toBeNull();
     expect(screen.queryByRole("button", { name: "复制" })).toBeNull();
+    expect(screen.getByRole("button", { name: "设置标签" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "删除" })).toBeTruthy();
   });
 });
@@ -411,5 +427,309 @@ describe("删除收藏", () => {
     await press("删除");
     expect(await screen.findByText("无法连接服务器，请稍后重试")).toBeTruthy();
     expect(screen.getByText("周六八点出发")).toBeTruthy();
+  });
+});
+
+/** 假的服务端：收藏的标签和各标签的数量随 setFavoriteTag、createFavoriteTag、deleteFavoriteTag 变化。 */
+function fakeTagServer(rows: Favorite[], names: string[] = []) {
+  const createdAt = new Date(2020, 0, 1).toISOString();
+  let tags = names.map(name => ({ id: `tag-${name}`, name, createdAt }));
+  let stored = rows;
+  const find = (id: string) => stored.find(item => item.id === id)!;
+  listFavorites.mockImplementation(async query => page(stored.filter(item => !query?.tagId || item.tag?.id === query.tagId)));
+  getFavorite.mockImplementation(async id => find(id));
+  getFavoriteSummary.mockImplementation(async () => ({
+    ...summary,
+    tags: tags.map(({ id, name }) => ({ id, name, count: stored.filter(item => item.tag?.id === id).length })),
+  }));
+  createFavoriteTag.mockImplementation(async name => {
+    const tag = { id: `tag-${name}`, name, createdAt };
+    tags = [...tags, tag];
+    return tag;
+  });
+  setFavoriteTag.mockImplementation(async (ids, tagId) => {
+    const tag = tags.find(item => item.id === tagId) ?? null;
+    stored = stored.map(item => (ids.includes(item.id) ? { ...item, tag } : item));
+    return ids.length;
+  });
+  deleteFavoriteTag.mockImplementation(async tagId => {
+    tags = tags.filter(tag => tag.id !== tagId);
+    stored = stored.map(item => (item.tag?.id === tagId ? { ...item, tag: null } : item));
+  });
+  return {
+    tagged: (item: Favorite, name: string): Favorite => ({ ...item, tag: { id: `tag-${name}`, name, createdAt } }),
+    seed: (next: Favorite[]) => (stored = next),
+  };
+}
+const tab = (name: string) => screen.getByRole("tab", { name });
+const type = (label: string, value: string) => fireEvent.changeText(screen.getByLabelText(label), value);
+const longPress = async (content: string) => fireEvent(await screen.findByText(content), "longPress");
+
+describe("设置标签", () => {
+  it("输入新名字：先创建标签再设置到收藏；列表显示标签，筛选栏显示数量", async () => {
+    fakeTagServer([text, link]);
+    await render(<FavoritesTab />);
+    await longPress("周六八点出发");
+    await press("设置标签");
+    expect(screen.getByText("用标签整理收藏，方便查找")).toBeTruthy();
+    await type("标签名称", " 出行 ");
+    await press("保存");
+
+    expect(createFavoriteTag).toHaveBeenCalledWith("出行");
+    expect(setFavoriteTag).toHaveBeenCalledWith(["t"], "tag-出行");
+    expect(await screen.findByText("标签已更新")).toBeTruthy();
+    expect(screen.getByText("#出行")).toBeTruthy();
+    expect(await screen.findByRole("tab", { name: "#出行 1" })).toBeTruthy();
+    expect(screen.queryByText("设置标签")).toBeNull();
+  });
+
+  it("已有同名标签（不区分大小写）直接使用，不重复创建", async () => {
+    fakeTagServer([text], ["Trip"]);
+    await render(<FavoritesTab />);
+    await longPress("周六八点出发");
+    await press("设置标签");
+    await type("标签名称", "trip");
+    await press("保存");
+    expect(setFavoriteTag).toHaveBeenCalledWith(["t"], "tag-Trip");
+    expect(createFavoriteTag).not.toHaveBeenCalled();
+  });
+
+  it("详情：点已有标签设置，更换时带出当前标签，“清除”后变为无标签", async () => {
+    fakeTagServer([text], ["出行", "工作"]);
+    await render(<FavoritesTab />);
+    await open("标题 t");
+    expect(screen.getByText("标签：无")).toBeTruthy();
+    await press("添加标签");
+    await press("选择标签 工作");
+    await press("保存");
+    expect(setFavoriteTag).toHaveBeenLastCalledWith(["t"], "tag-工作");
+    expect(await screen.findByText("标签：#工作")).toBeTruthy();
+
+    await press("更换标签");
+    expect(screen.getByLabelText("标签名称").props.value).toBe("工作");
+    await press("取消");
+
+    await press("清除标签");
+    expect(setFavoriteTag).toHaveBeenLastCalledWith(["t"], null);
+    expect(await screen.findByText("标签：无")).toBeTruthy();
+    expect(await screen.findByRole("tab", { name: "#工作 0" })).toBeTruthy();
+  });
+
+  it("名称不合法时显示服务端原因，弹窗保持打开", async () => {
+    createFavoriteTag.mockRejectedValue(new ApiError(422, ErrorCode.VALIDATION_FAILED, "参数错误", { fields: [{ msg: "标签名最多 20 个字符" }] }, ""));
+    await render(<FavoritesTab />);
+    await longPress("周六八点出发");
+    await press("设置标签");
+    await type("标签名称", "很长".repeat(11));
+    await press("保存");
+    expect(await screen.findByText("标签名最多 20 个字符")).toBeTruthy();
+    expect(screen.getByLabelText("标签名称")).toBeTruthy();
+    expect(setFavoriteTag).not.toHaveBeenCalled();
+  });
+
+  it("标签已创建但设置失败：再点“保存”直接使用它", async () => {
+    fakeTagServer([text]);
+    setFavoriteTag.mockRejectedValueOnce(new Error("offline"));
+    await render(<FavoritesTab />);
+    await longPress("周六八点出发");
+    await press("设置标签");
+    await type("标签名称", "出行");
+    await press("保存");
+    expect(await screen.findByText("无法连接服务器，请稍后重试")).toBeTruthy();
+    await press("保存");
+    expect(await screen.findByText("标签已更新")).toBeTruthy();
+    expect(createFavoriteTag).toHaveBeenCalledTimes(1);
+  });
+
+  it("清除标签失败时显示原因", async () => {
+    const server = fakeTagServer([], ["出行"]);
+    server.seed([server.tagged(text, "出行")]);
+    setFavoriteTag.mockRejectedValue(new Error("offline"));
+    await render(<FavoritesTab />);
+    await open("标题 t");
+    await press("清除标签");
+    expect(await screen.findByText("无法连接服务器，请稍后重试")).toBeTruthy();
+    expect(screen.getByText("标签：#出行")).toBeTruthy();
+  });
+
+  it("多选 3 条批量设置标签，完成后退出多选", async () => {
+    fakeTagServer([text, link, doc, note], ["出行"]);
+    await render(<FavoritesTab />);
+    await screen.findByText("周六八点出发");
+    await press("多选");
+    expect(screen.getByRole("button", { name: "设置标签" }).props.accessibilityState).toMatchObject({ disabled: true });
+    for (const title of ["标题 t", "路线.pdf", "装备清单"]) await fireEvent.press(screen.getByRole("checkbox", { name: `选择收藏：${title}` }));
+    await press("设置标签");
+    expect(screen.getByText("将覆盖选中 3 项收藏的标签")).toBeTruthy();
+    expect(screen.getByLabelText("标签名称").props.value).toBe("");
+    await press("选择标签 出行");
+    await press("保存");
+
+    expect(setFavoriteTag).toHaveBeenCalledWith(["t", "f", "n"], "tag-出行");
+    expect(await screen.findByText("标签已更新")).toBeTruthy();
+    expect(screen.getAllByText("#出行")).toHaveLength(3);
+    expect(await screen.findByRole("tab", { name: "#出行 3" })).toBeTruthy();
+    expect(screen.queryByText("已选 3 项")).toBeNull();
+  });
+});
+
+/** 两条“出行”、一条“工作”、一条无标签。 */
+async function renderTagged() {
+  const server = fakeTagServer([], ["出行", "工作"]);
+  server.seed([server.tagged(text, "出行"), server.tagged(link, "出行"), server.tagged(doc, "工作"), note]);
+  await render(<FavoritesTab />);
+  await screen.findByRole("tab", { name: "#出行 2" });
+}
+
+describe("按标签筛选与删除标签", () => {
+  it("点标签按 tagId 请求，只显示带这个标签的收藏；点分类取消标签筛选", async () => {
+    await renderTagged();
+    expect(tab("#工作 1")).toBeTruthy();
+    await fireEvent.press(tab("#出行 2"));
+    expect(listFavorites).toHaveBeenLastCalledWith(params({ tagId: "tag-出行" }));
+    await waitFor(() => expect(screen.queryByText("装备清单")).toBeNull());
+    expect(screen.getByText("周六八点出发")).toBeTruthy();
+    expect(screen.queryByText("路线.pdf")).toBeNull();
+    expect(tab("#出行 2").props.accessibilityState).toEqual({ selected: true });
+    expect(tab("全部 6").props.accessibilityState).toEqual({ selected: false });
+
+    await fireEvent.press(tab("全部 6"));
+    expect(listFavorites).toHaveBeenLastCalledWith(params());
+    expect(await screen.findByText("装备清单")).toBeTruthy();
+  });
+
+  it("筛选中清除标签：这条收藏从结果中消失，详情仍然开着", async () => {
+    await renderTagged();
+    await fireEvent.press(tab("#出行 2"));
+    await open("标题 t");
+    await press("清除标签");
+    expect(await screen.findByText("标签：无")).toBeTruthy();
+    await press("返回");
+    expect(screen.queryByRole("button", { name: "查看收藏：标题 t" })).toBeNull();
+    expect(screen.getByRole("button", { name: "查看收藏：example.com/a" })).toBeTruthy();
+    expect(await screen.findByRole("tab", { name: "#出行 1" })).toBeTruthy();
+  });
+
+  it("删除标签：二次确认后调用接口，原来带它的收藏变为无标签，回到“全部”", async () => {
+    await renderTagged();
+    await fireEvent.press(tab("#出行 2"));
+    await screen.findByText("周六八点出发");
+    await fireEvent(tab("#出行 2"), "longPress");
+    expect(screen.getByText("删除标签“出行”？用到它的收藏变为无标签。")).toBeTruthy();
+    await press("取消");
+    expect(deleteFavoriteTag).not.toHaveBeenCalled();
+
+    await fireEvent(tab("#出行 2"), "longPress");
+    await press("删除");
+    expect(deleteFavoriteTag).toHaveBeenCalledWith("tag-出行");
+    expect(await screen.findByText("标签已删除")).toBeTruthy();
+    expect(listFavorites).toHaveBeenLastCalledWith(params());
+    expect(await screen.findByText("装备清单")).toBeTruthy();
+    expect(screen.getByText("周六八点出发")).toBeTruthy();
+    expect(screen.queryByText("#出行")).toBeNull();
+    expect(screen.queryByRole("tab", { name: /#出行/ })).toBeNull();
+    expect(screen.getByText("#工作")).toBeTruthy();
+  });
+
+  it("删除标签失败时保留标签并显示原因", async () => {
+    await renderTagged();
+    deleteFavoriteTag.mockRejectedValue(new Error("offline"));
+    await fireEvent(tab("#工作 1"), "longPress");
+    await press("删除");
+    expect(await screen.findByText("无法连接服务器，请稍后重试")).toBeTruthy();
+    expect(tab("#工作 1")).toBeTruthy();
+  });
+});
+
+describe("笔记", () => {
+  it("正文为空或只有空白时不能保存", async () => {
+    await render(<FavoritesTab />);
+    await screen.findByText("周六八点出发");
+    await press("新建笔记");
+    await type("笔记标题", "只有标题");
+    await press("保存");
+    expect(screen.getByText("请输入笔记正文")).toBeTruthy();
+    await type("笔记正文", "  \n ");
+    await press("保存");
+    expect(screen.getByText("请输入笔记正文")).toBeTruthy();
+    expect(createNote).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("笔记正文").props.maxLength).toBe(2000);
+    expect(screen.getByLabelText("笔记标题").props.maxLength).toBe(40);
+  });
+
+  it("新建笔记：不填标题传 null，正文原样提交，然后重新加载列表", async () => {
+    await render(<FavoritesTab />);
+    await screen.findByText("周六八点出发");
+    await press("新建笔记");
+    await type("笔记正文", "第一行\n第二行");
+    await press("保存");
+    expect(createNote).toHaveBeenCalledWith({ title: null, content: "第一行\n第二行", tagId: null });
+    expect(await screen.findByText("笔记已创建")).toBeTruthy();
+    expect(screen.queryByLabelText("笔记正文")).toBeNull();
+    expect(listFavorites).toHaveBeenCalledTimes(2);
+    expect(getFavoriteSummary).toHaveBeenCalledTimes(2);
+  });
+
+  it("按标签筛选时新建，默认带上这个标签", async () => {
+    fakeTagServer([], ["出行"]);
+    await render(<FavoritesTab />);
+    await fireEvent.press(await screen.findByRole("tab", { name: "#出行 0" }));
+    // 空列表里的按钮也能新建。
+    await fireEvent.press(await screen.findByRole("button", { name: "新建一条笔记" }));
+    expect(screen.getByLabelText("标签名称").props.value).toBe("出行");
+    await type("笔记标题", " 清单 ");
+    await type("笔记正文", "帽子");
+    await press("保存");
+    expect(createNote).toHaveBeenCalledWith({ title: "清单", content: "帽子", tagId: "tag-出行" });
+  });
+
+  it("编辑笔记：带出原内容，保存后详情和列表显示新内容", async () => {
+    updateNote.mockResolvedValue({ ...note, title: "新清单", content: "水、帽子、帐篷" });
+    await render(<FavoritesTab />);
+    await open("装备清单");
+    await press("编辑笔记");
+    expect(screen.getByLabelText("笔记标题").props.value).toBe("装备清单");
+    expect(screen.getByLabelText("笔记正文").props.value).toBe("水、帽子");
+    await type("笔记标题", "新清单");
+    await type("笔记正文", "水、帽子、帐篷");
+    await press("保存");
+
+    expect(updateNote).toHaveBeenCalledWith("n", { title: "新清单", content: "水、帽子、帐篷" });
+    expect(setFavoriteTag).not.toHaveBeenCalled();
+    expect(await screen.findByText("笔记已保存")).toBeTruthy();
+    // 详情和下面的列表各一处。
+    expect(screen.getAllByText("水、帽子、帐篷")).toHaveLength(2);
+    await press("返回");
+    expect(screen.getByRole("button", { name: "查看收藏：新清单" })).toBeTruthy();
+  });
+
+  it("编辑时改了标签：保存内容后再设置标签", async () => {
+    fakeTagServer([note], ["出行"]);
+    updateNote.mockResolvedValue(note);
+    await render(<FavoritesTab />);
+    await longPress("装备清单");
+    await press("编辑笔记");
+    await press("选择标签 出行");
+    await press("保存");
+    expect(updateNote).toHaveBeenCalledWith("n", { title: "装备清单", content: "水、帽子" });
+    expect(setFavoriteTag).toHaveBeenCalledWith(["n"], "tag-出行");
+    expect(await screen.findByText("#出行")).toBeTruthy();
+  });
+
+  it("保存失败：显示原因，保留已输入的内容", async () => {
+    createNote.mockRejectedValue(new ApiError(409, ErrorCode.CONFLICT, "收藏数量已达上限", null, ""));
+    await render(<FavoritesTab />);
+    await screen.findByText("周六八点出发");
+    await press("新建笔记");
+    await type("笔记正文", "帽子");
+    await press("保存");
+    expect(await screen.findByText("收藏数量已达上限")).toBeTruthy();
+    expect(screen.getByLabelText("笔记正文").props.value).toBe("帽子");
+  });
+
+  it("只有笔记可以编辑", async () => {
+    await render(<FavoritesTab />);
+    await open("标题 t");
+    expect(screen.queryByRole("button", { name: "编辑笔记" })).toBeNull();
   });
 });

@@ -1,7 +1,7 @@
-// 收藏详情（全屏弹层），对应 apps/web/src/pages/favorites.vue 的详情面板：查看内容、复制、打开链接和文件、看原图、删除。
+// 收藏详情（全屏弹层），对应 apps/web/src/pages/favorites.vue 的详情面板：查看内容、复制、打开链接和文件、看原图、编辑笔记、标签、删除。
 import { ApiError, ErrorCode, type Favorite, getFavorite, markFavoriteUsed } from "@im-mall/api-client";
 import * as Clipboard from "expo-clipboard";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { Image, Linking, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { formatFileSize } from "../attachments";
@@ -49,10 +49,16 @@ type Props = {
   onGone: () => void;
   /** 已二次确认。 */
   onDelete: () => void;
+  onEditNote: () => void;
+  /** 添加或更换标签。 */
+  onEditTag: () => void;
+  onClearTag: () => void;
   onClose: () => void;
+  /** 盖在详情上面的弹窗。 */
+  children?: ReactNode;
 };
 
-export function FavoriteDetail({ item, notice, onNotice, onLoaded, onGone, onDelete, onClose }: Props) {
+export function FavoriteDetail({ item, notice, onNotice, onLoaded, onGone, onDelete, onEditNote, onEditTag, onClearTag, onClose, children }: Props) {
   const [viewing, setViewing] = useState(false);
   const [confirming, setConfirming] = useState(false);
   /** 加载失败的图片地址：刷新出新地址后会重新尝试。 */
@@ -160,11 +166,23 @@ export function FavoriteDetail({ item, notice, onNotice, onLoaded, onGone, onDel
             <View style={styles.actions}>
               {item.type === "file" && item.file?.url ? action("下载", () => void openFile()) : null}
               {link && action("打开链接", () => openUrl(link, "无法打开链接"))}
+              {item.type === "note" && action("编辑笔记", onEditNote)}
               {canCopy(item) && action("复制", () => void copyFavorite(item).then(onNotice))}
             </View>
           )}
           <Text style={styles.muted}>来源：{item.source}</Text>
           <Text style={styles.muted}>收藏于：{savedAtOf(item)}</Text>
+          <View style={styles.tagRow}>
+            <Text style={styles.muted}>标签：{item.tag ? `#${item.tag.name}` : "无"}</Text>
+            <Pressable onPress={onEditTag} hitSlop={8} accessibilityRole="button" accessibilityLabel={item.tag ? "更换标签" : "添加标签"}>
+              <Text style={styles.link}>{item.tag ? "更换" : "添加标签"}</Text>
+            </Pressable>
+            {item.tag && (
+              <Pressable onPress={onClearTag} hitSlop={8} accessibilityRole="button" accessibilityLabel="清除标签">
+                <Text style={styles.link}>清除</Text>
+              </Pressable>
+            )}
+          </View>
           <Pressable onPress={() => setConfirming(true)} accessibilityRole="button" accessibilityLabel="删除收藏">
             <Text style={styles.delete}>删除收藏</Text>
           </Pressable>
@@ -180,6 +198,7 @@ export function FavoriteDetail({ item, notice, onNotice, onLoaded, onGone, onDel
             onCancel={() => setConfirming(false)}
           />
         )}
+        {children}
       </SafeAreaView>
     </Modal>
   );
@@ -199,6 +218,8 @@ const styles = StyleSheet.create({
   content: { fontSize: 15, lineHeight: 22, color: colors.text },
   muted: { fontSize: 13, color: colors.muted },
   image: { width: "100%", height: 280 },
+  tagRow: { flexDirection: "row", alignItems: "center", gap: 16 },
+  link: { fontSize: 13, color: colors.primary },
   actions: { flexDirection: "row", gap: 12 },
   action: { borderRadius: 8, backgroundColor: colors.primary, paddingHorizontal: 20, paddingVertical: 10 },
   actionText: { fontSize: 15, fontWeight: "600", color: "#ffffff" },
