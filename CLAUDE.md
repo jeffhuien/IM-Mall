@@ -39,6 +39,11 @@ IM + MKSaas 演示项目：FastAPI 主站（MySQL）+ Vue Web + 独立商城 MKS
 
 - 只有开发新模块时才新建分支；文档修改、小修复、已有模块的调整直接在 `main` 上编辑和提交。
 
+## 前端与移动端的检查（web、desktop、mobile、api-client）
+
+- 提交前执行 `pnpm fmt:check && pnpm check --force`。`pnpm check` 不含格式检查；不加 `--force` 时，turbo 可能回放其他工作目录的缓存，本地显示通过而 CI 失败。
+- 推送或合并到 `main` 后确认这次提交的 CI 结果（`gh run list --branch main`，要等到 `completed success`）；失败就先修复，不要在红的 `main` 上继续合并。
+
 ## 本地依赖与命令
 
 - 端口：MySQL 3306（库 `im_mall`，测试库 `im_mall_test`）、PostgreSQL 5432（商城库也叫 `im_mall`）、Redis 6379（测试用 15 号库）、API 8000、商城 3000、Web 5173。
