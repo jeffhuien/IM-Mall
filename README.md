@@ -152,6 +152,8 @@ infra/local/mysql-init/    容器首次初始化时执行的 SQL（创建测试�
 
    用手机上的 Expo Go 扫码，或在已装好 Android 模拟器时按 `a` 打开。默认连线上后端 https://im.512800.xyz。以后用到 Expo Go 不带的原生模块时，改用开发构建（`pnpm --filter @im-mall/mobile exec expo run:android`）。
 
+   看接口请求：Expo Go 里 DevTools 的 Network 面板可能提示不可用（应用里注册了多个 React Native host）。开发模式下每个接口请求都会打印到 Console 和启动终端，以 `[api]` 开头；登录、验证码、上传等接口只打印状态码。
+
 2. 连本机后端：手机和电脑在同一个局域网，后端要监听所有网卡，并把 `EXPO_PUBLIC_API_URL` 指向电脑的局域网 IP（模拟器里访问电脑用 `http://10.0.2.2:8000`）：
 
    ~~~bash

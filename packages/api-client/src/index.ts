@@ -8,7 +8,7 @@ export { ErrorCode } from "./error-codes";
 export type * from "./events";
 export type * from "./types";
 export { ApiError, AuthExpiredError, NetworkError } from "./errors";
-export { type ApiEnvelope, del, get, patch, post, put, request } from "./http";
+export { type ApiEnvelope, del, get, logRequests, patch, post, put, request } from "./http";
 export { createCaptcha, getAccessToken, listDemoAccounts, login, logout, refresh, register, restore, sendEmailCode, setupApi, type TokenStorage } from "./auth";
 export * from "./api/users";
 export * from "./api/friends";

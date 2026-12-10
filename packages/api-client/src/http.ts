@@ -25,6 +25,25 @@ export type ApiEnvelope<T = unknown> = {
 /** baseURL 由 setupApi 设置（Web 为 "/api"）；超时后按网络错误处理。 */
 export const http = create({ timeout: 15_000 });
 
+/** 返回内容里有密码、令牌、验证码、票据或带签名地址的接口，调试日志不打印内容（日志规范 4.3 节）。 */
+const SECRET_URL = /^\/v1\/(auth|captchas|demo-accounts|integrations|uploads|files)\b/;
+
+/** 只用于开发调试：每个请求结束时把方法、路径、状态码和返回内容交给 log。不含请求头、请求体和查询参数。 */
+export function logRequests(log: (line: string, body?: unknown) => void) {
+  const print = (config: AxiosRequestConfig, status: number | string, body?: unknown) =>
+    log(`[api] ${config.method?.toUpperCase()} ${config.url} → ${status}`, SECRET_URL.test(config.url ?? "") ? "（内容不打印）" : body);
+  http.interceptors.response.use(
+    response => {
+      print(response.config, response.status, response.data);
+      return response;
+    },
+    (error: unknown) => {
+      if (isAxiosError(error) && error.config) print(error.config, error.response?.status ?? error.message, error.response?.data);
+      throw error;
+    },
+  );
+}
+
 function isEnvelope(body: unknown): body is ApiEnvelope {
   return typeof body === "object" && body !== null && typeof (body as ApiEnvelope).code === "number" && typeof (body as ApiEnvelope).msg === "string";
 }

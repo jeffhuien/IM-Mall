@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ErrorCode } from "../src/error-codes";
-import { ALICE, errorResponse, okResponse, REFRESH, setup, tokenResponse } from "./helpers";
+import { ALICE, CAPTCHA, errorResponse, healthyApi, ME, okResponse, REFRESH, setup, tokenResponse } from "./helpers";
 
 describe("请求与统一响应结构", () => {
   it("在路径前加 baseUrl，并返回统一响应结构中的 data", async () => {
@@ -100,5 +100,30 @@ describe("401：刷新令牌后重试一次", () => {
     await expect(api.getMe()).rejects.toBeInstanceOf(api.NetworkError);
     expect(storage.value).toBe("refresh-1");
     expect(onSessionExpired).not.toHaveBeenCalled();
+  });
+});
+
+describe("logRequests", () => {
+  it("打印方法、路径、状态码和返回内容；含密码、令牌的接口不打印内容", async () => {
+    const { api } = await setup(healthyApi());
+    const log = vi.fn();
+    api.logRequests(log);
+
+    await api.login("alice", "secret-password", CAPTCHA);
+
+    expect(log.mock.calls).toEqual([
+      ["[api] POST /v1/auth/login → 200", "（内容不打印）"],
+      ["[api] GET /v1/users/me → 200", { code: 0, data: ALICE, msg: "ok", requestId: "req-ok" }],
+    ]);
+  });
+
+  it("失败的请求也打印，错误照常抛出", async () => {
+    const { api } = await setup(request => (request.path === ME ? errorResponse(ErrorCode.INTERNAL_ERROR) : tokenResponse(1)));
+    const log = vi.fn();
+    api.logRequests(log);
+
+    await expect(api.get("/v1/users/me")).rejects.toMatchObject({ code: ErrorCode.INTERNAL_ERROR });
+
+    expect(log).toHaveBeenLastCalledWith("[api] GET /v1/users/me → 500", expect.objectContaining({ code: ErrorCode.INTERNAL_ERROR }));
   });
 });

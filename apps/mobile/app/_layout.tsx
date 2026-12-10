@@ -1,4 +1,4 @@
-import { setupApi } from "@im-mall/api-client";
+import { logRequests, setupApi } from "@im-mall/api-client";
 import { Stack } from "expo-router";
 import { useEffect } from "react";
 import { apiBaseUrl, tokenStorage } from "../src/platform";
@@ -6,6 +6,8 @@ import { useAuthStore } from "../src/stores/auth";
 
 // 接口层：接口地址和令牌存储由 platform 提供；令牌失效时由 auth store 走退出流程。
 setupApi({ baseUrl: apiBaseUrl, tokenStorage, onSessionExpired: () => useAuthStore.getState().sessionExpired() });
+// Expo Go 里 DevTools 的 Network 面板不可用，开发时把接口请求打到 Console。
+if (__DEV__) logRequests(console.log);
 
 export default function RootLayout() {
   const status = useAuthStore(state => state.status);
