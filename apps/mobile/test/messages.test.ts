@@ -220,13 +220,12 @@ describe("发送", () => {
 
   it("手机上没有 crypto 对象也能发送，每条的 clientMessageId 符合服务端格式且不重复", async () => {
     await openWith12();
-    vi.stubGlobal("crypto", undefined);
+    expect(globalThis.crypto).toBeUndefined();
     sendMessage.mockReturnValue(new Promise(() => {}));
 
     store().send("c1", "第一条");
     store().send("c1", "第二条");
     const ids = stateOf().pending.map(p => p.clientMessageId);
-    vi.unstubAllGlobals();
 
     expect(ids).toHaveLength(2);
     expect(new Set(ids).size).toBe(2);

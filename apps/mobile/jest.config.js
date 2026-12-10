@@ -6,6 +6,8 @@ const react = require("node:path").dirname(require.resolve("react/package.json")
 module.exports = {
   preset: "jest-expo",
   testTimeout: 20_000,
+  // 删掉手机上没有的 API，见 test/setup.ts。
+  setupFiles: ["<rootDir>/test/setup.ts"],
   testMatch: ["<rootDir>/test/ui/**/*.test.tsx"],
   // monorepo 里根目录（商城用）和 apps/mobile 的 react 版本可能不同，测试库和渲染器各自带了一份；
   // 统一指向 apps/mobile 用的那份 react，否则出现多份 React，更新不在 act 内。
