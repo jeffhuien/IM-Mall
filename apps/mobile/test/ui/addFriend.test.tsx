@@ -168,7 +168,7 @@ describe("查找", () => {
   });
 
   it("加载中显示转圈", async () => {
-    let resolve: (value: ReturnType<typeof page>) => void = () => {};
+    let resolve!: (value: ReturnType<typeof page>) => void;
     await render(<AddFriendScreen />);
     searchUsers.mockReturnValue(new Promise(r => (resolve = r)) as never);
     await search("alice");
@@ -221,14 +221,14 @@ describe("查找", () => {
   });
 });
 
-describe("发送好友申请", () => {
-  async function openDialog() {
-    searchUsers.mockResolvedValue(page([user("alice")]));
-    await render(<AddFriendScreen />);
-    await search("alice");
-    await fireEvent.press(await screen.findByRole("button", { name: "添加 ALICE" }));
-  }
+async function openDialog() {
+  searchUsers.mockResolvedValue(page([user("alice")]));
+  await render(<AddFriendScreen />);
+  await search("alice");
+  await fireEvent.press(await screen.findByRole("button", { name: "添加 ALICE" }));
+}
 
+describe("发送好友申请", () => {
   it("点“添加”：弹出申请框，附言默认“你好，我是 自己的昵称”", async () => {
     await openDialog();
     expect(screen.getByLabelText("验证消息").props.value).toBe("你好，我是 小明");
@@ -273,7 +273,7 @@ describe("发送好友申请", () => {
   });
 
   it("发送中不能重复提交", async () => {
-    let resolve: (value: FriendRequest) => void = () => {};
+    let resolve!: (value: FriendRequest) => void;
     sendFriendRequest.mockReturnValue(new Promise(r => (resolve = r)));
     await openDialog();
     await fireEvent.press(screen.getByRole("button", { name: "发送申请" }));
@@ -317,14 +317,14 @@ describe("发送好友申请", () => {
   });
 });
 
-describe("同意对方的申请", () => {
-  async function openIncoming() {
-    searchUsers.mockResolvedValue(page([user("carol", { relation: "request_received", pendingRequestId: "r9" })]));
-    await render(<AddFriendScreen />);
-    await search("carol");
-    return screen.findByRole("button", { name: "同意 CAROL 的申请" });
-  }
+async function openIncoming() {
+  searchUsers.mockResolvedValue(page([user("carol", { relation: "request_received", pendingRequestId: "r9" })]));
+  await render(<AddFriendScreen />);
+  await search("carol");
+  return screen.findByRole("button", { name: "同意 CAROL 的申请" });
+}
 
+describe("同意对方的申请", () => {
   it("点“同意”：用申请 id 调用接口，成功后显示已是好友并提示", async () => {
     handleFriendRequest.mockResolvedValue({
       ...sentRequest(user("carol"), "accepted"),

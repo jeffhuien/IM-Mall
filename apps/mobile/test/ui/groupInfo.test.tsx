@@ -286,6 +286,12 @@ describe("退出群聊", () => {
   });
 });
 
+const manage = (name: string) => fireEvent.press(screen.getByRole("button", { name: `管理 ${name}` }));
+const choose = (label: string) => fireEvent.press(screen.getByRole("button", { name: label }));
+const row = (name: string) => within(screen.getByRole("button", { name: `管理 ${name}` }));
+/** 操作成功后服务端返回的新详情。 */
+const next = (members: ConversationMember[], myRole: ConversationMember["role"] = "owner") => getConversation.mockResolvedValue(detail({ myRole, memberCount: members.length }, members));
+
 describe("成员管理", () => {
   const ALL = ["设为管理员", "取消管理员", "禁言", "解除禁言", "移出群聊", "转让群主"];
   const TEAM = [member("me", "我", { role: "owner" }), member("u-admin", "小李", { role: "admin" }), member("u-bob", "小明"), member("u-muted", "小张", { muted: true })];
@@ -298,12 +304,7 @@ describe("成员管理", () => {
     await render(<GroupInfoScreen />);
     await screen.findByText("小明");
   }
-  const manage = (name: string) => fireEvent.press(screen.getByRole("button", { name: `管理 ${name}` }));
-  const choose = (label: string) => fireEvent.press(screen.getByRole("button", { name: label }));
   const menu = () => ALL.filter(label => screen.queryByRole("button", { name: label }));
-  const row = (name: string) => within(screen.getByRole("button", { name: `管理 ${name}` }));
-  /** 操作成功后服务端返回的新详情。 */
-  const next = (members: ConversationMember[], myRole: ConversationMember["role"] = "owner") => getConversation.mockResolvedValue(detail({ myRole, memberCount: members.length }, members));
   const change = (id: string, extra: Partial<ConversationMember>) => TEAM.map(item => (item.id === id ? { ...item, ...extra } : item));
 
   it.each([

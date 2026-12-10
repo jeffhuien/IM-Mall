@@ -256,7 +256,7 @@ describe("群管理（M11）", () => {
 
   it("leaveGroup：退出请求返回前 conversation.removed 先到，也只是退出，不留在列表中只读", async () => {
     store().added(conv("g1"));
-    let finish: (value: null) => void = () => {};
+    let finish!: (value: null) => void;
     vi.mocked(api.removeGroupMember).mockReturnValue(new Promise(resolve => (finish = resolve)));
     const leaving = store().leaveGroup("g1");
     store().removed("g1");
@@ -332,10 +332,10 @@ describe("setCanSend", () => {
   });
 });
 
-describe("applyRecall", () => {
-  const recalled = (seq: number, extra: Partial<Message> = {}) =>
-    message("a", seq, { content: "", mentions: [], recall: { by: { id: "other", displayName: "Bob" }, at: "2026-02-01T00:01:00Z" }, ...extra } as Partial<Message>);
+const recalled = (seq: number, extra: Partial<Message> = {}) =>
+  message("a", seq, { content: "", mentions: [], recall: { by: { id: "other", displayName: "Bob" }, at: "2026-02-01T00:01:00Z" }, ...extra } as Partial<Message>);
 
+describe("applyRecall", () => {
   it("撤回的是最近一条：摘要改为撤回形态，未读数不变；不是最近一条时不改摘要", async () => {
     const lastMessage = { seq: 5, senderId: "other", senderName: "Bob", type: "text" as const, content: "你好", createdAt: "2026-02-01T00:00:00Z", recalledBy: null, recalledByName: null };
     vi.mocked(api.listConversations).mockResolvedValue([conv("a", { lastSeq: 5, unreadCount: 2, lastMessage })]);

@@ -109,26 +109,26 @@ describe("decideAction", () => {
   });
 });
 
-describe("openDirect", () => {
-  const detail = (lastSeq: number) =>
-    ({
-      id: "d1",
-      type: "direct",
-      title: null,
-      peer: BOT,
-      memberCount: 2,
-      lastSeq,
-      lastMessage: null,
-      lastMessageAt: null,
-      createdAt: "2026-01-01T00:00:00Z",
-      canSend: true,
-      unreadCount: 0,
-      myRole: "member",
-      mentionedMe: false,
-      creatorId: "me",
-      members: [],
-    }) as ConversationDetail;
+const detail = (lastSeq: number) =>
+  ({
+    id: "d1",
+    type: "direct",
+    title: null,
+    peer: BOT,
+    memberCount: 2,
+    lastSeq,
+    lastMessage: null,
+    lastMessageAt: null,
+    createdAt: "2026-01-01T00:00:00Z",
+    canSend: true,
+    unreadCount: 0,
+    myRole: "member",
+    mentionedMe: false,
+    creatorId: "me",
+    members: [],
+  }) as ConversationDetail;
 
+describe("openDirect", () => {
   it("创建（或取得）私聊并返回会话；还没有消息时不进会话列表", async () => {
     vi.mocked(api.createDirect).mockResolvedValue(detail(0));
     const result = await useConversationsStore.getState().openDirect("bot-1");

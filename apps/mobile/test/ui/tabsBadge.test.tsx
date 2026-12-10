@@ -6,14 +6,14 @@ import { useFriendsStore } from "../../src/stores/friends";
 
 // 只记录每个标签收到的 options，不渲染真实的导航。
 const mockOptions: Record<string, { tabBarBadge?: string | number }> = {};
-jest.mock("expo-router", () => {
-  const Tabs = ({ children }: { children: unknown }) => children;
-  Tabs.Screen = ({ name, options }: { name: string; options: { tabBarBadge?: string | number } }) => {
-    mockOptions[name] = options;
-    return null;
-  };
-  return { Tabs };
-});
+jest.mock("expo-router", () => ({
+  Tabs: Object.assign(({ children }: { children: unknown }) => children, {
+    Screen: ({ name, options }: { name: string; options: { tabBarBadge?: string | number } }) => {
+      mockOptions[name] = options;
+      return null;
+    },
+  }),
+}));
 jest.mock("expo-secure-store", () => ({ getItemAsync: async () => null, setItemAsync: async () => {}, deleteItemAsync: async () => {} }));
 jest.mock("@react-native-async-storage/async-storage", () => require("@react-native-async-storage/async-storage/jest/async-storage-mock"));
 // 不建立真实连接。
