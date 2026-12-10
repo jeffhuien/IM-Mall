@@ -1,7 +1,7 @@
 // 会话列表，对应 apps/web/src/stores/conversations.ts：排序、最后一条消息的摘要、未读数、实时更新。
-// 包含会话列表、已读、撤回对摘要的影响；建群与群管理操作由后续 issue 对照 Web 端补充。
+// 包含会话列表、已读、撤回对摘要的影响，以及建群、改群名、邀请、退群；移除成员、禁言等群管理由 M12 补充。
 import * as api from "@im-mall/api-client";
-import type { ConversationSummary, Message, ReadState } from "@im-mall/api-client";
+import type { ConversationDetail, ConversationMember, ConversationSummary, Message, ReadState } from "@im-mall/api-client";
 import { create } from "zustand";
 import { messagePreview, newestFirst, summaryOfDetail } from "../conversation";
 import { registerStoreReset } from "../platform";
@@ -15,8 +15,18 @@ type ConversationsState = {
   kickedIds: string[];
   /** 拉取会话列表。已加载过时刷新期间保留旧数据；并发调用共用同一次请求；失败时抛错交给调用方。 */
   refresh: () => Promise<void>;
+  /** 最近一次重新拉取到的会话详情（群名、成员、角色、禁言有变化之后）：群资料页据此刷新成员列表。 */
+  freshDetail: ConversationDetail | null;
   /** 创建或获取与某人的私聊。私聊有消息后才出现在列表中；失败时抛错交给调用方。 */
   openDirect: (userId: string) => Promise<ConversationSummary>;
+  /** 建群并加入会话列表，返回新群的详情；失败时抛错交给调用方。 */
+  createGroup: (title: string, memberIds: string[]) => Promise<ConversationDetail>;
+  /** 修改群名（群主、管理员），成功后更新列表与 freshDetail。 */
+  renameGroup: (conversationId: string, title: string) => Promise<void>;
+  /** 邀请好友入群，返回本次新加入的成员；成功后重新拉取群详情。 */
+  inviteMembers: (conversationId: string, userIds: string[]) => Promise<ConversationMember[]>;
+  /** 退出群聊：成功后从列表移除。群主须先转让（服务端返回 409000）。 */
+  leaveGroup: (conversationId: string) => Promise<void>;
   /** 新消息（实时事件）：更新摘要、未读数、“[有人@我]”并排到最前。列表里没有这个会话时重新拉取列表。 */
   receive: (message: Message) => void;
   /** 被拉进新群聊（实时事件 conversation.created），也可能是被移出后重新被邀请。 */
@@ -38,7 +48,7 @@ type ConversationsState = {
   setCanSend: (conversationId: string, canSend: boolean) => void;
 };
 
-const initialState = (): Pick<ConversationsState, "status" | "conversations" | "kickedIds"> => ({ status: "idle", conversations: [], kickedIds: [] });
+const initialState = (): Pick<ConversationsState, "status" | "conversations" | "kickedIds" | "freshDetail"> => ({ status: "idle", conversations: [], kickedIds: [], freshDetail: null });
 
 /** “消息”标签上的角标：全部会话的未读数之和。 */
 export const selectTotalUnread = (state: ConversationsState) => state.conversations.reduce((sum, item) => sum + item.unreadCount, 0);
@@ -47,6 +57,8 @@ export const useConversationsStore = create<ConversationsState>()((set, get) => 
   let refreshing: Promise<void> | null = null;
   /** 退出登录时加一：旧账号还在途中的请求返回后丢弃，不写进新账号的列表。 */
   let generation = 0;
+  /** 正在退出的群聊：退出请求返回之前，conversation.removed 事件可能先到，据此判断不是被移出。 */
+  const leaving = new Set<string>();
 
   /** 新增或替换一个会话，并重新排序。 */
   function upsert(summary: ConversationSummary) {
@@ -63,9 +75,25 @@ export const useConversationsStore = create<ConversationsState>()((set, get) => 
     useMessagesStore.getState().forget(conversationId);
   }
 
+  /** 重新拉取一个会话：更新列表中的摘要，并通过 freshDetail 交给群资料页。不是成员（404000）时按被移出处理。 */
+  async function reload(conversationId: string) {
+    const started = generation;
+    try {
+      const detail = await api.getConversation(conversationId);
+      if (started !== generation) return;
+      restoreKicked(conversationId);
+      if (detail.type === "group" || detail.lastSeq > 0) upsert(summaryOfDetail(detail));
+      set({ freshDetail: detail });
+    } catch (error) {
+      if (started === generation && error instanceof api.ApiError && error.code === api.ErrorCode.NOT_FOUND) get().removed(conversationId);
+      throw error;
+    }
+  }
+
   registerStoreReset(() => {
     generation++;
     refreshing = null;
+    leaving.clear();
     set(initialState());
   });
 
@@ -100,6 +128,34 @@ export const useConversationsStore = create<ConversationsState>()((set, get) => 
       const summary = summaryOfDetail(detail);
       if (detail.lastSeq > 0) upsert(summary);
       return summary;
+    },
+
+    async createGroup(title, memberIds) {
+      const detail = await api.createGroup(title, memberIds);
+      upsert(summaryOfDetail(detail));
+      return detail;
+    },
+
+    async renameGroup(conversationId, title) {
+      const detail = await api.renameGroup(conversationId, title);
+      upsert(summaryOfDetail(detail));
+      set({ freshDetail: detail });
+    },
+
+    async inviteMembers(conversationId, userIds) {
+      const joined = await api.addGroupMembers(conversationId, userIds);
+      await reload(conversationId).catch(() => {});
+      return joined;
+    },
+
+    async leaveGroup(conversationId) {
+      leaving.add(conversationId);
+      try {
+        await api.removeGroupMember(conversationId, useAuthStore.getState().user?.id ?? "");
+        get().removed(conversationId);
+      } finally {
+        leaving.delete(conversationId);
+      }
     },
 
     receive(message) {
@@ -156,21 +212,16 @@ export const useConversationsStore = create<ConversationsState>()((set, get) => 
     },
 
     updated(conversationId) {
-      const started = generation;
-      api
-        .getConversation(conversationId)
-        .then(detail => {
-          if (started !== generation) return;
-          restoreKicked(conversationId);
-          if (detail.type === "group" || detail.lastSeq > 0) upsert(summaryOfDetail(detail));
-        })
-        .catch(error => {
-          // 不再是成员（404000）：和被移出一样处理。其他错误忽略，下次刷新列表会恢复。
-          if (started === generation && error instanceof api.ApiError && error.code === api.ErrorCode.NOT_FOUND) get().removed(conversationId);
-        });
+      reload(conversationId).catch(() => {});
     },
 
     removed(conversationId) {
+      // 自己退出：直接从列表移除，不是“被移出”。
+      if (leaving.has(conversationId)) {
+        set(state => ({ conversations: state.conversations.filter(item => item.id !== conversationId) }));
+        useMessagesStore.getState().forget(conversationId);
+        return;
+      }
       if (get().kickedIds.includes(conversationId)) return;
       set(state => ({ kickedIds: [...state.kickedIds, conversationId] }));
       patch(conversationId, { canSend: false, unreadCount: 0 });

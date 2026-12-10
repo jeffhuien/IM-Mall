@@ -1,4 +1,4 @@
-import type { ConversationSummary, Message } from "@im-mall/api-client";
+import type { ConversationDetail, ConversationMember, ConversationSummary, Message } from "@im-mall/api-client";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 // expo-secure-store 是原生模块，store 经 platform 间接引用它，测试里换成空实现。
@@ -9,6 +9,10 @@ vi.mock("@im-mall/api-client", async importOriginal => ({
   listConversations: vi.fn(),
   getConversation: vi.fn(),
   markRead: vi.fn(),
+  createGroup: vi.fn(),
+  renameGroup: vi.fn(),
+  addGroupMembers: vi.fn(),
+  removeGroupMember: vi.fn(),
 }));
 
 import * as api from "@im-mall/api-client";
@@ -174,6 +178,107 @@ describe("added / updated / removed", () => {
     vi.mocked(api.listConversations).mockResolvedValue([conv("a")]);
     await store().refresh();
     expect(ids().toSorted()).toEqual(["a", "g1"]);
+  });
+});
+
+const detailOf = (id: string, extra: Partial<ConversationSummary> = {}, members: ConversationMember[] = []): ConversationDetail => ({ ...conv(id, extra), creatorId: ME, members });
+
+describe("群管理（M11）", () => {
+  it("createGroup：按群名和成员调用接口，新群加入列表（不带成员），返回详情", async () => {
+    vi.mocked(api.createGroup).mockResolvedValue(detailOf("g1", { title: "项目组", lastMessageAt: null }));
+    const created = await store().createGroup("项目组", ["u1", "u2"]);
+    expect(api.createGroup).toHaveBeenCalledWith("项目组", ["u1", "u2"]);
+    expect(created.id).toBe("g1");
+    expect(ids()).toEqual(["g1"]);
+    expect(store().conversations[0]).not.toHaveProperty("members");
+  });
+
+  it("createGroup 失败：抛错交给页面，列表不变", async () => {
+    vi.mocked(api.createGroup).mockRejectedValue(new Error("boom"));
+    await expect(store().createGroup("项目组", [])).rejects.toThrow("boom");
+    expect(ids()).toEqual([]);
+  });
+
+  it("renameGroup：列表中的群名更新，并通过 freshDetail 交给群资料页", async () => {
+    store().added(conv("g1", { title: "旧名" }));
+    const renamed = detailOf("g1", { title: "新名" });
+    vi.mocked(api.renameGroup).mockResolvedValue(renamed);
+    await store().renameGroup("g1", "新名");
+    expect(api.renameGroup).toHaveBeenCalledWith("g1", "新名");
+    expect(store().conversations[0]!.title).toBe("新名");
+    expect(store().freshDetail).toBe(renamed);
+  });
+
+  it("renameGroup 失败（无权限）：群名不变，错误抛给页面", async () => {
+    store().added(conv("g1", { title: "旧名" }));
+    vi.mocked(api.renameGroup).mockRejectedValue(new api.ApiError(403, api.ErrorCode.FORBIDDEN, "无权限"));
+    await expect(store().renameGroup("g1", "新名")).rejects.toThrow("无权限");
+    expect(store().conversations[0]!.title).toBe("旧名");
+  });
+
+  it("inviteMembers：调用接口后重新拉取群详情，成员数更新；返回新加入的成员", async () => {
+    store().added(conv("g1", { memberCount: 2 }));
+    const joined = [{ id: "u1" }] as ConversationMember[];
+    vi.mocked(api.addGroupMembers).mockResolvedValue(joined);
+    const fresh = detailOf("g1", { memberCount: 3 });
+    vi.mocked(api.getConversation).mockResolvedValue(fresh);
+    expect(await store().inviteMembers("g1", ["u1"])).toBe(joined);
+    expect(api.addGroupMembers).toHaveBeenCalledWith("g1", ["u1"]);
+    expect(store().conversations[0]!.memberCount).toBe(3);
+    expect(store().freshDetail).toBe(fresh);
+  });
+
+  it("inviteMembers：邀请成功但重新拉取失败，不抛错", async () => {
+    vi.mocked(api.addGroupMembers).mockResolvedValue([]);
+    vi.mocked(api.getConversation).mockRejectedValue(new Error("断网"));
+    await expect(store().inviteMembers("g1", ["u1"])).resolves.toEqual([]);
+  });
+
+  it("conversation.updated：重新拉取后更新列表，并刷新 freshDetail", async () => {
+    store().added(conv("g1"));
+    const fresh = detailOf("g1", { memberCount: 5 });
+    vi.mocked(api.getConversation).mockResolvedValue(fresh);
+    store().updated("g1");
+    await vi.waitFor(() => expect(store().freshDetail).toBe(fresh));
+    expect(store().conversations[0]!.memberCount).toBe(5);
+  });
+
+  it("leaveGroup：以自己的 ID 调用移除接口，成功后群从列表中消失（不算被移出）", async () => {
+    store().added(conv("g1"));
+    store().added(conv("g2"));
+    vi.mocked(api.removeGroupMember).mockResolvedValue(null);
+    await store().leaveGroup("g1");
+    expect(api.removeGroupMember).toHaveBeenCalledWith("g1", ME);
+    expect(ids()).toEqual(["g2"]);
+    expect(store().kickedIds).toEqual([]);
+  });
+
+  it("leaveGroup：退出请求返回前 conversation.removed 先到，也只是退出，不留在列表中只读", async () => {
+    store().added(conv("g1"));
+    let finish: (value: null) => void = () => {};
+    vi.mocked(api.removeGroupMember).mockReturnValue(new Promise(resolve => (finish = resolve)));
+    const leaving = store().leaveGroup("g1");
+    store().removed("g1");
+    expect(ids()).toEqual([]);
+    finish(null);
+    await leaving;
+    expect(store().kickedIds).toEqual([]);
+  });
+
+  it("leaveGroup 失败（群主 409000）：群仍在列表中，错误抛给页面；之后收到 removed 仍算被移出", async () => {
+    store().added(conv("g1", { myRole: "owner" }));
+    vi.mocked(api.removeGroupMember).mockRejectedValue(new api.ApiError(409, api.ErrorCode.CONFLICT, "群主需先转让"));
+    await expect(store().leaveGroup("g1")).rejects.toThrow("群主需先转让");
+    expect(ids()).toEqual(["g1"]);
+    store().removed("g1");
+    expect(store().kickedIds).toEqual(["g1"]);
+  });
+
+  it("被别人移出（没有在退出）：留在列表中只读", () => {
+    store().added(conv("g1"));
+    store().removed("g1");
+    expect(ids()).toEqual(["g1"]);
+    expect(store().kickedIds).toEqual(["g1"]);
   });
 });
 

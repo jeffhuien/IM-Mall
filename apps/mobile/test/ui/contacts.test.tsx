@@ -159,3 +159,13 @@ describe("群聊", () => {
     expect(await screen.findByRole("button", { name: "项目组" })).toBeTruthy();
   });
 });
+
+describe("发起群聊入口", () => {
+  it("群聊列表顶部有“发起群聊”（还没有群时也有），点了进入建群页", async () => {
+    useConversationsStore.setState({ status: "ready", conversations: [] });
+    await render(<ContactsTab />);
+    await fireEvent.press(screen.getByRole("tab", { name: "群聊" }));
+    await fireEvent.press(await screen.findByRole("button", { name: "发起群聊" }));
+    expect(mockPush).toHaveBeenCalledWith("/group-create");
+  });
+});

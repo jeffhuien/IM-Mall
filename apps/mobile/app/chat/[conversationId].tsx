@@ -365,6 +365,11 @@ export default function ChatScreen() {
         <Text style={styles.title} numberOfLines={1}>
           {conversation ? titleOf(conversation) : "聊天"}
         </Text>
+        {isGroup && (
+          <Pressable onPress={() => router.push(`/group/${id}`)} hitSlop={12} accessibilityRole="button" accessibilityLabel="群资料">
+            <Text style={styles.more}>⋯</Text>
+          </Pressable>
+        )}
       </View>
       {notice && (
         <View style={styles.banner} accessibilityRole="alert">
@@ -467,6 +472,7 @@ const styles = StyleSheet.create({
   header: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.border },
   back: { fontSize: 32, lineHeight: 32, color: colors.primary },
   title: { flex: 1, fontSize: 17, fontWeight: "600", color: colors.text },
+  more: { fontSize: 24, lineHeight: 24, color: colors.primary },
   center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 8 },
   banner: { borderBottomWidth: 1, borderBottomColor: colors.border, paddingHorizontal: 16, paddingVertical: 8 },
   noticeOk: { fontSize: 13, color: colors.success },

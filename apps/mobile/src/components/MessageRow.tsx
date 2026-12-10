@@ -39,26 +39,26 @@ export function MessageRow({ row, group, myId, onLongPress, onRetry, onDiscard }
         {row.action && message ? (
           <AiActionCard message={message} />
         ) : (
-        <Pressable
-          style={[styles.bubble, row.mine ? styles.bubbleMine : styles.bubbleOther, row.mentionsMe && styles.bubbleMention]}
-          onLongPress={longPress}
-          delayLongPress={400}
-          testID={row.mentionsMe ? "mention-bubble" : undefined}
-        >
-          {row.file?.kind === "image" ? (
-            <ImageMessage file={row.file.info} onLongPress={longPress} />
-          ) : row.file?.kind === "file" ? (
-            <FileCard file={row.file.info} mine={row.mine} onLongPress={longPress} />
-          ) : (
-            <Text style={[styles.text, row.mine && styles.textMine]}>
-              {row.segments.map((segment, index) => (
-                <Text key={index} style={segment.target && [styles.mention, row.mine ? styles.mentionMine : segment.target.id === myId && styles.mentionMe]}>
-                  {segment.text}
-                </Text>
-              ))}
-            </Text>
-          )}
-        </Pressable>
+          <Pressable
+            style={[styles.bubble, row.mine ? styles.bubbleMine : styles.bubbleOther, row.mentionsMe && styles.bubbleMention]}
+            onLongPress={longPress}
+            delayLongPress={400}
+            testID={row.mentionsMe ? "mention-bubble" : undefined}
+          >
+            {row.file?.kind === "image" ? (
+              <ImageMessage file={row.file.info} onLongPress={longPress} />
+            ) : row.file?.kind === "file" ? (
+              <FileCard file={row.file.info} mine={row.mine} onLongPress={longPress} />
+            ) : (
+              <Text style={[styles.text, row.mine && styles.textMine]}>
+                {row.segments.map((segment, index) => (
+                  <Text key={index} style={segment.target && [styles.mention, row.mine ? styles.mentionMine : segment.target.id === myId && styles.mentionMe]}>
+                    {segment.text}
+                  </Text>
+                ))}
+              </Text>
+            )}
+          </Pressable>
         )}
         <Text style={[styles.meta, failed && styles.metaFailed]}>{row.meta}</Text>
         {failed && row.clientMessageId && (

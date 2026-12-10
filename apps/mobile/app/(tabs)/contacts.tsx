@@ -133,6 +133,12 @@ export default function ContactsTab() {
         )}
         refreshControl={refreshControl}
         contentContainerStyle={groups.length ? undefined : styles.emptyList}
+        ListHeaderComponent={
+          <Pressable style={styles.row} onPress={() => router.push("/group-create")} accessibilityRole="button" accessibilityLabel="发起群聊">
+            <Text style={styles.entryIcon}>➕</Text>
+            <Text style={styles.name}>发起群聊</Text>
+          </Pressable>
+        }
         ListEmptyComponent={
           <View style={styles.center}>
             <Text style={styles.emptyTitle}>还没有加入群聊</Text>

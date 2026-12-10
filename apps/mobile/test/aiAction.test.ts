@@ -18,16 +18,42 @@ import { useConversationsStore } from "../src/stores/conversations";
 import { selectConversationMessages, useMessagesStore } from "../src/stores/messages";
 
 const BOT = { id: "bot-1", username: "ai_assistant", displayName: "AI 助手", avatarUrl: null, isBot: true };
-const action = (extra: Partial<AiAction> = {}): AiAction => ({ id: "a1", tool: "create_group", status: "pending", expiresAt: "2099-01-01T00:00:00Z", items: [{ label: "群名", value: "周末聚餐" }], resultText: null, resultConversationId: null, ...extra });
+const action = (extra: Partial<AiAction> = {}): AiAction => ({
+  id: "a1",
+  tool: "create_group",
+  status: "pending",
+  expiresAt: "2099-01-01T00:00:00Z",
+  items: [{ label: "群名", value: "周末聚餐" }],
+  resultText: null,
+  resultConversationId: null,
+  ...extra,
+});
 const card = (extra: Partial<Message> = {}): Message =>
-  ({ id: "m1", conversationId: "c1", seq: 1, sender: BOT, clientMessageId: "aa:t1:1", type: "ai_action", content: "", file: null, createdAt: "2026-02-01T00:00:00Z", recall: null, mentions: [], action: action(), ...extra }) as Message;
+  ({
+    id: "m1",
+    conversationId: "c1",
+    seq: 1,
+    sender: BOT,
+    clientMessageId: "aa:t1:1",
+    type: "ai_action",
+    content: "",
+    file: null,
+    createdAt: "2026-02-01T00:00:00Z",
+    recall: null,
+    mentions: [],
+    action: action(),
+    ...extra,
+  }) as Message;
 const current = () => selectConversationMessages("c1")(useMessagesStore.getState()).messages[0]!;
 
 beforeEach(async () => {
   resetAllStores();
   vi.mocked(api.confirmAiAction).mockReset();
   vi.mocked(api.cancelAiAction).mockReset();
-  vi.mocked(api.listMessages).mockReset().mockResolvedValueOnce({ rows: [card()], hasMore: false, nextCursor: null }).mockResolvedValue({ rows: [], hasMore: false, nextCursor: null });
+  vi.mocked(api.listMessages)
+    .mockReset()
+    .mockResolvedValueOnce({ rows: [card()], hasMore: false, nextCursor: null })
+    .mockResolvedValue({ rows: [], hasMore: false, nextCursor: null });
   await useMessagesStore.getState().open("c1");
 });
 
@@ -84,7 +110,24 @@ describe("decideAction", () => {
 });
 
 describe("openDirect", () => {
-  const detail = (lastSeq: number) => ({ id: "d1", type: "direct", title: null, peer: BOT, memberCount: 2, lastSeq, lastMessage: null, lastMessageAt: null, createdAt: "2026-01-01T00:00:00Z", canSend: true, unreadCount: 0, myRole: "member", mentionedMe: false, creatorId: "me", members: [] }) as ConversationDetail;
+  const detail = (lastSeq: number) =>
+    ({
+      id: "d1",
+      type: "direct",
+      title: null,
+      peer: BOT,
+      memberCount: 2,
+      lastSeq,
+      lastMessage: null,
+      lastMessageAt: null,
+      createdAt: "2026-01-01T00:00:00Z",
+      canSend: true,
+      unreadCount: 0,
+      myRole: "member",
+      mentionedMe: false,
+      creatorId: "me",
+      members: [],
+    }) as ConversationDetail;
 
   it("创建（或取得）私聊并返回会话；还没有消息时不进会话列表", async () => {
     vi.mocked(api.createDirect).mockResolvedValue(detail(0));
