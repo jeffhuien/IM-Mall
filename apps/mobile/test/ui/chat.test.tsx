@@ -417,6 +417,21 @@ describe("不能发言", () => {
     expect(screen.getByText("消息 2")).toBeTruthy();
   });
 
+  it("聊天中被禁言、解除禁言（conversation.updated）：输入框实时换成原因，解除后恢复", async () => {
+    await openChat(group());
+    expect(input()).toBeTruthy();
+
+    getConversation.mockResolvedValue({ ...group({ canSend: false }), members: [] } as never);
+    await act(async () => useConversationsStore.getState().updated("c1"));
+    expect(screen.getByText("你已被禁言，暂时不能发言，历史消息仍可查看。")).toBeTruthy();
+    expect(screen.queryByLabelText("消息输入框")).toBeNull();
+
+    getConversation.mockResolvedValue({ ...group(), members: [] } as never);
+    await act(async () => useConversationsStore.getState().updated("c1"));
+    expect(screen.queryByText("你已被禁言，暂时不能发言，历史消息仍可查看。")).toBeNull();
+    expect(input()).toBeTruthy();
+  });
+
   it("已不是好友：显示原因", async () => {
     await openChat(conversation({ canSend: false }));
     expect(screen.getByText("你们已不是好友，无法发送新消息，历史消息仍可查看。")).toBeTruthy();

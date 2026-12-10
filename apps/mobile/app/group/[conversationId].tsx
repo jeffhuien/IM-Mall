@@ -1,24 +1,26 @@
 // 群资料页（从群聊的聊天页顶部进入），对应 apps/web/src/pages/index.vue 的群详情面板与群成员面板：
-// 群名、成员与角色、改群名、邀请好友、退出群聊。移除成员、禁言、设管理员、转让群主由 M12 补充。
+// 群名、成员与角色、改群名、邀请好友、退出群聊；群主、管理员点按或长按成员可以移出、禁言、设管理员、转让群主。
 import { type ConversationMember, getConversation } from "@im-mall/api-client";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Avatar } from "../../src/components/Avatar";
-import { ConfirmDialog } from "../../src/components/Dialogs";
+import { ConfirmDialog, MessageMenu } from "../../src/components/Dialogs";
 import { GroupRenameDialog } from "../../src/components/GroupRenameDialog";
 import { titleOf } from "../../src/conversation";
 import { describeError } from "../../src/errors";
+import { MEMBER_ACTIONS, type MemberAction, memberActions } from "../../src/group";
 import { useAuthStore } from "../../src/stores/auth";
 import { useConversationsStore } from "../../src/stores/conversations";
 import { colors } from "../../src/theme";
 
 const ROLE_LABELS = { owner: "群主", admin: "管理员", member: "" } as const;
 
-function MemberRow({ member, mine }: { member: ConversationMember; mine: boolean }) {
-  return (
-    <View style={styles.member}>
+/** onManage 有值时这个成员可以管理：点按或长按打开操作菜单。 */
+function MemberRow({ member, mine, onManage }: { member: ConversationMember; mine: boolean; onManage?: () => void }) {
+  const content = (
+    <>
       <Avatar name={member.displayName} url={member.avatarUrl} size={40} />
       <View style={styles.names}>
         <Text style={styles.memberName} numberOfLines={1}>
@@ -30,7 +32,14 @@ function MemberRow({ member, mine }: { member: ConversationMember; mine: boolean
       </View>
       {member.role !== "member" && <Text style={styles.tag}>{ROLE_LABELS[member.role]}</Text>}
       {member.muted && <Text style={[styles.tag, styles.tagMuted]}>已禁言</Text>}
-    </View>
+      {onManage && <Text style={styles.more}>⋯</Text>}
+    </>
+  );
+  if (!onManage) return <View style={styles.member}>{content}</View>;
+  return (
+    <Pressable style={styles.member} onPress={onManage} onLongPress={onManage} accessibilityRole="button" accessibilityLabel={`管理 ${member.displayName}`}>
+      {content}
+    </Pressable>
   );
 }
 
@@ -46,8 +55,12 @@ export default function GroupInfoScreen() {
   const [renaming, setRenaming] = useState(false);
   const [confirmingLeave, setConfirmingLeave] = useState(false);
   const [leaving, setLeaving] = useState(false);
-  /** 退出群聊的结果提示。 */
-  const [notice, setNotice] = useState("");
+  /** 操作菜单打开着的成员。 */
+  const [menuId, setMenuId] = useState<string | null>(null);
+  /** 等待二次确认的成员操作。 */
+  const [confirming, setConfirming] = useState<{ member: ConversationMember; action: MemberAction } | null>(null);
+  /** 成员操作、退出群聊的结果提示。 */
+  const [notice, setNotice] = useState<{ text: string; error: boolean } | null>(null);
 
   // 被移出后服务端返回 404，不再请求。
   const load = useCallback(() => {
@@ -67,13 +80,45 @@ export default function GroupInfoScreen() {
     if (freshDetail?.id === id) setMembers(freshDetail.members);
   }, [freshDetail, id]);
 
+  // 成功提示 2 秒后消失；失败原因保留到下一次操作。
+  useEffect(() => {
+    if (!notice || notice.error) return;
+    const timer = setTimeout(() => setNotice(null), 2000);
+    return () => clearTimeout(timer);
+  }, [notice]);
+
+  // 菜单内容按最新的成员和我的角色计算：打开期间角色变了，菜单随之更新或关闭。
+  const myRole = kicked ? null : (conversation?.myRole ?? null);
+  const menuMember = members?.find(member => member.id === menuId);
+  const menuActions = menuMember ? memberActions(menuMember, myId, myRole) : [];
+
+  async function runMemberAction(member: ConversationMember, action: MemberAction) {
+    setConfirming(null);
+    setNotice(null);
+    const { label, body } = MEMBER_ACTIONS[action];
+    try {
+      const store = useConversationsStore.getState();
+      if (body) await store.updateMember(id, member.id, body);
+      else await store.removeMember(id, member.id);
+      setNotice({ text: `${label}成功`, error: false });
+    } catch (error) {
+      setNotice({ text: describeError(error), error: true });
+    }
+  }
+
+  function chooseMemberAction(member: ConversationMember, action: MemberAction) {
+    setMenuId(null);
+    if (MEMBER_ACTIONS[action].confirm) setConfirming({ member, action });
+    else void runMemberAction(member, action);
+  }
+
   // 与 Web 端一样：群主、管理员能改群名。
-  const canRename = !kicked && (conversation?.myRole === "owner" || conversation?.myRole === "admin");
+  const canRename = myRole === "owner" || myRole === "admin";
 
   function askLeave() {
-    setNotice("");
+    setNotice(null);
     if (conversation?.myRole === "owner") {
-      setNotice("群主不能直接退出，请先在成员列表中转让群主");
+      setNotice({ text: "群主不能直接退出，请先在成员列表中转让群主", error: true });
       return;
     }
     setConfirmingLeave(true);
@@ -87,14 +132,17 @@ export default function GroupInfoScreen() {
       // 退出后群聊已不在会话列表中：回到标签页，不留下指向这个群的聊天页。
       router.dismissTo("/(tabs)");
     } catch (error) {
-      setNotice(describeError(error));
+      setNotice({ text: describeError(error), error: true });
       setLeaving(false);
     }
   }
 
   function memberList() {
     if (kicked) return <Text style={styles.muted}>你已被移出该群聊，看不到群成员和之后的消息。</Text>;
-    if (members) return members.map(member => <MemberRow key={member.id} member={member} mine={member.id === myId} />);
+    if (members)
+      return members.map(member => (
+        <MemberRow key={member.id} member={member} mine={member.id === myId} onManage={memberActions(member, myId, myRole).length ? () => setMenuId(member.id) : undefined} />
+      ));
     if (loadError)
       return (
         <View style={styles.center}>
@@ -151,12 +199,27 @@ export default function GroupInfoScreen() {
               <Text style={styles.leaveText}>{leaving ? "正在退出…" : "退出群聊"}</Text>
             </Pressable>
           )}
-          {notice !== "" && (
-            <Text style={styles.noticeText} accessibilityRole="alert">
-              {notice}
-            </Text>
-          )}
         </ScrollView>
+      )}
+      {/* 固定在底部：成员多、列表滚动到任何位置都能看到结果。 */}
+      {notice && (
+        <Text style={[styles.noticeText, !notice.error && styles.noticeOk]} accessibilityRole="alert">
+          {notice.text}
+        </Text>
+      )}
+      {menuMember && menuActions.length > 0 && (
+        <MessageMenu
+          items={menuActions.map(action => ({ label: MEMBER_ACTIONS[action].label, danger: action === "remove", onPress: () => chooseMemberAction(menuMember, action) }))}
+          onClose={() => setMenuId(null)}
+        />
+      )}
+      {confirming && (
+        <ConfirmDialog
+          message={MEMBER_ACTIONS[confirming.action].confirm!(confirming.member.displayName)}
+          confirmLabel={MEMBER_ACTIONS[confirming.action].label}
+          onConfirm={() => void runMemberAction(confirming.member, confirming.action)}
+          onCancel={() => setConfirming(null)}
+        />
       )}
       {renaming && conversation && <GroupRenameDialog conversationId={id} title={conversation.title ?? ""} onClose={() => setRenaming(false)} />}
       {confirmingLeave && <ConfirmDialog message="退出后将不再收到这个群的消息，确定退出？" confirmLabel="退出" onConfirm={() => void leave()} onCancel={() => setConfirmingLeave(false)} />}
@@ -184,7 +247,9 @@ const styles = StyleSheet.create({
   username: { fontSize: 12, color: colors.muted },
   tag: { borderRadius: 4, backgroundColor: colors.primaryLight, paddingHorizontal: 6, paddingVertical: 2, fontSize: 12, color: colors.primaryDark },
   tagMuted: { backgroundColor: colors.bubbleOther, color: colors.muted },
+  more: { fontSize: 18, color: colors.muted },
   leave: { alignItems: "center", marginTop: 16, paddingVertical: 14, borderTopWidth: 1, borderTopColor: colors.border },
   leaveText: { fontSize: 15, color: colors.danger },
   noticeText: { textAlign: "center", padding: 12, fontSize: 13, color: colors.danger },
+  noticeOk: { color: colors.success },
 });

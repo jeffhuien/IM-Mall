@@ -1,6 +1,6 @@
-import { ApiError, ErrorCode } from "@im-mall/api-client";
+import { ApiError, type ConversationMember, ErrorCode } from "@im-mall/api-client";
 import { describe, expect, it } from "vitest";
-import { GROUP_TITLE_MAX, createGroupFieldErrors, defaultGroupName, describeInviteError, finalGroupName, matchesKeyword, titleLength } from "../src/group";
+import { GROUP_TITLE_MAX, MEMBER_ACTIONS, createGroupFieldErrors, defaultGroupName, describeInviteError, finalGroupName, matchesKeyword, memberActions, titleLength } from "../src/group";
 
 const invalid = (fields: { field: string; msg: string }[]) => new ApiError(422, ErrorCode.VALIDATION_FAILED, "参数错误", { fields });
 const names: Record<string, string> = { a: "Alice", b: "Bob" };
@@ -69,5 +69,39 @@ describe("describeInviteError", () => {
   it("其他错误显示服务端的提示；断网显示通用文案", () => {
     expect(describeInviteError(new ApiError(403, ErrorCode.FORBIDDEN, "无权限"), [], nameOf)).toBe("无权限");
     expect(describeInviteError(new Error("x"), [], nameOf)).toBe("无法连接服务器，请稍后重试");
+  });
+});
+
+const target = (extra: Partial<ConversationMember> = {}) => ({ id: "u1", role: "member", muted: false, isBot: false, ...extra }) as ConversationMember;
+
+describe("memberActions（与 Web 端相同的权限表）", () => {
+  it.each([
+    ["owner", { role: "member" }, ["admin", "mute", "remove", "transfer"]],
+    ["owner", { role: "member", muted: true }, ["admin", "unmute", "remove", "transfer"]],
+    ["owner", { role: "admin" }, ["unadmin", "remove", "transfer"]],
+    ["owner", { isBot: true }, ["mute", "remove"]],
+    ["owner", { isBot: true, muted: true }, ["unmute", "remove"]],
+    ["admin", { role: "member" }, ["mute", "remove"]],
+    ["admin", { role: "member", muted: true }, ["unmute", "remove"]],
+    ["admin", { role: "admin" }, []],
+    ["admin", { role: "owner" }, []],
+    ["admin", { isBot: true }, ["mute", "remove"]],
+    ["member", { role: "member" }, []],
+    ["member", { role: "admin" }, []],
+    ["member", { isBot: true }, []],
+    [null, { role: "member" }, []],
+  ] as const)("我是 %s，对方 %o：%j", (myRole, extra, expected) => {
+    expect(memberActions(target(extra), "me", myRole)).toEqual(expected);
+  });
+
+  it("对自己没有任何操作", () => {
+    expect(memberActions(target({ id: "me", role: "owner" }), "me", "owner")).toEqual([]);
+  });
+
+  it("只有移出群聊和转让群主需要二次确认", () => {
+    const needsConfirm = Object.entries(MEMBER_ACTIONS)
+      .filter(([, item]) => item.confirm)
+      .map(([action]) => action);
+    expect(needsConfirm).toEqual(["remove", "transfer"]);
   });
 });
