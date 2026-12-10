@@ -1,3 +1,5 @@
+// oxlint-disable-next-line import/no-unassigned-import -- 补 Hermes 缺少的方法，要在其他代码之前执行
+import "../src/polyfills";
 import { logRequests, setupApi } from "@im-mall/api-client";
 import { Stack } from "expo-router";
 import { useEffect } from "react";
