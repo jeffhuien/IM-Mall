@@ -32,6 +32,7 @@ jest.mock("@im-mall/api-client", () => ({
   listMessages: jest.fn(),
   getConversation: jest.fn(),
   recallMessage: jest.fn(),
+  favoriteMessage: jest.fn(),
   listConversations: jest.fn(),
   markRead: jest.fn(),
   createUpload: jest.fn(),
@@ -46,6 +47,7 @@ const listMessages = jest.mocked(api.listMessages);
 const markRead = jest.mocked(api.markRead);
 const getConversation = jest.mocked(api.getConversation);
 const recallMessage = jest.mocked(api.recallMessage);
+const favoriteMessage = jest.mocked(api.favoriteMessage);
 const setClipboard = jest.mocked(Clipboard.setStringAsync);
 const createUpload = jest.mocked(api.createUpload);
 const uploadToStorage = jest.mocked(api.uploadToStorage);
@@ -883,16 +885,19 @@ describe("长按菜单：复制", () => {
     expect(await screen.findByText("复制失败，请重试")).toBeTruthy();
   });
 
-  it("图片、文件消息没有“复制”；别人的图片没有任何可用操作，长按不弹菜单", async () => {
+  it("别人的图片消息没有“复制”和“撤回”，只有“收藏”", async () => {
     // 没有文件信息的图片消息显示占位文字“[图片]”。
     await openChat(conversation(), [message(1, { type: "image", content: "" })]);
     await longPress("[图片]");
-    expect(screen.queryByLabelText("关闭菜单")).toBeNull();
+    expect(menuButton("收藏")).toBeTruthy();
+    expect(menuButton("复制")).toBeNull();
+    expect(menuButton("撤回")).toBeNull();
   });
 
-  it("自己刚发的图片：菜单里只有“撤回”，没有“复制”", async () => {
+  it("自己刚发的图片：菜单里有“收藏”和“撤回”，没有“复制”", async () => {
     await openChat(conversation(), [mine(1, { type: "image", content: "", createdAt: minutesAgo(0) })]);
     await longPress("[图片]");
+    expect(menuButton("收藏")).toBeTruthy();
     expect(menuButton("撤回")).toBeTruthy();
     expect(menuButton("复制")).toBeNull();
   });
@@ -933,10 +938,10 @@ describe("撤回", () => {
     expect(menuButton("撤回")).toBeNull();
   });
 
-  it("超过 2 分钟的图片消息：没有任何可用操作，长按不弹菜单", async () => {
+  it("超过 2 分钟的图片消息不能撤回", async () => {
     await openChat(conversation(), [mine(1, { type: "image", content: "", createdAt: minutesAgo(5) })]);
     await longPress("[图片]");
-    expect(screen.queryByLabelText("关闭菜单")).toBeNull();
+    expect(menuButton("撤回")).toBeNull();
   });
 
   it("私聊里对方的消息不能撤回", async () => {
@@ -998,11 +1003,12 @@ describe("撤回", () => {
     expect(menuButton("撤回")).toBeNull();
   });
 
-  it("被移出群聊后不能撤回", async () => {
+  it("被移出群聊后不能撤回，也不能收藏", async () => {
     await openChat(group(), [mine(1, { content: "自己的", createdAt: minutesAgo(0) })]);
     await act(async () => useConversationsStore.getState().removed("c1"));
     await longPress("自己的");
     expect(menuButton("撤回")).toBeNull();
+    expect(menuButton("收藏")).toBeNull();
     expect(menuButton("复制")).toBeTruthy();
   });
 
@@ -1062,6 +1068,46 @@ describe("撤回", () => {
     await openGroup(group(), [mine(1, { content: "我发的" })]);
     await act(async () => useMessagesStore.getState().applyRecall(recalledMessage(mine(1), { ...BOB, displayName: "群主" } as never)));
     expect(await screen.findByText("群主 撤回了你的一条消息")).toBeTruthy();
+  });
+});
+
+// ---------- M14：收藏消息 ----------
+const fileOf = (name: string) => ({ id: "f1", name, size: 10, url: "https://files.test/a", thumbnailUrl: null, urlExpiresAt: null, width: null, height: null }) as never;
+const pressButton = (name: string) => fireEvent.press(screen.getByRole("button", { name }));
+
+describe("长按菜单：收藏", () => {
+  it("文字、图片、文件消息都能收藏：按消息 ID 调用接口，提示“已收藏”", async () => {
+    await openChat(conversation(), [message(1), message(2, { type: "image", content: "", file: fileOf("a.png") }), message(3, { type: "file", content: "", file: fileOf("报告.pdf") })]);
+    favoriteMessage.mockResolvedValue({} as never);
+
+    for (const [target, id] of [
+      [screen.getByText("消息 1"), "m1"],
+      [screen.getByTestId("message-image"), "m2"],
+      [screen.getByText("报告.pdf"), "m3"],
+    ] as const) {
+      await fireEvent(target, "longPress");
+      await pressButton("收藏");
+      expect(favoriteMessage).toHaveBeenLastCalledWith(id);
+    }
+    expect(await screen.findByText("已收藏")).toBeTruthy();
+    expect(menuButton("收藏")).toBeNull(); // 菜单已关闭
+  });
+
+  it("已经收藏过（409000“已收藏”）：同样提示“已收藏”", async () => {
+    await openChat(conversation(), [message(1)]);
+    favoriteMessage.mockRejectedValue(new ApiError(409, ErrorCode.CONFLICT, "已收藏"));
+    await longPress("消息 1");
+    await pressButton("收藏");
+    expect(await screen.findByText("已收藏")).toBeTruthy();
+  });
+
+  it("其他失败（如收藏空间已满）：显示服务端返回的原因", async () => {
+    await openChat(conversation(), [message(1)]);
+    favoriteMessage.mockRejectedValue(new ApiError(409, ErrorCode.CONFLICT, "收藏空间已满，删除一些收藏后再试"));
+    await longPress("消息 1");
+    await pressButton("收藏");
+    expect(await screen.findByText("收藏空间已满，删除一些收藏后再试")).toBeTruthy();
+    expect(screen.queryByText("已收藏")).toBeNull();
   });
 });
 

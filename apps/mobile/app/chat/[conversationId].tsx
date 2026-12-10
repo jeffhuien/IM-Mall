@@ -1,6 +1,6 @@
 // 聊天页（文字、图片、文件消息），对应 apps/web/src/pages/index.vue 的消息区与输入区：界面按手机习惯重新排版，规则与 Web 端相同。
-// 含长按菜单（复制、撤回）、群聊 @ 提及、AI 助手的流式回复与确认卡片；收藏（M14）由后续 issue 补充。
-import { type ConversationMember, type Message, getConversation } from "@im-mall/api-client";
+// 含长按菜单（复制、收藏、撤回）、群聊 @ 提及、AI 助手的流式回复与确认卡片。
+import { ApiError, type ConversationMember, ErrorCode, type Message, favoriteMessage, getConversation } from "@im-mall/api-client";
 import * as Clipboard from "expo-clipboard";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -64,7 +64,7 @@ export default function ChatScreen() {
   /** 长按菜单对应的消息；确认撤回对话框对应的消息。 */
   const [menuFor, setMenuFor] = useState<Message | null>(null);
   const [recallFor, setRecallFor] = useState<Message | null>(null);
-  /** 复制、撤回的结果提示。 */
+  /** 复制、收藏、撤回的结果提示。 */
   const [notice, setNotice] = useState<{ text: string; error: boolean } | null>(null);
   /** 已不是好友的私聊：是否正在填写“重新发送好友申请”。 */
   const [reAdding, setReAdding] = useState(false);
@@ -250,7 +250,7 @@ export default function ChatScreen() {
     setForcedSelection({ start: end, end });
   }
 
-  // ---------- 长按消息：复制、撤回 ----------
+  // ---------- 长按消息：复制、收藏、撤回 ----------
   /** 与 Web 端 canRecallMessage 相同：自己 2 分钟内的消息；群主、管理员可撤回成员的消息；被禁言、被移出时不能。 */
   function canRecallMessage(message: Message): boolean {
     if (!conversation || kicked) return false;
@@ -267,9 +267,15 @@ export default function ChatScreen() {
     });
   }
 
+  /** 与 Web 端 canFavoriteMessage 相同：未撤回的文字、图片、文件消息；被移出时不能。 */
+  function canFavoriteMessage(message: Message): boolean {
+    return !kicked && !message.recall && (message.type === "text" || message.type === "image" || message.type === "file");
+  }
+
   function menuItems(message: Message): MenuItem[] {
     const items: MenuItem[] = [];
     if (message.type === "text") items.push({ label: "复制", onPress: () => copy(message) });
+    if (canFavoriteMessage(message)) items.push({ label: "收藏", onPress: () => favorite(message) });
     if (canRecallMessage(message)) items.push({ label: "撤回", danger: true, onPress: () => askRecall(message) });
     return items;
   }
@@ -286,6 +292,18 @@ export default function ChatScreen() {
       setNotice({ text: "已复制", error: false });
     } catch {
       setNotice({ text: "复制失败，请重试", error: true });
+    }
+  }
+
+  async function favorite(message: Message) {
+    setMenuFor(null);
+    try {
+      await favoriteMessage(message.id);
+      setNotice({ text: "已收藏", error: false });
+    } catch (error) {
+      // 重复收藏不算错误（F01 PRD D12）。
+      if (error instanceof ApiError && error.code === ErrorCode.CONFLICT && error.message === "已收藏") setNotice({ text: "已收藏", error: false });
+      else setNotice({ text: describeError(error), error: true });
     }
   }
 
