@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import rootPackage from "../../../package.json";
 import config from "../app.config";
 import eas from "../eas.json";
+import mobilePackage from "../package.json";
 
 vi.mock("expo-secure-store", () => ({}));
 
@@ -22,6 +23,11 @@ describe("App 配置", () => {
     expect(config.version).toMatch(/^\d+\.\d+\.\d+$/);
     expect(config.android?.versionCode).toBeGreaterThanOrEqual(1);
     expect(config.extra?.eas.projectId).toBe("7ec16bfe-de8e-4196-9ce1-7ed5ee8e9d34");
+  });
+
+  it("固定浅色界面：Android 上要装 expo-system-ui 这项配置才生效", () => {
+    expect(config.userInterfaceStyle).toBe("light");
+    expect(mobilePackage.dependencies).toHaveProperty("expo-system-ui");
   });
 
   it("图标和自适应图标是 1024×1024", () => {
