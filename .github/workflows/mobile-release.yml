@@ -5,7 +5,8 @@
 # 文件名：im-mall-<版本>-<架构>.apk，如 im-mall-0.1.0-arm64-v8a.apk。
 # 不用 EAS 云端构建（免费档排队慢）：expo prebuild 生成 android/ 后直接用 Gradle 打包，runner 自带 Android SDK。
 #
-# 签名：用仓库 secrets 里的 keystore（与 EAS 托管的是同一个，手机上才能覆盖安装旧版本），见 README“移动端”。
+# 签名：用 environment DEPLOY 里的 secrets（与 ci.yml 部署 job 共用这个 environment），keystore 与 EAS 托管的是同一个，
+# 手机上才能覆盖安装旧版本，见 README“移动端”。只有声明了 environment 的 job 能读到这些 secrets。
 #   ANDROID_KEYSTORE_BASE64   keystore 文件的 base64
 #   ANDROID_KEYSTORE_PASSWORD keystore 密码
 #   ANDROID_KEY_ALIAS         密钥别名
@@ -31,6 +32,8 @@ jobs:
         abi: [armeabi-v7a, arm64-v8a]
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    # 签名 secrets 配在 environment DEPLOY 里，不声明就读不到（读到空值）。
+    environment: DEPLOY
     env:
       # 构建时写进 JS 包（与 eas.json 的 preview 相同）。商城线上未启用，不设置 EXPO_PUBLIC_MALL_URL。
       EXPO_PUBLIC_API_URL: https://im.512800.xyz

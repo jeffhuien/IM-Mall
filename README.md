@@ -189,15 +189,15 @@ infra/local/mysql-init/    容器首次初始化时执行的 SQL（创建测试�
 
    发新版本：先改 `apps/mobile/app.config.ts` 的 `version`，并把 `android.versionCode` 加 1，合并到 main 后打 tag。真机验收按 [P7 真机验收清单](docs/PRD/P7-真机验收清单.md)。
 
-6. 签名密钥（第一次）：手机上要能覆盖安装，所有版本必须用同一个 keystore。用 EAS 已经生成并托管的那份，放进仓库的 Actions secrets：
+6. 签名密钥（第一次）：手机上要能覆盖安装，所有版本必须用同一个 keystore。用 EAS 已经生成并托管的那份，放进 environment `DEPLOY` 的 secrets（Settings → Environments → DEPLOY；工作流的构建 job 声明了这个 environment，放在别处读不到）：
 
    ~~~bash
    cd apps/mobile
    eas credentials -p android     # 选 preview → Keystore → Download existing keystore，得到 .jks 文件，终端会显示密码与别名
-   gh secret set ANDROID_KEYSTORE_BASE64 < <(base64 -w0 <下载的文件>.jks)
-   gh secret set ANDROID_KEYSTORE_PASSWORD   # 按提示粘贴
-   gh secret set ANDROID_KEY_ALIAS
-   gh secret set ANDROID_KEY_PASSWORD
+   gh secret set ANDROID_KEYSTORE_BASE64 --env DEPLOY < <(base64 -w0 <下载的文件>.jks)
+   gh secret set ANDROID_KEYSTORE_PASSWORD --env DEPLOY   # 按提示粘贴
+   gh secret set ANDROID_KEY_ALIAS --env DEPLOY
+   gh secret set ANDROID_KEY_PASSWORD --env DEPLOY
    ~~~
 
    keystore 文件和密码不要提交进仓库。没有装过 EAS 构建的 APK 时也可以用 `keytool -genkeypair -v -keystore release.jks -keyalg RSA -keysize 2048 -validity 10000 -alias im-mall` 新建一份，但之后就不能再换。构建日志的“校验签名”一步会打印证书 SHA-256，可以和 `eas credentials` 显示的指纹核对。

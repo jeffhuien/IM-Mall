@@ -139,7 +139,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     # secrets 与 variables 配在 GitHub 的 environment “DEPLOY” 里（Settings → Environments），只有声明了它的 job 能读到；
-    # 检查与构建镜像的 job 拿不到部署私钥。也可以在这个 environment 上加审批或限定只允许 v* tag 部署。
+    # 检查与构建镜像的 job 拿不到部署私钥。mobile-release.yml 的 APK 构建 job 也声明了它（读取签名 secrets）。
+    # 也可以在这个 environment 上加审批或限定 tag，但要同时放行 v* 与 mobile-v*。
     environment: DEPLOY
     # 同一时间只部署一个版本；后来的排队，不取消正在进行的部署。
     concurrency:
