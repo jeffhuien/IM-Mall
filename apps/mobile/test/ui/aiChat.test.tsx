@@ -70,7 +70,21 @@ const action = (extra: Partial<AiAction> = {}): AiAction => ({
 });
 const cardMessage = (seq: number, extra: Partial<AiAction> = {}) => message(seq, { type: "ai_action", content: "", clientMessageId: `aa:${TRIGGER.replaceAll("-", "")}:1`, action: action(extra) });
 
-const direct = (): ConversationSummary => ({ id: "c1", type: "direct", title: null, peer: BOT, memberCount: 2, lastSeq: 1, lastMessage: null, lastMessageAt: null, createdAt: "2026-01-01T00:00:00.000000Z", canSend: true, unreadCount: 0, myRole: "member", mentionedMe: false });
+const direct = (): ConversationSummary => ({
+  id: "c1",
+  type: "direct",
+  title: null,
+  peer: BOT,
+  memberCount: 2,
+  lastSeq: 1,
+  lastMessage: null,
+  lastMessageAt: null,
+  createdAt: "2026-01-01T00:00:00.000000Z",
+  canSend: true,
+  unreadCount: 0,
+  myRole: "member",
+  mentionedMe: false,
+});
 const group = (): ConversationSummary => ({ ...direct(), type: "group", title: "项目组", peer: null, memberCount: 3 });
 
 async function openChat(summary: ConversationSummary, rows: Message[]) {

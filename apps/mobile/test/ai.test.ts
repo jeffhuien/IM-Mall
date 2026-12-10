@@ -115,7 +115,16 @@ describe("正式消息到达", () => {
 });
 
 describe("确认卡片的状态", () => {
-  const action = (extra: Partial<AiAction> = {}): AiAction => ({ id: "a1", tool: "create_group", status: "pending", expiresAt: "2026-02-01T00:05:00Z", items: [], resultText: null, resultConversationId: null, ...extra });
+  const action = (extra: Partial<AiAction> = {}): AiAction => ({
+    id: "a1",
+    tool: "create_group",
+    status: "pending",
+    expiresAt: "2026-02-01T00:05:00Z",
+    items: [],
+    resultText: null,
+    resultConversationId: null,
+    ...extra,
+  });
   const at = (iso: string) => Date.parse(iso);
 
   it("待确认且已过期时显示为 expired；其他状态不变", () => {

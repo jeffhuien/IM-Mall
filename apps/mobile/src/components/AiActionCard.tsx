@@ -63,10 +63,24 @@ export function AiActionCard({ message }: { message: Message }) {
       ) : null}
       {pending ? (
         <View style={styles.buttons}>
-          <Pressable style={[styles.button, styles.cancel]} onPress={() => void decide("cancel")} disabled={busy !== null} accessibilityRole="button" accessibilityLabel="取消操作" accessibilityState={{ disabled: busy !== null }}>
+          <Pressable
+            style={[styles.button, styles.cancel]}
+            onPress={() => void decide("cancel")}
+            disabled={busy !== null}
+            accessibilityRole="button"
+            accessibilityLabel="取消操作"
+            accessibilityState={{ disabled: busy !== null }}
+          >
             <Text style={styles.cancelText}>{busy === "cancel" ? "取消中…" : "取消"}</Text>
           </Pressable>
-          <Pressable style={[styles.button, styles.confirm]} onPress={() => void decide("confirm")} disabled={busy !== null} accessibilityRole="button" accessibilityLabel="确认操作" accessibilityState={{ disabled: busy !== null }}>
+          <Pressable
+            style={[styles.button, styles.confirm]}
+            onPress={() => void decide("confirm")}
+            disabled={busy !== null}
+            accessibilityRole="button"
+            accessibilityLabel="确认操作"
+            accessibilityState={{ disabled: busy !== null }}
+          >
             <Text style={styles.confirmText}>{busy === "confirm" ? "确认中…" : "确认"}</Text>
           </Pressable>
         </View>
