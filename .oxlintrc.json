@@ -25,6 +25,16 @@
           { "name": "sessionStorage", "message": "api-client 要给移动端复用，持久化通过 TokenStorage 注入。" }
         ]
       }
+    },
+    {
+      "files": ["apps/mobile/app/**", "apps/mobile/src/**"],
+      "rules": {
+        "no-restricted-globals": [
+          "error",
+          { "name": "Buffer", "message": "手机上没有 Buffer（测试里删不掉，只能靠这条规则）。" },
+          { "name": "MessagePort", "message": "手机上没有 MessagePort（测试里删不掉，只能靠这条规则）。" }
+        ]
+      }
     }
   ],
   "ignorePatterns": ["**/dist/**", "**/schema.d.ts", "apps/mksaas/**"]
