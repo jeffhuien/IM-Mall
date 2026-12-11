@@ -7,6 +7,8 @@ const px = value => `${value}px`;
 module.exports = {
   content: ["./app/**/*.{ts,tsx}", "./src/**/*.{ts,tsx}"],
   presets: [require("nativewind/preset")],
+  // 应用固定浅色。默认的 "media" 在浏览器里启动时报错（Cannot manually set color scheme）。
+  darkMode: "class",
   theme: {
     extend: {
       colors,

@@ -12,7 +12,8 @@ const config: ExpoConfig = {
   orientation: "portrait",
   userInterfaceStyle: "light",
   icon: "./assets/icon.png",
-  platforms: ["android"],
+  // web 只用于本地开发时在浏览器里看界面，不发布（README“移动端”）。
+  platforms: ["android", "web"],
   android: {
     package: "com.immall.mobile",
     versionCode: 1,

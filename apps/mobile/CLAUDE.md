@@ -28,6 +28,7 @@
 - 类名写完整的字符串，不拼接（`bg-${name}` 不会生成样式）。
 - 只能传 JS 值的地方（图标色、`placeholderTextColor`、动画时长）从 `src/tokens.ts` 引入。
 - 运行时才知道的值（如按参数算的头像大小）用 `style`。
+- `SafeAreaView` 上只写 `flex-1` 和底色，内边距写在里面的 `View` 上：浏览器里它自己的安全区内边距会盖掉 `className` 的内边距。
 - `src/theme.ts` 和 `StyleSheet.create` 是改版前的写法：新代码不用，改到哪个页面换掉哪个。
 
 ## 组件

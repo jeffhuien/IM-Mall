@@ -169,9 +169,23 @@ infra/local/mysql-init/    容器首次初始化时执行的 SQL（创建测试�
    - 模拟器或 USB 连接的手机：`adb reverse tcp:3000 tcp:3000`，设置 `EXPO_PUBLIC_MALL_URL=http://127.0.0.1:3000`，商城配置与 Web 端调试相同。
    - 局域网：设置 `EXPO_PUBLIC_MALL_URL=http://<电脑局域网 IP>:3000`，并把 `apps/mksaas/.env` 的 `NEXT_PUBLIC_BASE_URL` 改成同一个地址（商城页面用它请求自己的接口）。
 
-4. 检查：`pnpm check`（含 `@im-mall/mobile` 的 oxlint、tsc、vitest；移动端没有 `build`，`ci.yml` 不构建 APK）、`pnpm fmt:check`。
+4. 在浏览器里看界面（只用于本地开发，不发布；Web 端产品是 `apps/web`）：
 
-5. 发布 APK：推送 `mobile-vX.Y.Z` tag（与部署用的 `v*`、桌面端的 `desktop-v*` 分开），[mobile-release.yml](.github/workflows/mobile-release.yml) 在 GitHub Actions 上分别构建两个包，都成功后创建 GitHub Release：
+   ~~~bash
+   # apps/server/.env 的 CORS_ALLOWED_ORIGINS 里加上 http://localhost:8081（多个用逗号分隔），然后启动本机后端
+   pnpm dev:server
+   # 另开终端：打开 http://localhost:8081，浏览器开发者工具里切到手机尺寸
+   pnpm --filter @im-mall/mobile web
+   ~~~
+
+   - 连的是本机后端 http://127.0.0.1:8000；线上后端不允许这个来源，不能直接连。
+   - 登录态存 `sessionStorage`，两个标签页可以登录不同账号。
+   - 存储用 R2 时，要在存储桶的 CORS 里加上 `http://localhost:8081`，否则上传图片、文件会失败。
+   - 商城页依赖原生 WebView，浏览器里不可用。样式和交互以手机上为准。
+
+5. 检查：`pnpm check`（含 `@im-mall/mobile` 的 oxlint、tsc、vitest；移动端没有 `build`，`ci.yml` 不构建 APK）、`pnpm fmt:check`。
+
+6. 发布 APK：推送 `mobile-vX.Y.Z` tag（与部署用的 `v*`、桌面端的 `desktop-v*` 分开），[mobile-release.yml](.github/workflows/mobile-release.yml) 在 GitHub Actions 上分别构建两个包，都成功后创建 GitHub Release：
 
    ~~~bash
    git tag mobile-v0.1.0 && git push origin mobile-v0.1.0     # X.Y.Z 必须等于 app.config.ts 的 version，否则构建失败
@@ -189,7 +203,7 @@ infra/local/mysql-init/    容器首次初始化时执行的 SQL（创建测试�
 
    发新版本：先改 `apps/mobile/app.config.ts` 的 `version`，并把 `android.versionCode` 加 1，合并到 main 后打 tag。真机验收按 [P7 真机验收清单](docs/PRD/P7-真机验收清单.md)。
 
-6. 签名密钥（第一次）：手机上要能覆盖安装，所有版本必须用同一个 keystore。用 EAS 已经生成并托管的那份，放进 environment `DEPLOY` 的 secrets（Settings → Environments → DEPLOY；工作流的构建 job 声明了这个 environment，放在别处读不到）：
+7. 签名密钥（第一次）：手机上要能覆盖安装，所有版本必须用同一个 keystore。用 EAS 已经生成并托管的那份，放进 environment `DEPLOY` 的 secrets（Settings → Environments → DEPLOY；工作流的构建 job 声明了这个 environment，放在别处读不到）：
 
    ~~~bash
    cd apps/mobile
@@ -202,7 +216,7 @@ infra/local/mysql-init/    容器首次初始化时执行的 SQL（创建测试�
 
    keystore 文件和密码不要提交进仓库。没有装过 EAS 构建的 APK 时也可以用 `keytool -genkeypair -v -keystore release.jks -keyalg RSA -keysize 2048 -validity 10000 -alias im-mall` 新建一份，但之后就不能再换。构建日志的“校验签名”一步会打印证书 SHA-256，可以和 `eas credentials` 显示的指纹核对。
 
-7. 备用：EAS 云端构建（需要 Expo 账号，免费档排队慢，只含 arm64-v8a）：`cd apps/mobile && eas build -p android --profile preview`，配置在 `apps/mobile/eas.json`。产物要手动改名后用 `gh release create ... --latest=false` 上传。
+8. 备用：EAS 云端构建（需要 Expo 账号，免费档排队慢，只含 arm64-v8a）：`cd apps/mobile && eas build -p android --profile preview`，配置在 `apps/mobile/eas.json`。产物要手动改名后用 `gh release create ... --latest=false` 上传。
 
 ### 演示账号
 
