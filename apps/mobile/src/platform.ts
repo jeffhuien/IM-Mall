@@ -1,7 +1,7 @@
 // 移动端的 platform：接口地址与令牌存储（docs/design/P7-01-移动端.md 2.2、4 节）。
 // 对应 apps/web/src/platform/index.ts 和 apps/desktop/src/renderer/platform.ts。
 import type { CurrentUser, TokenStorage } from "@im-mall/api-client";
-import * as SecureStore from "expo-secure-store";
+import * as SecureStore from "./secureStore";
 
 /** 线上后端地址：构建时没有设置 EXPO_PUBLIC_API_URL 时使用。 */
 export const defaultApiUrl = "https://im.512800.xyz";
@@ -28,7 +28,7 @@ export const mallUrl: string | null = process.env.EXPO_PUBLIC_MALL_URL?.trim().r
 
 const TOKEN_KEY = "im-mall.refresh_token";
 
-/** refresh token 只存在 expo-secure-store（Android Keystore 加密），重启 App 后仍保持登录；不要放进 AsyncStorage 等普通存储。 */
+/** 手机上 refresh token 只存在 expo-secure-store（Android Keystore 加密），重启 App 后仍保持登录；不要放进 AsyncStorage 等普通存储。 */
 export const tokenStorage: TokenStorage = {
   load: () => SecureStore.getItemAsync(TOKEN_KEY),
   save: refreshToken => SecureStore.setItemAsync(TOKEN_KEY, refreshToken),

@@ -31,7 +31,7 @@ jest.mock("react-native-webview", () => {
       const [instance] = React.useState(() => ({ injectJavaScript: jest.fn() }));
       React.useImperativeHandle(ref, () => instance);
       mockWebView = { props, instance };
-      return React.createElement(View, { testID: "webview" });
+      return <View testID="webview" />;
     }),
   };
 });

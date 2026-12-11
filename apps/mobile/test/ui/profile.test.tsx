@@ -285,4 +285,19 @@ describe("“我的”标签入口", () => {
     await press("个人资料");
     expect(mockPush).toHaveBeenCalledWith("/profile");
   });
+
+  it("退出登录先确认：取消不退出，确认后退出", async () => {
+    useAuthStore.setState({ status: "authenticated", user: ME });
+    await render(<MeTab />);
+
+    await press("退出登录");
+    await press("取消");
+    expect(screen.queryByText("确定要退出登录吗？")).toBeNull();
+    expect(useAuthStore.getState().status).toBe("authenticated");
+
+    await press("退出登录");
+    await press("退出");
+    await flush();
+    expect(useAuthStore.getState().status).toBe("anonymous");
+  });
 });
