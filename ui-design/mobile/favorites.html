@@ -1,0 +1,769 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>收藏 · IM Mall 移动端</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700&family=Open+Sans:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/element-plus@2.9.1/dist/index.css">
+  <script src="https://cdn.jsdelivr.net/npm/vue@3.5.13/dist/vue.global.prod.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/element-plus@2.9.1/dist/index.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/element-plus@2.9.1/dist/locale/zh-cn.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@element-plus/icons-vue@2.3.1/dist/index.iife.min.js"></script>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script>
+    // Tailwind 只负责布局；关闭 Preflight，避免覆盖 Element Plus 按钮背景色。
+    tailwind.config = {
+      corePlugins: { preflight: false },
+      theme: {
+        extend: {
+          colors: {
+            primary: { 50: '#EFF6FF', 100: '#DBEAFE', 200: '#BFDBFE', 300: '#93C5FD', 400: '#60A5FA', 600: '#2563EB', 700: '#1D4ED8', 800: '#1E40AF', 900: '#1E3A8A' },
+            ink: '#0F172A', muted: '#475569', subtle: '#64748B', line: '#E2E8F0', field: '#CBD5E1', canvas: '#F5F7FB', success: '#15803D', danger: '#DC2626', warning: '#B45309',
+          },
+          fontFamily: {
+            sans: ['"Open Sans"', '"Noto Sans SC"', 'system-ui', 'sans-serif'],
+            display: ['Poppins', '"Noto Sans SC"', 'system-ui', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'ui-monospace', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    /* 极简重置（代替 Preflight） */
+    *, ::before, ::after { box-sizing: border-box; border: 0 solid #E2E8F0; }
+    body { margin: 0; }
+    h1, h2, h3, p, ul, ol { margin: 0; }
+    ul, ol { padding: 0; list-style: none; }
+    a { color: inherit; text-decoration: none; }
+    button { font: inherit; color: inherit; background: none; padding: 0; cursor: pointer; }
+    [v-cloak] { display: none; }
+
+    /* Element Plus 主题：蓝色主色，错误色加深以满足 4.5:1 对比度 */
+    :root {
+      --el-color-primary: #2563EB;
+      --el-color-primary-light-3: #6692F1;
+      --el-color-primary-light-5: #92B1F5;
+      --el-color-primary-light-7: #BED0F9;
+      --el-color-primary-light-8: #D3E0FB;
+      --el-color-primary-light-9: #E9EFFD;
+      --el-color-primary-dark-2: #1E4FBC;
+      --el-color-danger: #DC2626;
+      --el-color-danger-light-3: #E76767;
+      --el-color-danger-light-5: #EE9393;
+      --el-color-danger-light-7: #F5BEBE;
+      --el-color-danger-light-8: #F8D4D4;
+      --el-color-danger-light-9: #FCE9E9;
+      --el-color-danger-dark-2: #B01E1E;
+      --el-color-error: #DC2626;
+      --el-border-radius-base: 10px;
+      --el-component-size-large: 48px;
+      --el-font-family: "Open Sans", "Noto Sans SC", system-ui, sans-serif;
+      --el-text-color-primary: #0F172A;
+      --el-text-color-regular: #334155;
+      --el-text-color-placeholder: #94A3B8;
+      --el-border-color: #CBD5E1;
+    }
+    .el-input--large { font-size: 15px; }
+    .el-button--large { font-size: 15px; font-weight: 600; }
+    :focus-visible { outline: 2px solid #2563EB; outline-offset: 2px; }
+    @media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition-duration: 0s !important; animation-duration: 0s !important; } }
+
+    /* ---------- 移动端外壳（所有移动端页面整段复制） ---------- */
+    /* 手机宽度：铺满屏幕；≥ 640px：在浅灰蓝背景上显示 390 × 844 的手机框，方便在电脑上看稿 */
+    .stage { display: flex; min-height: 100vh; min-height: 100dvh; align-items: center; justify-content: center; }
+    .phone { position: relative; display: flex; flex-direction: column; width: 100%; height: 100vh; height: 100dvh; overflow: hidden; background: #F5F7FB; }
+    .status-bar { display: none; }
+    @media (min-width: 640px) {
+      .stage { padding: 24px; background: #DCE3EE; }
+      .phone { width: 390px; height: min(844px, calc(100dvh - 48px)); border-radius: 44px; box-shadow: 0 0 0 10px #0F172A, 0 30px 80px rgba(15, 23, 42, .35); }
+      .status-bar { display: flex; flex: none; height: 44px; align-items: center; justify-content: space-between; padding: 0 28px 0 32px; font-size: 15px; font-weight: 600; }
+    }
+    .scroll-y { overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+    .scroll-y::-webkit-scrollbar { width: 0; height: 0; }
+    .tap { -webkit-tap-highlight-color: transparent; transition: background-color .12s ease; }
+    .tap:active { background-color: #EEF2F7; }
+    .icon-btn { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 12px; color: #334155; -webkit-tap-highlight-color: transparent; }
+    .icon-btn:active { background: #EEF2F7; }
+    .icon-btn svg { width: 24px; height: 24px; }
+    .safe-bottom { padding-bottom: env(safe-area-inset-bottom); }
+    .home-indicator { display: none; position: absolute; bottom: 7px; left: 50%; z-index: 70; width: 134px; height: 5px; margin-left: -67px; border-radius: 3px; background: #0F172A; pointer-events: none; }
+    .safe-space { flex: none; height: env(safe-area-inset-bottom); }  /* 底部浮层末尾的留白，避免和内边距类冲突 */
+    .below-status { top: 0; }  /* 全屏推入的页面：电脑看稿时让出状态栏 */
+    @media (min-width: 640px) { .below-status { top: 44px; } .safe-bottom { padding-bottom: 20px; } .safe-space { height: 20px; } .home-indicator { display: block; } }
+    /* 底部标签栏 */
+    .tabbar a { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 56px; font-size: 11px; font-weight: 500; color: #64748B; -webkit-tap-highlight-color: transparent; }
+    .tabbar a[aria-current="page"] { color: #2563EB; font-weight: 600; }
+    .tabbar svg { width: 26px; height: 26px; }
+    .tab-badge { position: absolute; top: -4px; left: 16px; display: flex; height: 18px; min-width: 18px; align-items: center; justify-content: center; padding: 0 5px; border-radius: 9px; border: 2px solid #fff; background: #DC2626; color: #fff; font-size: 10px; font-weight: 700; line-height: 1; }
+    /* 底部操作面板、遮罩、轻提示 */
+    .sheet-enter-active, .sheet-leave-active { transition: transform .22s ease; }
+    .sheet-enter-from, .sheet-leave-to { transform: translateY(100%); }
+    .fade-enter-active, .fade-leave-active { transition: opacity .18s ease; }
+    .fade-enter-from, .fade-leave-to { opacity: 0; }
+    .sheet-btn { display: flex; width: 100%; min-height: 54px; align-items: center; justify-content: center; gap: 8px; font-size: 16px; -webkit-tap-highlight-color: transparent; }
+    .sheet-btn:active { background: #F1F5F9; }
+    .sheet-btn + .sheet-btn { border-top: 1px solid #EEF2F7; }
+
+    /* ---------- 本页 ---------- */
+    .no-select { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+    .chips { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; }
+    .chips::-webkit-scrollbar { display: none; }
+    .chip { display: inline-flex; flex: none; height: 32px; align-items: center; gap: 4px; padding: 0 12px; border-radius: 9999px; font-size: 14px; white-space: nowrap; -webkit-tap-highlight-color: transparent; }
+    .check { display: flex; width: 22px; height: 22px; flex: none; align-items: center; justify-content: center; border-radius: 9999px; border: 1.5px solid #CBD5E1; color: #fff; }
+    .check.on { border-color: #2563EB; background: #2563EB; }
+    .row { display: flex; width: 100%; min-height: 52px; align-items: center; gap: 12px; padding: 0 16px; text-align: left; font-size: 16px; }
+    .row + .row { box-shadow: inset 16px 1px 0 #fff, inset 0 1px 0 #EEF2F7; }
+    button.row:active { background: #F1F5F9; }
+    .push-enter-active, .push-leave-active { transition: transform .25s ease; }
+    .push-enter-from, .push-leave-to { transform: translateX(100%); }
+    .pop-enter-active, .pop-leave-active { transition: transform .18s ease, opacity .18s ease; }
+    .pop-enter-from, .pop-leave-to { transform: scale(.94); opacity: 0; }
+    .note-area { display: block; width: 100%; resize: none; border: 0; outline: none; background: transparent; font: inherit; font-size: 16px; line-height: 1.7; color: #0F172A; }
+    .note-area::placeholder { color: #94A3B8; }
+  </style>
+</head>
+<body class="font-sans text-ink antialiased">
+  <div id="app" v-cloak class="stage">
+
+   <!-- 手机：所有浮层（操作面板、菜单、轻提示）都在这个容器内部 -->
+   <div id="phone" class="phone">
+
+    <!-- 状态栏（只在电脑看稿时显示，真机由系统绘制） -->
+    <div class="status-bar bg-white" aria-hidden="true">
+      <span>9:41</span>
+      <span class="flex items-center gap-1.5">
+        <svg width="18" height="12" viewBox="0 0 18 12" fill="currentColor"><rect x="0" y="8" width="3" height="4" rx="1"></rect><rect x="5" y="5.5" width="3" height="6.5" rx="1"></rect><rect x="10" y="3" width="3" height="9" rx="1"></rect><rect x="15" y="0" width="3" height="12" rx="1"></rect></svg>
+        <svg width="16" height="12" viewBox="0 0 16 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M1.5 4.2a9.5 9.5 0 0 1 13 0"></path><path d="M4 6.9a6 6 0 0 1 8 0"></path><path d="M6.6 9.6a2.3 2.3 0 0 1 2.8 0"></path></svg>
+        <svg width="26" height="12" viewBox="0 0 26 12" fill="none"><rect x=".5" y=".5" width="22" height="11" rx="3" stroke="currentColor" opacity=".4"></rect><rect x="2" y="2" width="17" height="8" rx="1.8" fill="currentColor"></rect><path d="M24 4v4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" opacity=".4"></path></svg>
+      </span>
+    </div>
+    <!-- ===== 头部 ===== -->
+    <header class="flex-none bg-white px-4 pb-2 pt-2">
+      <div v-if="!selecting" class="flex h-11 items-center justify-between">
+        <h1 class="font-display text-[24px] font-bold leading-none">收藏</h1>
+        <div class="-mr-2 flex items-center">
+          <button v-if="items.length" type="button" class="h-11 px-2.5 text-[15px] font-semibold text-primary-700" @click="startSelect()">选择</button>
+          <button type="button" class="icon-btn" aria-label="新建笔记" @click="openEditor(null)"><m-icon name="edit" class="!h-[22px] !w-[22px]"></m-icon></button>
+        </div>
+      </div>
+      <div v-else class="flex h-11 items-center justify-between">
+        <button type="button" class="-ml-2 h-11 px-2 text-[16px] text-muted" @click="stopSelect">取消</button>
+        <h1 class="text-[16px] font-semibold">已选 {{ selected.length }} 项</h1>
+        <button type="button" class="-mr-2 h-11 px-2 text-[15px] font-semibold text-primary-700" @click="toggleAll">{{ allSelected ? '全不选' : '全选' }}</button>
+      </div>
+
+      <label class="mt-2 flex h-10 items-center gap-2 rounded-xl bg-slate-100 px-3 text-subtle">
+        <m-icon name="search" class="h-[18px] w-[18px] flex-none" sw="2"></m-icon>
+        <input v-model="keyword" type="search" placeholder="搜索标题、内容、文件名、来源" aria-label="搜索收藏" class="min-w-0 flex-1 border-0 bg-transparent text-[15px] text-ink outline-none placeholder:text-slate-400">
+        <button v-if="keyword" type="button" class="-mr-2 flex h-10 w-10 items-center justify-center" aria-label="清空搜索" @click="keyword = ''"><el-icon :size="16"><circle-close-filled></circle-close-filled></el-icon></button>
+      </label>
+
+      <!-- 分类 -->
+      <div class="chips -mx-4 mt-3 px-4" role="tablist" aria-label="分类">
+        <button v-for="c in categories" :key="c.value" type="button" role="tab" class="chip" :aria-selected="type === c.value ? 'true' : 'false'" :class="type === c.value ? 'bg-ink font-semibold text-white' : 'bg-slate-100 text-muted'" @click="type = c.value">
+          {{ c.label }}<span class="opacity-70">{{ c.count }}</span>
+        </button>
+      </div>
+      <!-- 标签 -->
+      <div class="chips -mx-4 mt-2 items-center px-4" aria-label="标签筛选">
+        <button v-for="t in tagStats" :key="t.name" type="button" class="chip !h-8 border" :aria-pressed="tag === t.name ? 'true' : 'false'" :class="tag === t.name ? 'border-primary-600 bg-primary-50 font-semibold text-primary-700' : 'border-slate-200 text-muted'" @click="tag = tag === t.name ? '' : t.name">
+          <m-icon name="tag" class="h-3.5 w-3.5" sw="2"></m-icon>{{ t.name }}<span class="opacity-70">{{ t.count }}</span>
+        </button>
+        <span v-if="!tagStats.length" class="flex h-8 items-center text-[13px] text-subtle">还没有标签</span>
+        <button type="button" class="chip !h-8 text-primary-700" @click="openTagManager">管理标签</button>
+      </div>
+    </header>
+
+    <!-- ===== 列表 ===== -->
+    <main ref="listBox" class="scroll-y min-h-0 flex-1 pb-3" aria-label="收藏列表" @scroll="onScroll">
+      <div class="flex items-center justify-between px-4 pb-2 pt-3 text-[13px] text-subtle">
+        <span>{{ listState === 'loading' ? '加载中…' : '共 ' + filtered.length + ' 条' }}</span>
+        <el-dropdown trigger="click" placement="bottom-end" :teleported="false" @command="(v) => { sort = v; }">
+          <button type="button" class="-mr-2 flex h-9 items-center gap-0.5 rounded-lg px-2 text-muted">{{ sort === 'saved' ? '最近收藏' : '最近使用' }}<m-icon name="chevDown" class="h-4 w-4"></m-icon></button>
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item command="saved">最近收藏</el-dropdown-item>
+              <el-dropdown-item command="used">最近使用</el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
+      </div>
+
+      <!-- 加载中 -->
+      <div v-if="listState === 'loading'" class="flex flex-col gap-2.5 px-3" aria-busy="true">
+        <div v-for="i in 4" :key="i" class="rounded-2xl bg-white p-4">
+          <div class="h-3.5 w-1/2 animate-pulse rounded bg-slate-100"></div>
+          <div class="mt-2.5 h-3 w-full animate-pulse rounded bg-slate-100"></div>
+          <div class="mt-2 h-3 w-1/3 animate-pulse rounded bg-slate-100"></div>
+        </div>
+      </div>
+
+      <!-- 没有收藏 -->
+      <div v-else-if="!items.length" class="flex flex-col items-center px-8 py-14 text-center">
+        <span class="flex h-20 w-20 items-center justify-center rounded-full bg-amber-50 text-amber-500"><m-icon name="star" class="h-10 w-10" sw="1.5"></m-icon></span>
+        <p class="mt-4 text-[16px] font-semibold">还没有收藏</p>
+        <p class="mt-1 text-[13px] leading-relaxed text-subtle">在聊天里长按文字、图片或文件消息，选“收藏”；<br>也可以在这里写笔记。</p>
+        <el-button type="primary" size="large" class="mt-6 !w-[200px]" @click="openEditor(null)">新建笔记</el-button>
+      </div>
+
+      <p v-else-if="!filtered.length" class="px-8 py-16 text-center text-[14px] leading-relaxed text-subtle">{{ keyword ? '没有找到与“' + keyword + '”相关的收藏' : '这个分类下还没有收藏' }}</p>
+
+      <ul v-else class="flex flex-col gap-2.5 px-3">
+        <li v-for="f in visible" :key="f.id" class="flex items-center gap-2">
+          <span v-if="selecting" class="check ml-1" :class="isSelected(f) ? 'on' : ''" aria-hidden="true"><m-icon v-if="isSelected(f)" name="check" class="h-3.5 w-3.5" sw="3"></m-icon></span>
+          <button type="button" class="no-select min-w-0 flex-1 rounded-2xl bg-white p-3.5 text-left transition-colors active:bg-slate-50" :class="selecting && isSelected(f) ? 'ring-2 ring-primary-200' : ''"
+                  :aria-pressed="selecting ? (isSelected(f) ? 'true' : 'false') : null" @click="tapCard(f)" v-on="pressOn(f)">
+            <!-- 已撤回 -->
+            <p v-if="f.recalled" class="flex items-center gap-1.5 text-[15px] text-subtle"><m-icon name="recall" class="h-4 w-4"></m-icon>原消息已撤回</p>
+            <!-- 笔记 -->
+            <template v-else-if="f.type === 'note'">
+              <p class="flex items-center gap-1.5"><span class="rounded bg-violet-50 px-1 text-[11px] font-semibold leading-[18px] text-violet-700">笔记</span><span class="truncate text-[15px] font-semibold">{{ f.title }}</span></p>
+              <p class="mt-1 line-clamp-2 whitespace-pre-line text-[14px] leading-relaxed text-muted">{{ f.value }}</p>
+            </template>
+            <!-- 文字 -->
+            <p v-else-if="f.type === 'text'" class="line-clamp-3 whitespace-pre-line text-[15px] leading-relaxed">{{ f.value }}</p>
+            <!-- 图片 -->
+            <div v-else-if="f.type === 'image'" class="flex items-center gap-3">
+              <svg viewBox="0 0 220 150" class="h-[72px] w-[96px] flex-none rounded-xl" aria-hidden="true"><rect width="220" height="150" :fill="f.tint || '#DBEAFE'"></rect><circle cx="170" cy="38" r="15" fill="#FDE68A"></circle><path d="M0 112 L55 66 L100 104 L138 74 L220 120 V150 H0Z" fill="#60A5FA"></path><path d="M0 132 L64 98 L128 128 L184 104 L220 118 V150 H0Z" fill="#1D4ED8"></path></svg>
+              <span class="min-w-0 text-[14px] text-muted">{{ f.title }}</span>
+            </div>
+            <!-- 文件 -->
+            <div v-else-if="f.type === 'file'" class="flex items-center gap-3">
+              <span class="flex h-11 w-11 flex-none items-center justify-center rounded-xl text-[11px] font-bold" :class="fileBadge(f.ext)">{{ f.ext }}</span>
+              <span class="flex min-w-0 flex-col"><span class="line-clamp-2 break-all text-[15px] leading-snug">{{ f.title }}</span><span class="text-[12px] text-subtle">{{ f.size }}</span></span>
+            </div>
+            <!-- 链接 -->
+            <div v-else class="flex items-center gap-3">
+              <span class="flex h-11 w-11 flex-none items-center justify-center rounded-xl bg-sky-50 text-sky-700"><m-icon name="external" class="h-5 w-5"></m-icon></span>
+              <span class="flex min-w-0 flex-col"><span class="truncate text-[15px]">{{ f.title }}</span><span class="truncate text-[12px] text-subtle">{{ f.value }}</span></span>
+            </div>
+
+            <p class="mt-2.5 flex items-center gap-2 text-[12px] text-subtle">
+              <span class="min-w-0 truncate">{{ f.source || '我的笔记' }} · {{ f.time }}</span>
+              <span v-if="f.tag" class="ml-auto flex flex-none items-center gap-0.5 rounded-full bg-slate-100 px-2 leading-5 text-muted"><m-icon name="tag" class="h-3 w-3" sw="2"></m-icon>{{ f.tag }}</span>
+            </p>
+          </button>
+        </li>
+      </ul>
+      <p v-if="filtered.length" class="py-4 text-center text-[12px] text-slate-400">
+        <span v-if="loadingMore" class="inline-flex items-center gap-1.5"><m-icon name="refresh" class="h-4 w-4 animate-spin"></m-icon>加载中…</span>
+        <button v-else-if="visible.length < filtered.length" type="button" class="h-9 px-3 text-[13px] font-semibold text-primary-700" @click="loadMore">加载更多</button>
+        <template v-else>已用 {{ usage }} / 2 GB · {{ items.length }} 条，最多 5000 条</template>
+      </p>
+    </main>
+
+    <!-- 多选时的操作栏代替标签栏 -->
+    <div v-if="selecting" class="safe-bottom grid flex-none grid-cols-2 gap-2 border-t border-slate-100 bg-white px-4 pt-2.5">
+      <el-button size="large" class="!ml-0" :disabled="!selected.length" @click="openTagSheet(selected)"><m-icon name="tag" class="mr-1.5 h-[18px] w-[18px]"></m-icon>设置标签</el-button>
+      <el-button size="large" type="danger" plain class="!ml-0" :disabled="!selected.length" @click="askDelete(selected)"><m-icon name="trash" class="mr-1.5 h-[18px] w-[18px]"></m-icon>删除</el-button>
+      <div class="col-span-2 h-2.5"></div>
+    </div>
+    <template v-if="!selecting">
+    <!-- ===== 底部标签栏 ===== -->
+    <nav aria-label="主导航" class="tabbar safe-bottom flex flex-none border-t bg-white/95 backdrop-blur">
+      <a v-for="t in tabs" :key="t.label" :href="t.href" :aria-current="t.current ? 'page' : null">
+        <span class="relative">
+          <svg v-if="t.icon === 'chat'" viewBox="0 0 24 24" :fill="t.current ? 'currentColor' : 'none'" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"></path></svg>
+          <svg v-else-if="t.icon === 'contacts'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"></path></svg>
+          <svg v-else-if="t.icon === 'star'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5-4.8-4.6 6.6-.9z"></path></svg>
+          <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4.2"></circle><path d="M4 21a8 8 0 0 1 16 0"></path></svg>
+          <span v-if="t.badge" class="tab-badge" :aria-label="t.badgeLabel">{{ t.badge > 99 ? '99+' : t.badge }}</span>
+        </span>
+        {{ t.label }}
+      </a>
+    </nav>
+    </template>
+
+    <!-- ===== 详情（从右侧推入） ===== -->
+    <transition name="push">
+      <div v-if="detail" class="below-status absolute inset-x-0 bottom-0 z-20 flex flex-col bg-canvas" role="dialog" aria-modal="true" aria-labelledby="detail-title">
+        <header class="flex h-[52px] flex-none items-center gap-1 bg-white px-1">
+          <button type="button" class="icon-btn" aria-label="返回收藏列表" @click="detail = null"><m-icon name="back" class="!h-6 !w-6" sw="2.2"></m-icon></button>
+          <h2 id="detail-title" class="flex-1 text-center text-[16px] font-semibold">{{ detail.type === 'note' ? '笔记' : '收藏详情' }}</h2>
+          <button type="button" class="icon-btn" aria-label="更多操作" @click="openActions(detail)"><m-icon name="more" class="!h-6 !w-6" sw="3"></m-icon></button>
+        </header>
+        <div class="scroll-y min-h-0 flex-1 pb-6">
+          <section class="bg-white px-5 py-5">
+            <div v-if="detail.recalled" class="flex flex-col items-center py-10 text-center text-subtle">
+              <m-icon name="recall" class="h-10 w-10"></m-icon>
+              <p class="mt-3 text-[16px] font-semibold text-ink">原消息已撤回</p>
+              <p class="mt-1 text-[13px]">内容已不能查看，可以删除这条收藏</p>
+            </div>
+            <template v-else-if="detail.type === 'note'">
+              <h3 class="text-[20px] font-semibold leading-snug">{{ detail.title }}</h3>
+              <p class="mt-3 whitespace-pre-line break-words text-[16px] leading-[1.8]">{{ detail.value }}</p>
+            </template>
+            <p v-else-if="detail.type === 'text'" class="whitespace-pre-line break-words text-[17px] leading-[1.8]">{{ detail.value }}</p>
+            <button v-else-if="detail.type === 'image'" type="button" class="block w-full overflow-hidden rounded-2xl" aria-label="查看大图" @click="viewer = true">
+              <svg viewBox="0 0 220 150" class="block w-full" aria-hidden="true"><rect width="220" height="150" :fill="detail.tint || '#DBEAFE'"></rect><circle cx="170" cy="38" r="15" fill="#FDE68A"></circle><path d="M0 112 L55 66 L100 104 L138 74 L220 120 V150 H0Z" fill="#60A5FA"></path><path d="M0 132 L64 98 L128 128 L184 104 L220 118 V150 H0Z" fill="#1D4ED8"></path></svg>
+            </button>
+            <div v-else-if="detail.type === 'file'" class="flex flex-col items-center py-4 text-center">
+              <span class="flex h-16 w-16 items-center justify-center rounded-2xl text-[14px] font-bold" :class="fileBadge(detail.ext)">{{ detail.ext }}</span>
+              <p class="mt-3 break-all text-[16px] font-semibold">{{ detail.title }}</p>
+              <p class="mt-1 text-[13px] text-subtle">{{ detail.size }}</p>
+              <div v-if="dl.state === 'loading'" class="mt-5 w-full max-w-[240px]">
+                <div class="h-1.5 overflow-hidden rounded-full bg-slate-100"><div class="h-full rounded-full bg-primary-600 transition-[width]" :style="{ width: dl.progress + '%' }"></div></div>
+                <p class="mt-2 text-[13px] text-subtle">下载中 {{ dl.progress }}%</p>
+              </div>
+              <el-button v-else type="primary" size="large" class="mt-5 !w-[200px]" @click="download">{{ dl.state === 'done' ? '用其他应用打开' : '下载' }}</el-button>
+            </div>
+            <div v-else class="flex flex-col gap-3">
+              <p class="break-all text-[16px] leading-relaxed text-primary-700">{{ detail.value }}</p>
+              <el-button size="large" class="!w-full" @click="toast('在浏览器中打开（静态原型）')"><m-icon name="external" class="mr-1.5 h-[18px] w-[18px]"></m-icon>在浏览器中打开</el-button>
+            </div>
+          </section>
+
+          <section class="mt-2.5 bg-white">
+            <div class="row"><span class="w-[72px] flex-none text-[15px] text-subtle">来源</span><span class="min-w-0 flex-1 truncate text-[15px]">{{ detail.source || '我的笔记' }}</span></div>
+            <div class="row"><span class="w-[72px] flex-none text-[15px] text-subtle">收藏时间</span><span class="flex-1 text-[15px]">{{ detail.fullTime }}</span></div>
+            <div class="row">
+              <span class="w-[72px] flex-none text-[15px] text-subtle">标签</span>
+              <span class="flex flex-1 items-center">
+                <span v-if="detail.tag" class="flex h-8 items-center gap-1 rounded-full bg-slate-100 pl-3 text-[14px]"><m-icon name="tag" class="h-3.5 w-3.5" sw="2"></m-icon>{{ detail.tag }}
+                  <button type="button" class="flex h-8 w-8 items-center justify-center text-slate-400" :aria-label="'移除标签 ' + detail.tag" @click="setTag([detail.id], '')"><m-icon name="close" class="h-3.5 w-3.5" sw="2.4"></m-icon></button>
+                </span>
+                <button v-else type="button" class="flex h-8 items-center gap-1 rounded-full border border-dashed border-field px-3 text-[14px] text-subtle" @click="openTagSheet([detail.id])"><m-icon name="plus" class="h-3.5 w-3.5" sw="2.4"></m-icon>添加标签</button>
+              </span>
+            </div>
+          </section>
+        </div>
+        <footer class="safe-bottom grid flex-none gap-2 border-t border-slate-100 bg-white px-4 pt-2.5" :class="detailButtons.length === 3 ? 'grid-cols-3' : 'grid-cols-2'">
+          <button v-for="b in detailButtons" :key="b.key" type="button" class="flex flex-col items-center gap-1 rounded-xl py-1.5 text-[12px] active:bg-slate-50" :class="b.key === 'delete' ? 'text-danger' : 'text-muted'" @click="doAction(b.key, detail)">
+            <m-icon :name="b.icon" class="h-[22px] w-[22px]"></m-icon>{{ b.label }}
+          </button>
+          <div class="h-1.5" :class="detailButtons.length === 3 ? 'col-span-3' : 'col-span-2'"></div>
+        </footer>
+      </div>
+    </transition>
+
+    <!-- 图片大图 -->
+    <transition name="fade">
+      <button v-if="viewer && detail" type="button" class="absolute inset-0 z-[60] flex items-center justify-center bg-black" aria-label="关闭大图" @click="viewer = false">
+        <svg viewBox="0 0 220 150" class="w-full" aria-hidden="true"><rect width="220" height="150" :fill="detail.tint || '#DBEAFE'"></rect><circle cx="170" cy="38" r="15" fill="#FDE68A"></circle><path d="M0 112 L55 66 L100 104 L138 74 L220 120 V150 H0Z" fill="#60A5FA"></path><path d="M0 132 L64 98 L128 128 L184 104 L220 118 V150 H0Z" fill="#1D4ED8"></path></svg>
+      </button>
+    </transition>
+
+    <!-- ===== 笔记编辑（从右侧推入） ===== -->
+    <transition name="push">
+      <div v-if="editor" class="below-status absolute inset-x-0 bottom-0 z-[25] flex flex-col bg-white" role="dialog" aria-modal="true" aria-labelledby="editor-title">
+        <header class="flex h-[52px] flex-none items-center gap-1 px-1">
+          <button type="button" class="h-11 px-3 text-[16px] text-muted" @click="editor = null">取消</button>
+          <h2 id="editor-title" class="flex-1 text-center text-[16px] font-semibold">{{ editor.id ? '编辑笔记' : '新建笔记' }}</h2>
+          <el-button type="primary" class="!mr-2 !h-9 !px-4" :loading="editor.saving" @click="saveNote">保存</el-button>
+        </header>
+        <div class="scroll-y flex min-h-0 flex-1 flex-col px-5">
+          <input v-model="editor.title" maxlength="40" placeholder="标题（选填，不填时取正文第一行）" aria-label="标题" class="mt-2 block w-full border-0 border-b border-slate-100 bg-transparent pb-3 text-[20px] font-semibold outline-none placeholder:text-[16px] placeholder:font-normal placeholder:text-slate-400">
+          <textarea ref="noteArea" v-model="editor.value" maxlength="2000" placeholder="写点什么…" aria-label="正文" class="note-area mt-3 min-h-[200px] flex-1" @input="editor.error = ''"></textarea>
+          <p v-if="editor.error" class="pb-2 text-[13px] text-danger" role="alert">{{ editor.error }}</p>
+        </div>
+        <div class="safe-bottom flex flex-none items-center justify-between border-t border-slate-100 px-4 py-2">
+          <button type="button" class="flex h-10 items-center gap-1.5 rounded-full px-3 text-[14px] text-muted active:bg-slate-100" @click="openTagSheet(null)">
+            <m-icon name="tag" class="h-4 w-4" sw="2"></m-icon>{{ editor.tag || '添加标签' }}
+          </button>
+          <span class="text-[12px] text-slate-400">{{ editor.value.length }} / 2000</span>
+        </div>
+      </div>
+    </transition>
+
+    <!-- 遮罩 -->
+    <transition name="fade">
+      <div v-if="sheet || confirmBox" class="absolute inset-0 z-30 bg-slate-900/40" @click="sheet = null; confirmBox = null" aria-hidden="true"></div>
+    </transition>
+
+    <!-- 长按 / 更多 -->
+    <transition name="sheet">
+      <div v-if="sheet === 'actions' && actionItem" class="absolute inset-x-0 bottom-0 z-40 px-2 pb-2" role="dialog" aria-modal="true" aria-label="收藏操作">
+        <div class="overflow-hidden rounded-2xl bg-white">
+          <button v-for="a in actionsOf(actionItem)" :key="a.key" type="button" class="sheet-btn" :class="a.key === 'delete' ? 'text-danger' : ''" @click="doAction(a.key, actionItem)">{{ a.label }}</button>
+        </div>
+        <button type="button" class="sheet-btn mt-2 rounded-2xl bg-white font-semibold" @click="sheet = null">取消</button>
+        <div class="safe-space"></div>
+      </div>
+    </transition>
+
+    <!-- 设置标签（单选，可新建） -->
+    <transition name="sheet">
+      <div v-if="sheet === 'tag'" class="absolute inset-x-0 bottom-0 z-40 flex max-h-[80%] flex-col rounded-t-3xl bg-white" role="dialog" aria-modal="true" aria-labelledby="tag-title">
+        <div class="flex h-14 flex-none items-center justify-between px-2">
+          <button type="button" class="h-11 px-3 text-[15px] text-muted" @click="sheet = null">取消</button>
+          <h2 id="tag-title" class="text-[16px] font-semibold">设置标签</h2>
+          <button type="button" class="h-11 px-3 text-[15px] font-semibold text-primary-700" @click="applyTag">完成</button>
+        </div>
+        <p v-if="tagTargets && tagTargets.length > 1" class="mx-4 mb-2 rounded-xl bg-amber-50 px-3 py-2 text-[13px] text-amber-800">将覆盖所选 {{ tagTargets.length }} 条收藏原有的标签</p>
+        <div class="flex flex-none items-center gap-2 px-4 pb-3">
+          <el-input v-model="newTag" maxlength="20" placeholder="新建标签" aria-label="新建标签" class="flex-1" @keydown.enter.prevent="addTag"></el-input>
+          <el-button :disabled="!newTag.trim()" @click="addTag">添加</el-button>
+        </div>
+        <p v-if="tagError" class="-mt-1 px-4 pb-2 text-[13px] text-danger" role="alert">{{ tagError }}</p>
+        <ul class="scroll-y min-h-0 flex-1 border-t border-slate-100" role="radiogroup" aria-label="标签">
+          <li v-for="t in ['', ...tags]" :key="t || '__none'">
+            <button type="button" role="radio" :aria-checked="tagChoice === t ? 'true' : 'false'" class="flex h-[52px] w-full items-center gap-3 px-4 text-left text-[16px] active:bg-slate-50" @click="tagChoice = t">
+              <m-icon :name="t ? 'tag' : 'close'" class="h-[18px] w-[18px] text-subtle" sw="2"></m-icon>
+              <span class="flex-1" :class="t ? '' : 'text-subtle'">{{ t || '不设标签' }}</span>
+              <m-icon v-if="tagChoice === t" name="check" class="h-5 w-5 text-primary-600" sw="2.6"></m-icon>
+            </button>
+          </li>
+        </ul>
+        <div class="safe-space"></div>
+      </div>
+    </transition>
+
+    <!-- 管理标签 -->
+    <transition name="sheet">
+      <div v-if="sheet === 'tags'" class="absolute inset-x-0 bottom-0 z-40 flex max-h-[80%] flex-col rounded-t-3xl bg-white" role="dialog" aria-modal="true" aria-labelledby="tags-title">
+        <div class="flex h-14 flex-none items-center justify-between px-2">
+          <span class="w-[60px]"></span>
+          <h2 id="tags-title" class="text-[16px] font-semibold">管理标签</h2>
+          <button type="button" class="h-11 w-[60px] text-[15px] font-semibold text-primary-700" @click="sheet = null">完成</button>
+        </div>
+        <div class="flex flex-none items-center gap-2 px-4 pb-3">
+          <el-input v-model="newTag" maxlength="20" placeholder="新建标签" aria-label="新建标签" class="flex-1" @keydown.enter.prevent="addTag"></el-input>
+          <el-button :disabled="!newTag.trim()" @click="addTag">添加</el-button>
+        </div>
+        <p v-if="tagError" class="-mt-1 px-4 pb-2 text-[13px] text-danger" role="alert">{{ tagError }}</p>
+        <ul class="scroll-y min-h-0 flex-1 border-t border-slate-100">
+          <li v-for="t in tagStats" :key="t.name" class="flex h-[52px] items-center gap-3 border-b border-slate-100 pl-4 pr-2">
+            <m-icon name="tag" class="h-[18px] w-[18px] text-subtle" sw="2"></m-icon>
+            <span class="flex-1 text-[16px]">{{ t.name }}</span><span class="text-[13px] text-subtle">{{ t.count }} 条</span>
+            <button type="button" class="flex h-11 w-11 items-center justify-center text-slate-400 active:text-danger" :aria-label="'删除标签 ' + t.name" @click="askDeleteTag(t)"><m-icon name="trash" class="h-[18px] w-[18px]"></m-icon></button>
+          </li>
+          <li v-if="!tagStats.length" class="py-10 text-center text-[14px] text-subtle">还没有标签</li>
+        </ul>
+        <p class="flex-none px-4 py-3 text-[12px] leading-relaxed text-subtle">每条收藏只能有一个标签。删除标签后，原来用它的收藏变为“无标签”。</p>
+        <div class="safe-space"></div>
+      </div>
+    </transition>
+
+    <!-- 确认框 -->
+    <transition name="pop">
+      <div v-if="confirmBox" class="absolute inset-x-8 top-1/2 z-40 -translate-y-1/2 overflow-hidden rounded-2xl bg-white text-center" role="alertdialog" aria-modal="true" aria-labelledby="cf-title" aria-describedby="cf-text">
+        <div class="px-5 pb-5 pt-6">
+          <h2 id="cf-title" class="text-[17px] font-semibold">{{ confirmBox.title }}</h2>
+          <p id="cf-text" class="mt-2 text-[14px] leading-relaxed text-muted">{{ confirmBox.text }}</p>
+        </div>
+        <div class="grid grid-cols-2 border-t border-slate-100">
+          <button type="button" class="h-[52px] text-[16px] text-muted active:bg-slate-50" @click="confirmBox = null">取消</button>
+          <button type="button" class="h-[52px] border-l border-slate-100 text-[16px] font-semibold text-danger active:bg-slate-50" :disabled="confirmBox.busy" @click="runConfirm">{{ confirmBox.busy ? '删除中…' : '删除' }}</button>
+        </div>
+      </div>
+    </transition>
+
+    <div class="home-indicator" aria-hidden="true"></div>
+
+    <!-- 轻提示（在手机内部居中显示） -->
+    <transition name="fade">
+      <div v-if="toastText" class="pointer-events-none absolute inset-x-0 top-[42%] z-[80] flex justify-center px-10" role="status">
+        <span class="rounded-xl bg-slate-900/85 px-4 py-2.5 text-center text-[14px] leading-snug text-white">{{ toastText }}</span>
+      </div>
+    </transition>
+   </div>
+
+   <!-- 原型状态（不属于产品界面） -->
+   <el-popover placement="top-end" :width="290" trigger="click">
+     <template #reference>
+       <button type="button" aria-label="原型状态" class="fixed bottom-[88px] right-3 z-[60] flex h-11 w-11 items-center justify-center gap-1.5 rounded-full bg-ink text-[13px] font-semibold text-white opacity-80 shadow-lg sm:bottom-5 sm:right-5 sm:w-auto sm:px-4 sm:opacity-100">
+         <el-icon :size="18"><setting></setting></el-icon><span class="hidden sm:inline">原型状态</span>
+       </button>
+     </template>
+     <div class="flex flex-col gap-4 p-1 text-[13px]">
+       <p class="text-xs text-subtle">演示用，不属于产品界面。</p>
+       <div class="flex flex-col gap-2">
+         <span class="font-semibold">列表</span>
+         <el-radio-group v-model="listState" size="small">
+           <el-radio-button value="normal">有收藏</el-radio-button>
+           <el-radio-button value="loading">加载中</el-radio-button>
+           <el-radio-button value="empty">没有收藏</el-radio-button>
+         </el-radio-group>
+       </div>
+       <p class="text-xs leading-relaxed text-subtle">点卡片看详情，长按（电脑上右键）打开操作；“选择”后可批量设置标签、删除。笔记正文不能为空。</p>
+     </div>
+   </el-popover>
+  </div>
+
+  <script>
+    const { ref, reactive, computed, nextTick, watch } = Vue;
+    // 线性图标（24 × 24 描边）。<m-icon name="copy" class="h-6 w-6"></m-icon>；fill 为 true 时实心
+    const ICONS = {
+      back: ['m15 18-6-6 6-6'],
+      chevron: ['m9 18 6-6-6-6'],
+      chevDown: ['m6 9 6 6 6-6'],
+      more: ['M5 12h.01', 'M12 12h.01', 'M19 12h.01'],
+      close: ['M18 6 6 18', 'm6 6 12 12'],
+      check: ['M20 6 9 17l-5-5'],
+      search: ['M18 11a7 7 0 1 1-14 0 7 7 0 0 1 14 0z', 'm20 20-3.5-3.5'],
+      plus: ['M12 5v14', 'M5 12h14'],
+      plusCircle: ['M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0z', 'M12 8v8', 'M8 12h8'],
+      smile: ['M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0z', 'M8 14s1.5 2 4 2 4-2 4-2', 'M9 9h.01', 'M15 9h.01'],
+      mic: ['M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z', 'M19 10v2a7 7 0 0 1-14 0v-2', 'M12 19v3'],
+      micOff: ['M2 2l20 20', 'M18.9 13.4A7 7 0 0 0 19 12v-2', 'M5 10v2a7 7 0 0 0 12 5', 'M15 9.3V5a3 3 0 0 0-5.7-1.3', 'M9 9v3a3 3 0 0 0 5.1 2.1', 'M12 19v3'],
+      keyboard: ['M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z', 'M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 13h.01M18 13h.01', 'M8 16h8', 'M10 13h4'],
+      copy: ['M10 8h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2z', 'M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3'],
+      reply: ['m9 14-5-5 5-5', 'M4 9h10.5a5.5 5.5 0 0 1 0 11H11'],
+      star: ['M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5-4.8-4.6 6.6-.9z'],
+      recall: ['M3 7v6h6', 'M21 17a9 9 0 0 0-15-6.7L3 13'],
+      trash: ['M3 6h18', 'M8 6V4h8v2', 'M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6', 'M10 11v6', 'M14 11v6'],
+      bell: ['M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9', 'M10.3 21a1.94 1.94 0 0 0 3.4 0'],
+      bellOff: ['M8.7 3.7A6 6 0 0 1 18 8c0 2.7.6 4.6 1.3 6', 'M17 17H3s3-2 3-9c0-.5 0-1 .2-1.5', 'M10.3 21a1.9 1.9 0 0 0 3.4 0', 'M2 2l20 20'],
+      download: ['M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4', 'm7 10 5 5 5-5', 'M12 15V3'],
+      image: ['M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z', 'm21 15-5-5L5 21', 'M11 9a2 2 0 1 1-4 0 2 2 0 0 1 4 0z'],
+      camera: ['M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z', 'M15 13a3 3 0 1 1-6 0 3 3 0 0 1 6 0z'],
+      file: ['M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z', 'M14 2v6h6'],
+      at: ['M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0z', 'M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-3.9 7.9'],
+      bag: ['M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z', 'M3 6h18', 'M16 10a4 4 0 0 1-8 0'],
+      sparkle: ['M12 3l1.9 4.6L18.5 9.5 13.9 11.4 12 16l-1.9-4.6L5.5 9.5l4.6-1.9z', 'M19 15l.8 1.9 1.9.8-1.9.8L19 20.4l-.8-1.9-1.9-.8 1.9-.8z'],
+      phone: ['M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z'],
+      video: ['m16 13 5.22 3.48a.5.5 0 0 0 .78-.42V7.87a.5.5 0 0 0-.75-.43L16 10.5', 'M4 6h10a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z'],
+      speaker: ['M11 5 6 9H2v6h4l5 4z', 'M15.5 8.5a5 5 0 0 1 0 7', 'M19 5a10 10 0 0 1 0 14'],
+      flip: ['M20 7h-3l-2-3H9L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2z', 'M9 13a3 3 0 0 1 5.2-2', 'M15 13a3 3 0 0 1-5.2 2'],
+      userPlus: ['M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2', 'M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0z', 'M19 8v6', 'M22 11h-6'],
+      userMinus: ['M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2', 'M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0z', 'M22 11h-6'],
+      users: ['M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2', 'M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0z', 'M22 21v-2a4 4 0 0 0-3-3.9', 'M16 3.1a4 4 0 0 1 0 7.8'],
+      chat: ['M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z'],
+      arrowDown: ['M12 5v14', 'm19 12-7 7-7-7'],
+      edit: ['M12 20h9', 'M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z'],
+      shield: ['M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z'],
+      crown: ['M2 18h20', 'M3 7l4 5 5-7 5 7 4-5-2 11H5z'],
+      volumeOff: ['M11 5 6 9H2v6h4l5 4z', 'm22 9-6 6', 'm16 9 6 6'],
+      logout: ['M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4', 'm16 17 5-5-5-5', 'M21 12H9'],
+      qr: ['M3 3h7v7H3z', 'M14 3h7v7h-7z', 'M3 14h7v7H3z', 'M14 14h3v3h-3z', 'M20 14v.01', 'M14 20h.01', 'M17 20h4v-3'],
+      pin: ['M12 17v5', 'M9 10.8V5h6v5.8l2.4 2.9a1 1 0 0 1-.8 1.6H7.4a1 1 0 0 1-.8-1.6z', 'M8 2h8'],
+      tag: ['M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L2 12V2h10l8.6 8.6a2 2 0 0 1 0 2.8z', 'M7 7h.01'],
+      note: ['M12 20h9', 'M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z'],
+      gear: ['M12.2 2h-.4a2 2 0 0 0-2 2v.2a2 2 0 0 1-1 1.7l-.4.3a2 2 0 0 1-2 0l-.2-.1a2 2 0 0 0-2.7.7l-.2.4a2 2 0 0 0 .7 2.7l.2.1a2 2 0 0 1 1 1.7v.5a2 2 0 0 1-1 1.8l-.2.1a2 2 0 0 0-.7 2.7l.2.4a2 2 0 0 0 2.7.7l.2-.1a2 2 0 0 1 2 0l.4.3a2 2 0 0 1 1 1.7v.2a2 2 0 0 0 2 2h.4a2 2 0 0 0 2-2v-.2a2 2 0 0 1 1-1.7l.4-.3a2 2 0 0 1 2 0l.2.1a2 2 0 0 0 2.7-.7l.2-.4a2 2 0 0 0-.7-2.7l-.2-.1a2 2 0 0 1-1-1.8v-.5a2 2 0 0 1 1-1.7l.2-.1a2 2 0 0 0 .7-2.7l-.2-.4a2 2 0 0 0-2.7-.7l-.2.1a2 2 0 0 1-2 0l-.4-.3a2 2 0 0 1-1-1.7V4a2 2 0 0 0-2-2z', 'M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0z'],
+      play: ['M7 4.5v15l12-7.5z'],
+      pause: ['M8 5v14', 'M16 5v14'],
+      refresh: ['M21 12a9 9 0 1 1-2.6-6.4L21 8', 'M21 3v5h-5'],
+      wifiOff: ['M2 8.8a15 15 0 0 1 4.2-2.6', 'M9.9 5.1A15 15 0 0 1 22 8.8', 'M5 12.9a10 10 0 0 1 5.2-2.7', 'M16.8 11.3A10 10 0 0 1 19 12.9', 'M8.5 16.4a5 5 0 0 1 7 0', 'M12 20h.01', 'M2 2l20 20'],
+      lock: ['M5 11h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2z', 'M7 11V7a5 5 0 0 1 10 0v4'],
+      external: ['M15 3h6v6', 'M10 14 21 3', 'M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6'],
+    };
+    const MIcon = {
+      props: { name: { type: String, required: true }, fill: Boolean, sw: { type: [Number, String], default: 1.8 } },
+      setup: (props) => ({ paths: Vue.computed(() => ICONS[props.name] || []) }),
+      template: '<svg viewBox="0 0 24 24" :fill="fill ? \'currentColor\' : \'none\'" stroke="currentColor" :stroke-width="sw" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path v-for="(d, i) in paths" :key="i" :d="d"></path></svg>',
+    };
+
+    let seq = 100;
+    // 列表里的相对时间 → 详情里的完整时间（演示数据以 2026-12-11 周五为“今天”）
+    const DAYS = { 今天: '12月11日', 昨天: '12月10日', 周一: '12月7日', 周二: '12月8日' };
+    const fullTime = (t) => { const [d, hm] = t.split(' '); return '2026年' + (DAYS[d] || d) + (hm ? ' ' + hm : ''); };
+    const DATA = [
+      { type: 'note', title: '周六出游清单', value: '- 充电宝\n- 雨伞\n- 防滑鞋\n- 身份证、公交卡', tag: '出游', time: '今天 10:50', used: 99 },
+      { type: 'text', value: '周六早上 9 点出发，大家记得带伞', source: '周末出游小组 · Bob', tag: '出游', time: '今天 10:31', used: 40 },
+      { type: 'file', title: '周六出游路线与集合点.pdf', ext: 'PDF', size: '2.4 MB', source: '周末出游小组 · Dave', tag: '出游', time: '今天 10:33', used: 80 },
+      { type: 'image', title: '郊外风景照片', source: '周末出游小组 · Erin', tag: '出游', time: '昨天 21:13', used: 30 },
+      { type: 'link', title: 'vuejs.org/guide/essentials/reactivity…', value: 'https://vuejs.org/guide/essentials/reactivity-fundamentals.html', source: '前端学习交流群 · Ivy', tag: '学习', time: '周一 07:35', used: 60 },
+      { type: 'text', value: '今天的要点：\n1. 周六 9:00 公司楼下集合，Alice 负责订车；\n2. 天气多云转小雨，记得带伞；\n3. Carol 会买充电宝，Dave 发了路线 PDF。', source: 'AI 助手', tag: '', time: '昨天 20:13', used: 20 },
+      { type: 'text', recalled: true, value: '', source: '项目讨论 · Frank', tag: '工作', time: '周二 15:20', used: 5 },
+      { type: 'file', title: '接口文档 v2.docx', ext: 'DOCX', size: '320 KB', source: 'Bob', tag: '工作', time: '周二 09:15', used: 70 },
+      { type: 'note', title: '接口补齐思路', value: '断线重连后按 seq 补齐，不按时间排序。\n客户端记录每个会话已收到的最大 seq，重连时一次请求补齐。', tag: '工作', time: '周一 22:10', used: 50 },
+      { type: 'image', title: '代码截图', tint: '#E0E7FF', source: '前端学习交流群 · Jack', tag: '学习', time: '周一 07:41', used: 10 },
+      { type: 'text', value: '断线重连之后要按 seq 补齐，别按时间排', source: '项目讨论 · Carol', tag: '工作', time: '周一 08:50', used: 15 },
+      { type: 'link', title: 'developer.mozilla.org/zh-CN/docs/Web/API/We…', value: 'https://developer.mozilla.org/zh-CN/docs/Web/API/WebSocket', source: '前端学习交流群 · Leo', tag: '学习', time: '11月28日', used: 8 },
+    ].map((x, i) => ({ id: ++seq, saved: 100 - i, fullTime: fullTime(x.time), ...x }));
+    const PAGE = 8;
+
+    const app = Vue.createApp({
+      setup() {
+        const listState = ref('normal');
+        const all = ref(DATA.map((x) => ({ ...x })));
+        const tags = ref(['出游', '学习', '工作', '待办']);
+        const keyword = ref('');
+        const type = ref('all');
+        const tag = ref('');
+        const sort = ref('saved');
+        const shown = ref(PAGE);
+        const loadingMore = ref(false);
+        const listBox = ref();
+
+        const toastText = ref('');
+        let toastTimer = null;
+        const toast = (t) => { toastText.value = t; clearTimeout(toastTimer); toastTimer = setTimeout(() => { toastText.value = ''; }, 1800); };
+
+        const items = computed(() => (listState.value === 'empty' ? [] : all.value));
+        const typeNames = { note: '笔记', text: '文字', image: '图片', file: '文件', link: '链接' };
+        const categories = computed(() => [{ value: 'all', label: '全部', count: items.value.length },
+          ...Object.entries(typeNames).map(([value, label]) => ({ value, label, count: items.value.filter((f) => f.type === value).length }))]);
+        const tagStats = computed(() => tags.value.map((name) => ({ name, count: items.value.filter((f) => f.tag === name).length })));
+        // 搜索：标题、正文、文件名、网址、来源、标签；已撤回的不匹配正文
+        const filtered = computed(() => {
+          const k = keyword.value.trim().toLowerCase();
+          return items.value
+            .filter((f) => type.value === 'all' || f.type === type.value)
+            .filter((f) => !tag.value || f.tag === tag.value)
+            .filter((f) => !k || [f.recalled ? '' : f.title, f.recalled ? '' : f.value, f.source, f.tag].some((s) => (s || '').toLowerCase().includes(k)))
+            .sort((a, b) => (sort.value === 'saved' ? b.saved - a.saved : b.used - a.used));
+        });
+        const visible = computed(() => filtered.value.slice(0, shown.value));
+        watch([keyword, type, tag, sort], () => { shown.value = PAGE; if (listBox.value) listBox.value.scrollTop = 0; });
+        function onScroll(e) {
+          const el = e.target;
+          if (loadingMore.value || visible.value.length >= filtered.value.length) return;
+          if (el.scrollHeight - el.scrollTop - el.clientHeight < 80) loadMore();
+        }
+        function loadMore() { if (loadingMore.value) return; loadingMore.value = true; setTimeout(() => { shown.value += PAGE; loadingMore.value = false; }, 600); }
+        const usage = computed(() => (items.value.length ? '18.6 MB' : '0 MB'));
+        const fileBadge = (ext) => ({ PDF: 'bg-red-50 text-red-700', DOCX: 'bg-blue-50 text-blue-700', XLSX: 'bg-green-50 text-green-700', ZIP: 'bg-amber-50 text-amber-800' }[ext] || 'bg-slate-100 text-slate-700');
+
+        const tabs = computed(() => [
+          { label: '消息', icon: 'chat', href: 'messages.html', badge: 6, badgeLabel: '6 条未读消息' },
+          { label: '联系人', icon: 'contacts', href: 'contacts.html', badge: 2, badgeLabel: '2 个好友申请' },
+          { label: '收藏', icon: 'star', href: 'favorites.html', current: true, badge: 0 },
+          { label: '我的', icon: 'me', href: 'me.html', badge: 3, badgeLabel: '3 条未读通知' },
+        ]);
+
+        // ---------- 多选 ----------
+        const selecting = ref(false);
+        const selected = ref([]);
+        const isSelected = (f) => selected.value.includes(f.id);
+        const allSelected = computed(() => filtered.value.length > 0 && filtered.value.every(isSelected));
+        function startSelect(f) { selecting.value = true; selected.value = f ? [f.id] : []; sheet.value = null; }
+        function stopSelect() { selecting.value = false; selected.value = []; }
+        function toggleAll() { selected.value = allSelected.value ? [] : filtered.value.map((f) => f.id); }
+
+        // ---------- 长按 ----------
+        let pressTimer = null; let longPressed = false; let startY = null;
+        const sheet = ref(null);    // actions | tag | tags
+        const actionItem = ref(null);
+        function openActions(f) { if (sheet.value) return; longPressed = true; actionItem.value = f; sheet.value = 'actions'; if (navigator.vibrate) navigator.vibrate(10); }
+        const pressOn = (f) => ({
+          pointerdown: (e) => { longPressed = false; if (e.button !== 0 || selecting.value) return; startY = e.clientY; clearTimeout(pressTimer); pressTimer = setTimeout(() => openActions(f), 450); },
+          pointermove: (e) => { if (startY !== null && Math.abs(e.clientY - startY) > 8) clearTimeout(pressTimer); },
+          pointerup: () => { clearTimeout(pressTimer); startY = null; },
+          pointerleave: () => clearTimeout(pressTimer),
+          contextmenu: (e) => { e.preventDefault(); clearTimeout(pressTimer); if (!selecting.value) openActions(f); },
+        });
+        const detail = ref(null);
+        const viewer = ref(false);
+        const dl = reactive({ state: 'idle', progress: 0 });
+        function tapCard(f) {
+          if (longPressed) { longPressed = false; return; }
+          if (selecting.value) { selected.value = isSelected(f) ? selected.value.filter((x) => x !== f.id) : [...selected.value, f.id]; return; }
+          detail.value = f; dl.state = 'idle'; f.used = Date.now();
+        }
+        const canCopy = (f) => !f.recalled && ['text', 'link', 'note'].includes(f.type);
+        function actionsOf(f) {
+          const list = [];
+          if (canCopy(f)) list.push({ key: 'copy', label: '复制' });
+          if (f.type === 'note') list.push({ key: 'edit', label: '编辑' });
+          list.push({ key: 'tag', label: f.tag ? '修改标签' : '设置标签' });
+          if (!detail.value) list.push({ key: 'select', label: '多选' });
+          list.push({ key: 'delete', label: '删除' });
+          return list;
+        }
+        const detailButtons = computed(() => {
+          const f = detail.value; if (!f) return [];
+          const list = [];
+          if (f.type === 'note') list.push({ key: 'edit', label: '编辑', icon: 'edit' });
+          else if (canCopy(f)) list.push({ key: 'copy', label: '复制', icon: 'copy' });
+          list.push({ key: 'tag', label: '标签', icon: 'tag' });
+          list.push({ key: 'delete', label: '删除', icon: 'trash' });
+          return list;
+        });
+        function doAction(key, f) {
+          sheet.value = null;
+          if (key === 'copy') { try { navigator.clipboard.writeText(f.type === 'note' ? f.title + '\n' + f.value : f.value); } catch (e) { /* 忽略 */ } f.used = Date.now(); toast('已复制'); }
+          if (key === 'edit') openEditor(f);
+          if (key === 'tag') nextTick(() => openTagSheet([f.id]));
+          if (key === 'select') startSelect(f);
+          if (key === 'delete') askDelete([f.id]);
+        }
+        function download() {
+          if (dl.state === 'done') { toast('用系统应用打开（静态原型）'); return; }
+          dl.state = 'loading'; dl.progress = 0;
+          const t = setInterval(() => { dl.progress = Math.min(100, dl.progress + 25); if (dl.progress >= 100) { clearInterval(t); dl.state = 'done'; toast('已保存到“下载”'); } }, 300);
+        }
+
+        // ---------- 标签 ----------
+        const tagTargets = ref(null);   // null 表示给正在编辑的笔记选标签
+        const tagChoice = ref('');
+        const newTag = ref('');
+        const tagError = ref('');
+        function openTagSheet(ids) {
+          tagTargets.value = ids; newTag.value = ''; tagError.value = '';
+          if (ids === null) tagChoice.value = editor.value.tag;
+          else tagChoice.value = ids.length === 1 ? (all.value.find((f) => f.id === ids[0]).tag || '') : '';
+          sheet.value = 'tag';
+        }
+        function addTag() {
+          const t = newTag.value.trim();
+          if (!t) return;
+          if (tags.value.some((x) => x.toLowerCase() === t.toLowerCase())) { tagError.value = '已有同名标签'; return; }
+          tags.value.push(t); tagChoice.value = t; newTag.value = ''; tagError.value = '';
+          if (sheet.value === 'tags') toast('已新建标签“' + t + '”');
+        }
+        function setTag(ids, t) { all.value.forEach((f) => { if (ids.includes(f.id)) f.tag = t; }); }
+        function applyTag() {
+          const ids = tagTargets.value; sheet.value = null;
+          if (ids === null) { editor.value.tag = tagChoice.value; return; }
+          setTag(ids, tagChoice.value);
+          toast(tagChoice.value ? '已设置标签“' + tagChoice.value + '”' : '已清除标签');
+          if (selecting.value) stopSelect();
+        }
+        function openTagManager() { newTag.value = ''; tagError.value = ''; sheet.value = 'tags'; }
+
+        // ---------- 删除 ----------
+        const confirmBox = ref(null);
+        function askDelete(ids) {
+          sheet.value = null;
+          confirmBox.value = { title: ids.length > 1 ? '删除 ' + ids.length + ' 条收藏？' : '删除这条收藏？', text: '只删除收藏，不影响聊天里的原消息。', busy: false, run: () => {
+            all.value = all.value.filter((f) => !ids.includes(f.id));
+            if (detail.value && ids.includes(detail.value.id)) detail.value = null;
+            if (selecting.value) stopSelect();
+            toast('已删除');
+          } };
+        }
+        function askDeleteTag(t) {
+          confirmBox.value = { title: '删除标签“' + t.name + '”？', text: t.count ? '有 ' + t.count + ' 条收藏在用这个标签，删除后它们变为无标签。' : '这个标签目前没有收藏在用。', busy: false, run: () => {
+            tags.value = tags.value.filter((x) => x !== t.name);
+            all.value.forEach((f) => { if (f.tag === t.name) f.tag = ''; });
+            if (tag.value === t.name) tag.value = '';
+            toast('已删除标签');
+          } };
+        }
+        function runConfirm() { const c = confirmBox.value; c.busy = true; setTimeout(() => { confirmBox.value = null; c.run(); }, 500); }
+
+        // ---------- 笔记 ----------
+        const editor = ref(null);
+        const noteArea = ref();
+        function openEditor(f) {
+          sheet.value = null;
+          editor.value = f ? { id: f.id, title: f.title, value: f.value, tag: f.tag, error: '', saving: false } : { id: null, title: '', value: '', tag: tag.value, error: '', saving: false };
+          nextTick(() => noteArea.value && noteArea.value.focus());
+        }
+        function saveNote() {
+          const e = editor.value;
+          if (!e.value.trim()) { e.error = '正文不能为空'; return; }
+          e.saving = true;
+          setTimeout(() => {
+            const title = e.title.trim() || e.value.trim().split('\n')[0].replace(/^[-*•\d.\s]+/, '').slice(0, 40);
+            if (e.id) { Object.assign(all.value.find((f) => f.id === e.id), { title, value: e.value, tag: e.tag }); toast('笔记已保存'); }
+            else {
+              all.value.unshift({ id: ++seq, type: 'note', title, value: e.value, tag: e.tag, time: '刚刚', fullTime: fullTime('今天 ' + new Date().toTimeString().slice(0, 5)), saved: Date.now(), used: Date.now() });
+              if (listState.value === 'empty') listState.value = 'normal';
+              type.value = 'all'; toast('笔记已保存');
+            }
+            if (detail.value && detail.value.id === e.id) detail.value = all.value.find((f) => f.id === e.id);
+            editor.value = null;
+          }, 500);
+        }
+
+        return {
+          listState, items, tags, keyword, type, tag, sort, categories, tagStats, filtered, visible, loadingMore, onScroll, loadMore, listBox, usage, fileBadge, tabs, toastText, toast,
+          selecting, selected, isSelected, allSelected, startSelect, stopSelect, toggleAll, sheet, actionItem, openActions, pressOn, detail, viewer, dl, tapCard,
+          actionsOf, detailButtons, doAction, download, tagTargets, tagChoice, newTag, tagError, openTagSheet, addTag, setTag, applyTag, openTagManager,
+          confirmBox, askDelete, askDeleteTag, runConfirm, editor, noteArea, openEditor, saveNote,
+        };
+      },
+    });
+    app.component('m-icon', MIcon);
+    app.use(ElementPlus, { locale: ElementPlusLocaleZhCn });
+    for (const [name, comp] of Object.entries(ElementPlusIconsVue)) app.component(name, comp);
+    app.mount('#app');
+  </script>
+</body>
+</html>

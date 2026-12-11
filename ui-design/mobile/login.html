@@ -1,0 +1,334 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>登录 · IM Mall 移动端</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700&family=Open+Sans:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/element-plus@2.9.1/dist/index.css">
+  <script src="https://cdn.jsdelivr.net/npm/vue@3.5.13/dist/vue.global.prod.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/element-plus@2.9.1/dist/index.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/element-plus@2.9.1/dist/locale/zh-cn.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@element-plus/icons-vue@2.3.1/dist/index.iife.min.js"></script>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script>
+    // Tailwind 只负责布局；关闭 Preflight，避免覆盖 Element Plus 按钮背景色。
+    tailwind.config = {
+      corePlugins: { preflight: false },
+      theme: {
+        extend: {
+          colors: {
+            primary: { 50: '#EFF6FF', 100: '#DBEAFE', 200: '#BFDBFE', 300: '#93C5FD', 400: '#60A5FA', 600: '#2563EB', 700: '#1D4ED8', 800: '#1E40AF', 900: '#1E3A8A' },
+            ink: '#0F172A', muted: '#475569', subtle: '#64748B', line: '#E2E8F0', field: '#CBD5E1', canvas: '#F5F7FB', success: '#15803D', danger: '#DC2626', warning: '#B45309',
+          },
+          fontFamily: {
+            sans: ['"Open Sans"', '"Noto Sans SC"', 'system-ui', 'sans-serif'],
+            display: ['Poppins', '"Noto Sans SC"', 'system-ui', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'ui-monospace', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    /* 极简重置（代替 Preflight） */
+    *, ::before, ::after { box-sizing: border-box; border: 0 solid #E2E8F0; }
+    body { margin: 0; }
+    h1, h2, h3, p, ul, ol { margin: 0; }
+    ul, ol { padding: 0; list-style: none; }
+    a { color: inherit; text-decoration: none; }
+    button { font: inherit; color: inherit; background: none; padding: 0; cursor: pointer; }
+    [v-cloak] { display: none; }
+
+    /* Element Plus 主题：蓝色主色，错误色加深以满足 4.5:1 对比度 */
+    :root {
+      --el-color-primary: #2563EB;
+      --el-color-primary-light-3: #6692F1;
+      --el-color-primary-light-5: #92B1F5;
+      --el-color-primary-light-7: #BED0F9;
+      --el-color-primary-light-8: #D3E0FB;
+      --el-color-primary-light-9: #E9EFFD;
+      --el-color-primary-dark-2: #1E4FBC;
+      --el-color-danger: #DC2626;
+      --el-color-danger-light-3: #E76767;
+      --el-color-danger-light-5: #EE9393;
+      --el-color-danger-light-7: #F5BEBE;
+      --el-color-danger-light-8: #F8D4D4;
+      --el-color-danger-light-9: #FCE9E9;
+      --el-color-danger-dark-2: #B01E1E;
+      --el-color-error: #DC2626;
+      --el-border-radius-base: 10px;
+      --el-component-size-large: 48px;
+      --el-font-family: "Open Sans", "Noto Sans SC", system-ui, sans-serif;
+      --el-text-color-primary: #0F172A;
+      --el-text-color-regular: #334155;
+      --el-text-color-placeholder: #94A3B8;
+      --el-border-color: #CBD5E1;
+    }
+    .el-input--large { font-size: 15px; }
+    .el-button--large { font-size: 15px; font-weight: 600; }
+    :focus-visible { outline: 2px solid #2563EB; outline-offset: 2px; }
+    @media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition-duration: 0s !important; animation-duration: 0s !important; } }
+
+    /* ---------- 移动端外壳（所有移动端页面整段复制） ---------- */
+    /* 手机宽度：铺满屏幕；≥ 640px：在浅灰蓝背景上显示 390 × 844 的手机框，方便在电脑上看稿 */
+    .stage { display: flex; min-height: 100vh; min-height: 100dvh; align-items: center; justify-content: center; }
+    .phone { position: relative; display: flex; flex-direction: column; width: 100%; height: 100vh; height: 100dvh; overflow: hidden; background: #F5F7FB; }
+    .status-bar { display: none; }
+    @media (min-width: 640px) {
+      .stage { padding: 24px; background: #DCE3EE; }
+      .phone { width: 390px; height: min(844px, calc(100dvh - 48px)); border-radius: 44px; box-shadow: 0 0 0 10px #0F172A, 0 30px 80px rgba(15, 23, 42, .35); }
+      .status-bar { display: flex; flex: none; height: 44px; align-items: center; justify-content: space-between; padding: 0 28px 0 32px; font-size: 15px; font-weight: 600; }
+    }
+    .scroll-y { overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+    .scroll-y::-webkit-scrollbar { width: 0; height: 0; }
+    .tap { -webkit-tap-highlight-color: transparent; transition: background-color .12s ease; }
+    .tap:active { background-color: #EEF2F7; }
+    .icon-btn { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 12px; color: #334155; -webkit-tap-highlight-color: transparent; }
+    .icon-btn:active { background: #EEF2F7; }
+    .icon-btn svg { width: 24px; height: 24px; }
+    .safe-bottom { padding-bottom: env(safe-area-inset-bottom); }
+    .home-indicator { display: none; position: absolute; bottom: 7px; left: 50%; z-index: 70; width: 134px; height: 5px; margin-left: -67px; border-radius: 3px; background: #0F172A; pointer-events: none; }
+    .safe-space { flex: none; height: env(safe-area-inset-bottom); }  /* 底部浮层末尾的留白，避免和内边距类冲突 */
+    .below-status { top: 0; }  /* 全屏推入的页面：电脑看稿时让出状态栏 */
+    @media (min-width: 640px) { .below-status { top: 44px; } .safe-bottom { padding-bottom: 20px; } .safe-space { height: 20px; } .home-indicator { display: block; } }
+    /* 底部标签栏 */
+    .tabbar a { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 56px; font-size: 11px; font-weight: 500; color: #64748B; -webkit-tap-highlight-color: transparent; }
+    .tabbar a[aria-current="page"] { color: #2563EB; font-weight: 600; }
+    .tabbar svg { width: 26px; height: 26px; }
+    .tab-badge { position: absolute; top: -4px; left: 16px; display: flex; height: 18px; min-width: 18px; align-items: center; justify-content: center; padding: 0 5px; border-radius: 9px; border: 2px solid #fff; background: #DC2626; color: #fff; font-size: 10px; font-weight: 700; line-height: 1; }
+    /* 底部操作面板、遮罩、轻提示 */
+    .sheet-enter-active, .sheet-leave-active { transition: transform .22s ease; }
+    .sheet-enter-from, .sheet-leave-to { transform: translateY(100%); }
+    .fade-enter-active, .fade-leave-active { transition: opacity .18s ease; }
+    .fade-enter-from, .fade-leave-to { opacity: 0; }
+    .sheet-btn { display: flex; width: 100%; min-height: 54px; align-items: center; justify-content: center; gap: 8px; font-size: 16px; -webkit-tap-highlight-color: transparent; }
+    .sheet-btn:active { background: #F1F5F9; }
+    .sheet-btn + .sheet-btn { border-top: 1px solid #EEF2F7; }
+
+    /* ---------- 本页 ---------- */
+    .auth .el-form-item { margin-bottom: 16px; }
+    .auth .el-form-item__label { font-weight: 500; padding-bottom: 4px !important; line-height: 20px !important; }
+    .el-alert--error.is-light, .el-alert--error.is-light .el-alert__description { color: #B91C1C; }
+    .el-alert { border: 1px solid #FECACA; border-radius: 10px; padding: 10px 12px; }
+  </style>
+</head>
+<body class="font-sans text-ink antialiased">
+  <div id="app" v-cloak class="stage">
+
+   <!-- 手机：所有浮层（操作面板、菜单、轻提示）都在这个容器内部 -->
+   <div id="phone" class="phone">
+
+    <!-- 状态栏（只在电脑看稿时显示，真机由系统绘制） -->
+    <div class="status-bar bg-white" aria-hidden="true">
+      <span>9:41</span>
+      <span class="flex items-center gap-1.5">
+        <svg width="18" height="12" viewBox="0 0 18 12" fill="currentColor"><rect x="0" y="8" width="3" height="4" rx="1"></rect><rect x="5" y="5.5" width="3" height="6.5" rx="1"></rect><rect x="10" y="3" width="3" height="9" rx="1"></rect><rect x="15" y="0" width="3" height="12" rx="1"></rect></svg>
+        <svg width="16" height="12" viewBox="0 0 16 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M1.5 4.2a9.5 9.5 0 0 1 13 0"></path><path d="M4 6.9a6 6 0 0 1 8 0"></path><path d="M6.6 9.6a2.3 2.3 0 0 1 2.8 0"></path></svg>
+        <svg width="26" height="12" viewBox="0 0 26 12" fill="none"><rect x=".5" y=".5" width="22" height="11" rx="3" stroke="currentColor" opacity=".4"></rect><rect x="2" y="2" width="17" height="8" rx="1.8" fill="currentColor"></rect><path d="M24 4v4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" opacity=".4"></path></svg>
+      </span>
+    </div>
+    <main class="scroll-y min-h-0 flex-1 bg-white">
+      <div class="auth px-6 pb-8 pt-8">
+        <div class="flex items-center gap-2.5">
+          <span class="flex h-10 w-10 items-center justify-center rounded-xl bg-primary-600 text-white"><m-icon name="chat" class="h-[22px] w-[22px]" sw="2.2"></m-icon></span>
+          <span class="font-display text-[20px] font-bold">IM Mall</span>
+        </div>
+        <h1 class="mt-8 font-display text-[28px] font-bold leading-tight">登录</h1>
+        <p class="mt-1.5 text-[15px] text-muted">用用户名或邮箱登录，或选择下面的演示账号</p>
+
+        <el-form ref="formRef" :model="form" :rules="rules" label-position="top" size="large" class="mt-6" @submit.prevent="submit">
+          <el-form-item label="用户名或邮箱" prop="username">
+            <el-input v-model="form.username" placeholder="例如 alice 或 name@example.com" autocomplete="username" autocapitalize="off" clearable></el-input>
+          </el-form-item>
+          <el-form-item label="密码" prop="password">
+            <el-input v-model="form.password" type="password" show-password placeholder="请输入密码" autocomplete="current-password"></el-input>
+          </el-form-item>
+          <el-form-item label="图形验证码" prop="captcha">
+            <div class="flex w-full gap-2.5">
+              <el-input ref="captchaRef" v-model="form.captcha" maxlength="4" placeholder="4 位字符" autocomplete="off" autocapitalize="characters" class="min-w-0 flex-1" input-style="letter-spacing: 2px"></el-input>
+              <button type="button" class="flex h-12 w-[112px] flex-none items-center justify-center overflow-hidden rounded-[10px] border border-field bg-slate-50" aria-label="看不清，换一张" @click="refreshCaptcha">
+                <svg viewBox="0 0 112 48" class="h-full w-full" aria-hidden="true">
+                  <path :d="captcha.noise" stroke="#93C5FD" stroke-width="1.4" fill="none"></path>
+                  <text v-for="(c, i) in captcha.text" :key="i" :x="16 + i * 22" y="33" :transform="'rotate(' + captcha.rot[i] + ' ' + (22 + i * 22) + ' 26)'" font-family="JetBrains Mono, monospace" font-size="24" font-weight="700" :fill="captcha.colors[i]">{{ c }}</text>
+                </svg>
+              </button>
+            </div>
+          </el-form-item>
+
+          <el-alert v-if="error" type="error" :closable="false" show-icon class="mb-4" role="alert">
+            <template #title>{{ error }}<el-link v-if="errorLink" type="primary" href="register.html" :underline="false" class="!align-baseline">注册新账号</el-link></template>
+          </el-alert>
+
+          <el-button type="primary" native-type="submit" size="large" :loading="submitting" class="w-full">{{ submitting ? '登录中…' : '登录' }}</el-button>
+        </el-form>
+        <p class="mt-4 text-center text-[14px] text-muted">还没有账号？<a href="register.html" class="font-semibold text-primary-700">注册</a></p>
+
+        <!-- 演示账号 -->
+        <section class="mt-8" aria-labelledby="demo-title">
+          <div class="flex items-center gap-3"><span class="h-px flex-1 bg-line"></span><h2 id="demo-title" class="text-[13px] font-medium text-subtle">演示账号 · 点击填入</h2><span class="h-px flex-1 bg-line"></span></div>
+          <div class="mt-4 grid grid-cols-2 gap-2.5">
+            <button v-for="d in demos" :key="d.id" type="button" class="flex items-center gap-2.5 rounded-xl border p-3 text-left transition-colors active:bg-slate-50" :class="form.username === d.id ? 'border-primary-600 bg-primary-50' : 'border-line'" :aria-pressed="form.username === d.id ? 'true' : 'false'" @click="fill(d)">
+              <span class="flex h-9 w-9 flex-none items-center justify-center rounded-full text-[14px] font-bold" :class="d.avatar">{{ d.name.charAt(0) }}</span>
+              <span class="flex min-w-0 flex-col"><span class="text-[15px] font-semibold">{{ d.name }}</span><span class="text-[12px] text-subtle">{{ d.note }}</span></span>
+            </button>
+          </div>
+          <p class="mt-3 text-[13px] leading-relaxed text-subtle">演示账号初始密码均为 <code class="rounded-md bg-primary-50 px-1.5 py-0.5 font-mono text-[12px] text-primary-800">im-mall-demo</code>，填入后输入图形验证码即可登录。</p>
+        </section>
+
+        <p class="mt-8 text-center text-[12px] leading-relaxed text-slate-400">学习型演示项目。演示数据对所有访客可见，<br>请勿填写真实敏感信息。</p>
+      </div>
+    </main>
+
+    <div class="home-indicator" aria-hidden="true"></div>
+
+    <!-- 轻提示（在手机内部居中显示） -->
+    <transition name="fade">
+      <div v-if="toastText" class="pointer-events-none absolute inset-x-0 top-[42%] z-[80] flex justify-center px-10" role="status">
+        <span class="rounded-xl bg-slate-900/85 px-4 py-2.5 text-center text-[14px] leading-snug text-white">{{ toastText }}</span>
+      </div>
+    </transition>
+   </div>
+
+   <!-- 原型状态（不属于产品界面） -->
+   <el-popover placement="top-end" :width="290" trigger="click">
+     <template #reference>
+       <button type="button" aria-label="原型状态" class="fixed bottom-[88px] right-3 z-[60] flex h-11 w-11 items-center justify-center gap-1.5 rounded-full bg-ink text-[13px] font-semibold text-white opacity-80 shadow-lg sm:bottom-5 sm:right-5 sm:w-auto sm:px-4 sm:opacity-100">
+         <el-icon :size="18"><setting></setting></el-icon><span class="hidden sm:inline">原型状态</span>
+       </button>
+     </template>
+     <div class="flex flex-col gap-4 p-1 text-[13px]">
+       <p class="text-xs text-subtle">演示用，不属于产品界面。</p>
+       <p class="text-[13px] leading-relaxed text-muted">alice / bob / carol / dave + 密码 <code>im-mall-demo</code> 登录成功（跳到消息）；其他用户名提示“账号不存在”，密码不对提示“密码错误”。图形验证码填任意 4 位。</p>
+     </div>
+   </el-popover>
+  </div>
+
+  <script>
+    const { ref, reactive, nextTick } = Vue;
+    // 线性图标（24 × 24 描边）。<m-icon name="copy" class="h-6 w-6"></m-icon>；fill 为 true 时实心
+    const ICONS = {
+      back: ['m15 18-6-6 6-6'],
+      chevron: ['m9 18 6-6-6-6'],
+      chevDown: ['m6 9 6 6 6-6'],
+      more: ['M5 12h.01', 'M12 12h.01', 'M19 12h.01'],
+      close: ['M18 6 6 18', 'm6 6 12 12'],
+      check: ['M20 6 9 17l-5-5'],
+      search: ['M18 11a7 7 0 1 1-14 0 7 7 0 0 1 14 0z', 'm20 20-3.5-3.5'],
+      plus: ['M12 5v14', 'M5 12h14'],
+      plusCircle: ['M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0z', 'M12 8v8', 'M8 12h8'],
+      smile: ['M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0z', 'M8 14s1.5 2 4 2 4-2 4-2', 'M9 9h.01', 'M15 9h.01'],
+      mic: ['M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z', 'M19 10v2a7 7 0 0 1-14 0v-2', 'M12 19v3'],
+      micOff: ['M2 2l20 20', 'M18.9 13.4A7 7 0 0 0 19 12v-2', 'M5 10v2a7 7 0 0 0 12 5', 'M15 9.3V5a3 3 0 0 0-5.7-1.3', 'M9 9v3a3 3 0 0 0 5.1 2.1', 'M12 19v3'],
+      keyboard: ['M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z', 'M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 13h.01M18 13h.01', 'M8 16h8', 'M10 13h4'],
+      copy: ['M10 8h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2z', 'M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3'],
+      reply: ['m9 14-5-5 5-5', 'M4 9h10.5a5.5 5.5 0 0 1 0 11H11'],
+      star: ['M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5-4.8-4.6 6.6-.9z'],
+      recall: ['M3 7v6h6', 'M21 17a9 9 0 0 0-15-6.7L3 13'],
+      trash: ['M3 6h18', 'M8 6V4h8v2', 'M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6', 'M10 11v6', 'M14 11v6'],
+      bell: ['M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9', 'M10.3 21a1.94 1.94 0 0 0 3.4 0'],
+      bellOff: ['M8.7 3.7A6 6 0 0 1 18 8c0 2.7.6 4.6 1.3 6', 'M17 17H3s3-2 3-9c0-.5 0-1 .2-1.5', 'M10.3 21a1.9 1.9 0 0 0 3.4 0', 'M2 2l20 20'],
+      download: ['M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4', 'm7 10 5 5 5-5', 'M12 15V3'],
+      image: ['M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z', 'm21 15-5-5L5 21', 'M11 9a2 2 0 1 1-4 0 2 2 0 0 1 4 0z'],
+      camera: ['M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z', 'M15 13a3 3 0 1 1-6 0 3 3 0 0 1 6 0z'],
+      file: ['M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z', 'M14 2v6h6'],
+      at: ['M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0z', 'M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-3.9 7.9'],
+      bag: ['M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z', 'M3 6h18', 'M16 10a4 4 0 0 1-8 0'],
+      sparkle: ['M12 3l1.9 4.6L18.5 9.5 13.9 11.4 12 16l-1.9-4.6L5.5 9.5l4.6-1.9z', 'M19 15l.8 1.9 1.9.8-1.9.8L19 20.4l-.8-1.9-1.9-.8 1.9-.8z'],
+      phone: ['M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z'],
+      video: ['m16 13 5.22 3.48a.5.5 0 0 0 .78-.42V7.87a.5.5 0 0 0-.75-.43L16 10.5', 'M4 6h10a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z'],
+      speaker: ['M11 5 6 9H2v6h4l5 4z', 'M15.5 8.5a5 5 0 0 1 0 7', 'M19 5a10 10 0 0 1 0 14'],
+      flip: ['M20 7h-3l-2-3H9L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2z', 'M9 13a3 3 0 0 1 5.2-2', 'M15 13a3 3 0 0 1-5.2 2'],
+      userPlus: ['M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2', 'M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0z', 'M19 8v6', 'M22 11h-6'],
+      userMinus: ['M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2', 'M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0z', 'M22 11h-6'],
+      users: ['M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2', 'M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0z', 'M22 21v-2a4 4 0 0 0-3-3.9', 'M16 3.1a4 4 0 0 1 0 7.8'],
+      chat: ['M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z'],
+      arrowDown: ['M12 5v14', 'm19 12-7 7-7-7'],
+      edit: ['M12 20h9', 'M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z'],
+      shield: ['M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z'],
+      crown: ['M2 18h20', 'M3 7l4 5 5-7 5 7 4-5-2 11H5z'],
+      volumeOff: ['M11 5 6 9H2v6h4l5 4z', 'm22 9-6 6', 'm16 9 6 6'],
+      logout: ['M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4', 'm16 17 5-5-5-5', 'M21 12H9'],
+      qr: ['M3 3h7v7H3z', 'M14 3h7v7h-7z', 'M3 14h7v7H3z', 'M14 14h3v3h-3z', 'M20 14v.01', 'M14 20h.01', 'M17 20h4v-3'],
+      pin: ['M12 17v5', 'M9 10.8V5h6v5.8l2.4 2.9a1 1 0 0 1-.8 1.6H7.4a1 1 0 0 1-.8-1.6z', 'M8 2h8'],
+      tag: ['M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L2 12V2h10l8.6 8.6a2 2 0 0 1 0 2.8z', 'M7 7h.01'],
+      note: ['M12 20h9', 'M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z'],
+      gear: ['M12.2 2h-.4a2 2 0 0 0-2 2v.2a2 2 0 0 1-1 1.7l-.4.3a2 2 0 0 1-2 0l-.2-.1a2 2 0 0 0-2.7.7l-.2.4a2 2 0 0 0 .7 2.7l.2.1a2 2 0 0 1 1 1.7v.5a2 2 0 0 1-1 1.8l-.2.1a2 2 0 0 0-.7 2.7l.2.4a2 2 0 0 0 2.7.7l.2-.1a2 2 0 0 1 2 0l.4.3a2 2 0 0 1 1 1.7v.2a2 2 0 0 0 2 2h.4a2 2 0 0 0 2-2v-.2a2 2 0 0 1 1-1.7l.4-.3a2 2 0 0 1 2 0l.2.1a2 2 0 0 0 2.7-.7l.2-.4a2 2 0 0 0-.7-2.7l-.2-.1a2 2 0 0 1-1-1.8v-.5a2 2 0 0 1 1-1.7l.2-.1a2 2 0 0 0 .7-2.7l-.2-.4a2 2 0 0 0-2.7-.7l-.2.1a2 2 0 0 1-2 0l-.4-.3a2 2 0 0 1-1-1.7V4a2 2 0 0 0-2-2z', 'M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0z'],
+      play: ['M7 4.5v15l12-7.5z'],
+      pause: ['M8 5v14', 'M16 5v14'],
+      refresh: ['M21 12a9 9 0 1 1-2.6-6.4L21 8', 'M21 3v5h-5'],
+      wifiOff: ['M2 8.8a15 15 0 0 1 4.2-2.6', 'M9.9 5.1A15 15 0 0 1 22 8.8', 'M5 12.9a10 10 0 0 1 5.2-2.7', 'M16.8 11.3A10 10 0 0 1 19 12.9', 'M8.5 16.4a5 5 0 0 1 7 0', 'M12 20h.01', 'M2 2l20 20'],
+      lock: ['M5 11h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2z', 'M7 11V7a5 5 0 0 1 10 0v4'],
+      external: ['M15 3h6v6', 'M10 14 21 3', 'M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6'],
+    };
+    const MIcon = {
+      props: { name: { type: String, required: true }, fill: Boolean, sw: { type: [Number, String], default: 1.8 } },
+      setup: (props) => ({ paths: Vue.computed(() => ICONS[props.name] || []) }),
+      template: '<svg viewBox="0 0 24 24" :fill="fill ? \'currentColor\' : \'none\'" stroke="currentColor" :stroke-width="sw" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path v-for="(d, i) in paths" :key="i" :d="d"></path></svg>',
+    };
+
+    const CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    const COLORS = ['#1D4ED8', '#0F766E', '#B45309', '#6D28D9', '#BE123C'];
+    function makeCaptcha() {
+      const pick = (s) => s[Math.floor(Math.random() * s.length)];
+      const text = Array.from({ length: 4 }, () => pick(CHARS));
+      let noise = '';
+      for (let i = 0; i < 3; i++) noise += 'M' + Math.round(Math.random() * 20) + ' ' + Math.round(8 + Math.random() * 32) + ' Q56 ' + Math.round(Math.random() * 48) + ' ' + Math.round(92 + Math.random() * 20) + ' ' + Math.round(8 + Math.random() * 32) + ' ';
+      return { text, noise, rot: text.map(() => Math.round(Math.random() * 30 - 15)), colors: text.map(() => pick(COLORS)) };
+    }
+
+    const app = Vue.createApp({
+      setup() {
+        const formRef = ref();
+        const captchaRef = ref();
+        const form = reactive({ username: '', password: '', captcha: '' });
+        const submitting = ref(false);
+        const error = ref('');
+        const errorLink = ref(false);
+        const captcha = ref(makeCaptcha());
+        const demos = [
+          { id: 'alice', name: 'Alice', note: '已有好友', avatar: 'bg-primary-100 text-primary-800' },
+          { id: 'bob', name: 'Bob', note: '已有好友', avatar: 'bg-teal-100 text-teal-800' },
+          { id: 'carol', name: 'Carol', note: '已有好友', avatar: 'bg-amber-100 text-amber-800' },
+          { id: 'dave', name: 'Dave', note: '暂无好友', avatar: 'bg-violet-100 text-violet-800' },
+        ];
+        const toastText = ref('');
+
+        // 每个表单只验证必填 + 一种格式
+        const rules = {
+          username: [{ required: true, whitespace: true, message: '请输入用户名或邮箱', trigger: 'blur' }],
+          password: [{ required: true, message: '请输入密码', trigger: 'blur' }],
+          captcha: [{ required: true, whitespace: true, message: '请输入图形验证码', trigger: 'blur' }, { len: 4, message: '图形验证码为 4 位字符', trigger: 'blur' }],
+        };
+        function refreshCaptcha() { captcha.value = makeCaptcha(); form.captcha = ''; }
+        function fill(d) {
+          form.username = d.id; form.password = 'im-mall-demo'; error.value = '';
+          nextTick(() => { formRef.value.clearValidate(); captchaRef.value && captchaRef.value.focus(); });
+        }
+        async function submit() {
+          error.value = '';
+          try { await formRef.value.validate(); } catch (e) { return; }
+          submitting.value = true;
+          setTimeout(() => {
+            submitting.value = false;
+            const u = form.username.trim().toLowerCase();
+            if (!demos.some((d) => d.id === u)) { error.value = '账号不存在，请检查用户名或邮箱，或'; errorLink.value = true; }
+            else if (form.password !== 'im-mall-demo') { error.value = '密码错误，请重新输入'; errorLink.value = false; }
+            else { location.href = 'messages.html'; return; }
+            // 图形验证码校验一次即作废，失败后换一张
+            refreshCaptcha();
+          }, 700);
+        }
+
+        return { formRef, captchaRef, form, rules, submitting, error, errorLink, captcha, demos, toastText, refreshCaptcha, fill, submit };
+      },
+    });
+    app.component('m-icon', MIcon);
+    app.use(ElementPlus, { locale: ElementPlusLocaleZhCn });
+    for (const [name, comp] of Object.entries(ElementPlusIconsVue)) app.component(name, comp);
+    app.mount('#app');
+  </script>
+</body>
+</html>

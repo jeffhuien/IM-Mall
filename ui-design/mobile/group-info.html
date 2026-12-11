@@ -1,0 +1,601 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>群聊资料 · IM Mall 移动端</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600;700&family=Open+Sans:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/element-plus@2.9.1/dist/index.css">
+  <script src="https://cdn.jsdelivr.net/npm/vue@3.5.13/dist/vue.global.prod.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/element-plus@2.9.1/dist/index.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/element-plus@2.9.1/dist/locale/zh-cn.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@element-plus/icons-vue@2.3.1/dist/index.iife.min.js"></script>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script>
+    // Tailwind 只负责布局；关闭 Preflight，避免覆盖 Element Plus 按钮背景色。
+    tailwind.config = {
+      corePlugins: { preflight: false },
+      theme: {
+        extend: {
+          colors: {
+            primary: { 50: '#EFF6FF', 100: '#DBEAFE', 200: '#BFDBFE', 300: '#93C5FD', 400: '#60A5FA', 600: '#2563EB', 700: '#1D4ED8', 800: '#1E40AF', 900: '#1E3A8A' },
+            ink: '#0F172A', muted: '#475569', subtle: '#64748B', line: '#E2E8F0', field: '#CBD5E1', canvas: '#F5F7FB', success: '#15803D', danger: '#DC2626', warning: '#B45309',
+          },
+          fontFamily: {
+            sans: ['"Open Sans"', '"Noto Sans SC"', 'system-ui', 'sans-serif'],
+            display: ['Poppins', '"Noto Sans SC"', 'system-ui', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'ui-monospace', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    /* 极简重置（代替 Preflight） */
+    *, ::before, ::after { box-sizing: border-box; border: 0 solid #E2E8F0; }
+    body { margin: 0; }
+    h1, h2, h3, p, ul, ol { margin: 0; }
+    ul, ol { padding: 0; list-style: none; }
+    a { color: inherit; text-decoration: none; }
+    button { font: inherit; color: inherit; background: none; padding: 0; cursor: pointer; }
+    [v-cloak] { display: none; }
+
+    /* Element Plus 主题：蓝色主色，错误色加深以满足 4.5:1 对比度 */
+    :root {
+      --el-color-primary: #2563EB;
+      --el-color-primary-light-3: #6692F1;
+      --el-color-primary-light-5: #92B1F5;
+      --el-color-primary-light-7: #BED0F9;
+      --el-color-primary-light-8: #D3E0FB;
+      --el-color-primary-light-9: #E9EFFD;
+      --el-color-primary-dark-2: #1E4FBC;
+      --el-color-danger: #DC2626;
+      --el-color-danger-light-3: #E76767;
+      --el-color-danger-light-5: #EE9393;
+      --el-color-danger-light-7: #F5BEBE;
+      --el-color-danger-light-8: #F8D4D4;
+      --el-color-danger-light-9: #FCE9E9;
+      --el-color-danger-dark-2: #B01E1E;
+      --el-color-error: #DC2626;
+      --el-border-radius-base: 10px;
+      --el-component-size-large: 48px;
+      --el-font-family: "Open Sans", "Noto Sans SC", system-ui, sans-serif;
+      --el-text-color-primary: #0F172A;
+      --el-text-color-regular: #334155;
+      --el-text-color-placeholder: #94A3B8;
+      --el-border-color: #CBD5E1;
+    }
+    .el-input--large { font-size: 15px; }
+    .el-button--large { font-size: 15px; font-weight: 600; }
+    :focus-visible { outline: 2px solid #2563EB; outline-offset: 2px; }
+    @media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition-duration: 0s !important; animation-duration: 0s !important; } }
+
+    /* ---------- 移动端外壳（所有移动端页面整段复制） ---------- */
+    /* 手机宽度：铺满屏幕；≥ 640px：在浅灰蓝背景上显示 390 × 844 的手机框，方便在电脑上看稿 */
+    .stage { display: flex; min-height: 100vh; min-height: 100dvh; align-items: center; justify-content: center; }
+    .phone { position: relative; display: flex; flex-direction: column; width: 100%; height: 100vh; height: 100dvh; overflow: hidden; background: #F5F7FB; }
+    .status-bar { display: none; }
+    @media (min-width: 640px) {
+      .stage { padding: 24px; background: #DCE3EE; }
+      .phone { width: 390px; height: min(844px, calc(100dvh - 48px)); border-radius: 44px; box-shadow: 0 0 0 10px #0F172A, 0 30px 80px rgba(15, 23, 42, .35); }
+      .status-bar { display: flex; flex: none; height: 44px; align-items: center; justify-content: space-between; padding: 0 28px 0 32px; font-size: 15px; font-weight: 600; }
+    }
+    .scroll-y { overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+    .scroll-y::-webkit-scrollbar { width: 0; height: 0; }
+    .tap { -webkit-tap-highlight-color: transparent; transition: background-color .12s ease; }
+    .tap:active { background-color: #EEF2F7; }
+    .icon-btn { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 12px; color: #334155; -webkit-tap-highlight-color: transparent; }
+    .icon-btn:active { background: #EEF2F7; }
+    .icon-btn svg { width: 24px; height: 24px; }
+    .safe-bottom { padding-bottom: env(safe-area-inset-bottom); }
+    .home-indicator { display: none; position: absolute; bottom: 7px; left: 50%; z-index: 70; width: 134px; height: 5px; margin-left: -67px; border-radius: 3px; background: #0F172A; pointer-events: none; }
+    .safe-space { flex: none; height: env(safe-area-inset-bottom); }  /* 底部浮层末尾的留白，避免和内边距类冲突 */
+    .below-status { top: 0; }  /* 全屏推入的页面：电脑看稿时让出状态栏 */
+    @media (min-width: 640px) { .below-status { top: 44px; } .safe-bottom { padding-bottom: 20px; } .safe-space { height: 20px; } .home-indicator { display: block; } }
+    /* 底部标签栏 */
+    .tabbar a { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 56px; font-size: 11px; font-weight: 500; color: #64748B; -webkit-tap-highlight-color: transparent; }
+    .tabbar a[aria-current="page"] { color: #2563EB; font-weight: 600; }
+    .tabbar svg { width: 26px; height: 26px; }
+    .tab-badge { position: absolute; top: -4px; left: 16px; display: flex; height: 18px; min-width: 18px; align-items: center; justify-content: center; padding: 0 5px; border-radius: 9px; border: 2px solid #fff; background: #DC2626; color: #fff; font-size: 10px; font-weight: 700; line-height: 1; }
+    /* 底部操作面板、遮罩、轻提示 */
+    .sheet-enter-active, .sheet-leave-active { transition: transform .22s ease; }
+    .sheet-enter-from, .sheet-leave-to { transform: translateY(100%); }
+    .fade-enter-active, .fade-leave-active { transition: opacity .18s ease; }
+    .fade-enter-from, .fade-leave-to { opacity: 0; }
+    .sheet-btn { display: flex; width: 100%; min-height: 54px; align-items: center; justify-content: center; gap: 8px; font-size: 16px; -webkit-tap-highlight-color: transparent; }
+    .sheet-btn:active { background: #F1F5F9; }
+    .sheet-btn + .sheet-btn { border-top: 1px solid #EEF2F7; }
+
+    /* ---------- 本页 ---------- */
+    .row { display: flex; width: 100%; min-height: 52px; align-items: center; gap: 12px; padding: 0 16px; text-align: left; font-size: 16px; -webkit-tap-highlight-color: transparent; }
+    a.row:active, button.row:active { background: #F1F5F9; }
+    .row + .row { box-shadow: inset 16px 1px 0 #fff, inset 0 1px 0 #EEF2F7; }
+    .push-enter-active, .push-leave-active { transition: transform .25s ease; }
+    .push-enter-from, .push-leave-to { transform: translateX(100%); }
+    .pop-enter-active, .pop-leave-active { transition: transform .18s ease, opacity .18s ease; }
+    .pop-enter-from, .pop-leave-to { transform: scale(.94); opacity: 0; }
+  </style>
+</head>
+<body class="font-sans text-ink antialiased">
+  <div id="app" v-cloak class="stage">
+
+   <!-- 手机：所有浮层（操作面板、菜单、轻提示）都在这个容器内部 -->
+   <div id="phone" class="phone">
+
+    <!-- 状态栏（只在电脑看稿时显示，真机由系统绘制） -->
+    <div class="status-bar bg-white" aria-hidden="true">
+      <span>9:41</span>
+      <span class="flex items-center gap-1.5">
+        <svg width="18" height="12" viewBox="0 0 18 12" fill="currentColor"><rect x="0" y="8" width="3" height="4" rx="1"></rect><rect x="5" y="5.5" width="3" height="6.5" rx="1"></rect><rect x="10" y="3" width="3" height="9" rx="1"></rect><rect x="15" y="0" width="3" height="12" rx="1"></rect></svg>
+        <svg width="16" height="12" viewBox="0 0 16 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M1.5 4.2a9.5 9.5 0 0 1 13 0"></path><path d="M4 6.9a6 6 0 0 1 8 0"></path><path d="M6.6 9.6a2.3 2.3 0 0 1 2.8 0"></path></svg>
+        <svg width="26" height="12" viewBox="0 0 26 12" fill="none"><rect x=".5" y=".5" width="22" height="11" rx="3" stroke="currentColor" opacity=".4"></rect><rect x="2" y="2" width="17" height="8" rx="1.8" fill="currentColor"></rect><path d="M24 4v4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" opacity=".4"></path></svg>
+      </span>
+    </div>
+    <header class="flex h-[52px] flex-none items-center gap-1 bg-white px-1">
+      <a :href="'chat.html?c=' + group.id" class="icon-btn" aria-label="返回聊天"><m-icon name="back" class="!h-6 !w-6" sw="2.2"></m-icon></a>
+      <h1 class="flex-1 text-center text-[16px] font-semibold">群聊资料</h1>
+      <span class="w-11"></span>
+    </header>
+
+    <main class="scroll-y min-h-0 flex-1 pb-6">
+      <!-- 群名片 -->
+      <section class="flex items-center gap-3.5 bg-white px-4 pb-5 pt-3">
+        <span class="grid h-16 w-16 flex-none grid-cols-2 gap-[2px] overflow-hidden rounded-[18px] bg-slate-200 p-[3px]" aria-hidden="true">
+          <span v-for="m in members.slice(0, 4)" :key="m.id" class="flex items-center justify-center rounded-[6px] text-[12px] font-bold" :class="users[m.id].avatar">{{ users[m.id].name.charAt(0) }}</span>
+        </span>
+        <div class="min-w-0 flex-1">
+          <p class="flex items-center gap-1">
+            <span class="truncate text-[20px] font-semibold">{{ group.name }}</span>
+            <button v-if="canManage" type="button" class="-my-2 flex h-10 w-10 flex-none items-center justify-center text-subtle" aria-label="修改群名称" @click="openEdit('name')"><m-icon name="edit" class="h-[18px] w-[18px]"></m-icon></button>
+          </p>
+          <p class="mt-0.5 text-[13px] text-subtle">群号 {{ group.no }} · {{ members.length }} 人</p>
+        </div>
+      </section>
+
+      <!-- 成员 -->
+      <section class="mt-2.5 bg-white pb-3" aria-labelledby="members-title">
+        <button type="button" class="row" @click="openMembers">
+          <h2 id="members-title" class="flex-1 text-[16px] font-normal">群成员<span class="ml-1 text-subtle">{{ members.length }}</span></h2>
+          <span class="text-[14px] text-subtle">查看全部</span><m-icon name="chevron" class="-ml-2 h-5 w-5 text-slate-400"></m-icon>
+        </button>
+        <ul class="grid grid-cols-5 gap-y-3 px-2">
+          <li v-for="m in members.slice(0, canManage ? 8 : 9)" :key="m.id">
+            <button type="button" class="flex w-full flex-col items-center gap-1 rounded-xl py-1 active:bg-slate-50" @click="openMember(m)">
+              <span class="relative">
+                <span class="flex h-12 w-12 items-center justify-center rounded-full text-[16px] font-bold" :class="users[m.id].avatar">{{ users[m.id].name.charAt(0) }}</span>
+                <span v-if="m.role !== 'member'" class="absolute -bottom-0.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded px-1 text-[9px] font-bold leading-[14px] ring-2 ring-white" :class="m.role === 'owner' ? 'bg-amber-100 text-warning' : 'bg-primary-100 text-primary-700'">{{ roleText[m.role] }}</span>
+                <span v-if="m.muted" class="absolute -right-0.5 -top-0.5 flex h-5 w-5 items-center justify-center rounded-full bg-slate-500 text-white ring-2 ring-white" aria-label="已禁言"><m-icon name="volumeOff" class="h-3 w-3" sw="2.4"></m-icon></span>
+              </span>
+              <span class="w-full truncate px-0.5 text-center text-[12px] text-muted">{{ m.id === me ? '我' : users[m.id].name }}</span>
+            </button>
+          </li>
+          <li>
+            <a :href="'group-create.html?invite=' + group.id" class="flex w-full flex-col items-center gap-1 py-1">
+              <span class="flex h-12 w-12 items-center justify-center rounded-full border-[1.5px] border-dashed border-field text-subtle"><m-icon name="plus" class="h-5 w-5" sw="2"></m-icon></span>
+              <span class="text-[12px] text-muted">邀请</span>
+            </a>
+          </li>
+          <li v-if="canManage">
+            <button type="button" class="flex w-full flex-col items-center gap-1 py-1" @click="openMembers">
+              <span class="flex h-12 w-12 items-center justify-center rounded-full border-[1.5px] border-dashed border-field text-subtle"><svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"></path></svg></span>
+              <span class="text-[12px] text-muted">管理</span>
+            </button>
+          </li>
+        </ul>
+      </section>
+
+      <!-- 资料 -->
+      <section class="mt-2.5 bg-white">
+        <button type="button" class="row" :disabled="!canManage" @click="openEdit('name')">
+          <span class="flex-none">群名称</span><span class="min-w-0 flex-1 truncate text-right text-[15px] text-subtle">{{ group.name }}</span>
+          <m-icon v-if="canManage" name="chevron" class="-ml-1 h-5 w-5 flex-none text-slate-400"></m-icon>
+        </button>
+        <button type="button" class="row !items-start py-3.5" @click="canManage ? openEdit('notice') : (noticeOpen = !noticeOpen)">
+          <span class="flex min-w-0 flex-1 flex-col gap-1">
+            <span>群公告</span>
+            <span class="text-[14px] leading-relaxed text-subtle" :class="noticeOpen ? '' : 'line-clamp-2'">{{ group.notice || (canManage ? '未设置，点击填写' : '暂无公告') }}</span>
+          </span>
+          <m-icon v-if="canManage" name="chevron" class="-ml-1 mt-0.5 h-5 w-5 flex-none text-slate-400"></m-icon>
+        </button>
+        <button type="button" class="row" @click="openEdit('nick')">
+          <span class="flex-none">我在本群的昵称</span><span class="min-w-0 flex-1 truncate text-right text-[15px] text-subtle">{{ group.nick || '未设置' }}</span>
+          <m-icon name="chevron" class="-ml-1 h-5 w-5 flex-none text-slate-400"></m-icon>
+        </button>
+      </section>
+
+      <!-- 设置 -->
+      <section class="mt-2.5 bg-white">
+        <div class="row"><span class="flex-1" id="pin-label">置顶聊天</span><el-switch v-model="group.pinned" aria-labelledby="pin-label" @change="(v) => toast(v ? '已置顶' : '已取消置顶')"></el-switch></div>
+        <div class="row"><span class="flex-1" id="mute-label">消息免打扰</span><el-switch v-model="group.mutedNotify" aria-labelledby="mute-label"></el-switch></div>
+        <div v-if="canManage" class="row !items-start py-3.5">
+          <span class="flex flex-1 flex-col gap-0.5"><span id="allmute-label">全员禁言</span><span class="text-[13px] text-subtle">开启后只有群主和管理员可以发言</span></span>
+          <el-switch v-model="group.allMuted" aria-labelledby="allmute-label" class="mt-0.5" @change="(v) => toast(v ? '已开启全员禁言' : '已关闭全员禁言')"></el-switch>
+        </div>
+      </section>
+
+      <section class="mt-2.5 bg-white">
+        <a :href="'chat.html?c=' + group.id" class="row"><span class="flex-1">查找聊天记录</span><m-icon name="chevron" class="h-5 w-5 text-slate-400"></m-icon></a>
+      </section>
+
+      <section class="mt-2.5 bg-white">
+        <button type="button" class="row justify-center font-semibold text-danger" @click="leave">退出群聊</button>
+      </section>
+      <p class="px-4 pt-3 text-center text-[12px] text-slate-400">你在本群的身份：{{ roleText[myRole] }}</p>
+    </main>
+
+    <!-- ===== 群成员（从右侧推入） ===== -->
+    <transition name="push">
+      <div v-if="membersOpen" class="below-status absolute inset-x-0 bottom-0 z-20 flex flex-col bg-canvas" role="dialog" aria-modal="true" aria-labelledby="ml-title">
+        <header class="flex h-[52px] flex-none items-center gap-1 bg-white px-1">
+          <button ref="membersBack" type="button" class="icon-btn" aria-label="返回群聊资料" @click="membersOpen = false"><m-icon name="back" class="!h-6 !w-6" sw="2.2"></m-icon></button>
+          <h2 id="ml-title" class="flex-1 text-center text-[16px] font-semibold">群成员（{{ members.length }}）</h2>
+          <a :href="'group-create.html?invite=' + group.id" class="icon-btn" aria-label="邀请好友"><m-icon name="userPlus" class="!h-[22px] !w-[22px]"></m-icon></a>
+        </header>
+        <div class="flex-none bg-white px-4 pb-3">
+          <label class="flex h-10 items-center gap-2 rounded-xl bg-slate-100 px-3 text-subtle">
+            <m-icon name="search" class="h-[18px] w-[18px] flex-none" sw="2"></m-icon>
+            <input v-model="memberKeyword" type="search" placeholder="搜索成员" aria-label="搜索成员" class="min-w-0 flex-1 border-0 bg-transparent text-[15px] text-ink outline-none">
+          </label>
+        </div>
+        <div class="scroll-y min-h-0 flex-1 pb-6">
+          <template v-for="g in memberGroups" :key="g.role">
+            <h3 v-if="g.list.length" class="px-4 pb-1.5 pt-4 text-[13px] font-normal text-subtle">{{ g.title }}<span class="ml-1">{{ g.list.length }}</span></h3>
+            <ul v-if="g.list.length" class="bg-white">
+              <li v-for="m in g.list" :key="m.id" class="border-b border-slate-100 last:border-0">
+                <button type="button" class="flex w-full items-center gap-3 px-4 py-2.5 text-left active:bg-slate-50" @click="openMember(m)">
+                  <span class="relative flex-none">
+                    <span class="flex h-11 w-11 items-center justify-center rounded-full text-[15px] font-bold" :class="users[m.id].avatar">{{ users[m.id].name.charAt(0) }}</span>
+                    <span v-if="users[m.id].online" class="absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-white bg-emerald-500" aria-hidden="true"></span>
+                  </span>
+                  <span class="flex min-w-0 flex-1 flex-col">
+                    <span class="flex items-center gap-1.5 text-[16px]">
+                      <span class="truncate">{{ users[m.id].name }}</span><span v-if="m.id === me" class="text-[13px] text-subtle">（我）</span>
+                      <span v-if="m.muted" class="flex-none rounded bg-slate-100 px-1.5 text-[11px] font-semibold leading-5 text-muted">已禁言</span>
+                    </span>
+                    <span class="text-[13px] text-subtle">{{ users[m.id].online ? '在线' : '离线' }}</span>
+                  </span>
+                  <m-icon v-if="actionsFor(m).length" name="more" class="h-5 w-5 flex-none text-slate-400" sw="3"></m-icon>
+                </button>
+              </li>
+            </ul>
+          </template>
+          <p v-if="!filteredMembers.length" class="py-16 text-center text-[14px] text-subtle">没有匹配的成员</p>
+          <p v-else class="px-4 pt-4 text-center text-[12px] leading-relaxed text-slate-400">{{ manageHint }}</p>
+        </div>
+      </div>
+    </transition>
+
+    <!-- 遮罩 -->
+    <transition name="fade">
+      <div v-if="sheet || confirmBox" class="absolute inset-0 z-30 bg-slate-900/40" @click="sheet = null; confirmBox = null" aria-hidden="true"></div>
+    </transition>
+
+    <!-- 成员操作 -->
+    <transition name="sheet">
+      <div v-if="sheet === 'member' && current" class="absolute inset-x-0 bottom-0 z-40 px-2 pb-2" role="dialog" aria-modal="true" :aria-label="users[current.id].name + ' 的操作'">
+        <div class="overflow-hidden rounded-2xl bg-white">
+          <div class="flex items-center gap-3 px-4 py-3.5">
+            <span class="flex h-11 w-11 flex-none items-center justify-center rounded-full text-[15px] font-bold" :class="users[current.id].avatar">{{ users[current.id].name.charAt(0) }}</span>
+            <span class="flex min-w-0 flex-1 flex-col">
+              <span class="text-[16px] font-semibold">{{ users[current.id].name }}</span>
+              <span class="text-[13px] text-subtle">{{ roleText[current.role] }}{{ current.muted ? ' · 已禁言' : '' }}</span>
+            </span>
+          </div>
+          <div class="border-t border-slate-100">
+            <a :href="'friend.html?u=' + current.id" class="sheet-btn">查看资料</a>
+            <button v-for="a in actionsFor(current)" :key="a.key" type="button" class="sheet-btn" :class="a.danger ? 'text-danger' : ''" @click="memberAction(a.key)">{{ a.label }}</button>
+          </div>
+        </div>
+        <button type="button" class="sheet-btn mt-2 rounded-2xl bg-white font-semibold" @click="sheet = null">取消</button>
+        <div class="safe-space"></div>
+      </div>
+    </transition>
+
+    <!-- 禁言时长 -->
+    <transition name="sheet">
+      <div v-if="sheet === 'muteFor' && current" class="absolute inset-x-0 bottom-0 z-40 px-2 pb-2" role="dialog" aria-modal="true" aria-label="选择禁言时长">
+        <div class="overflow-hidden rounded-2xl bg-white">
+          <p class="px-4 py-3 text-center text-[13px] text-subtle">禁言 {{ users[current.id].name }}：禁言期间可以看消息，不能发言</p>
+          <div class="border-t border-slate-100">
+            <button v-for="d in muteDurations" :key="d" type="button" class="sheet-btn" @click="doMute(d)">{{ d }}</button>
+          </div>
+        </div>
+        <button type="button" class="sheet-btn mt-2 rounded-2xl bg-white font-semibold" @click="sheet = null">取消</button>
+        <div class="safe-space"></div>
+      </div>
+    </transition>
+
+    <!-- 修改群名称 / 公告 / 我的昵称 -->
+    <transition name="sheet">
+      <div v-if="sheet === 'edit'" class="absolute inset-x-0 bottom-0 z-40 rounded-t-3xl bg-white px-4 pb-4" role="dialog" aria-modal="true" aria-labelledby="edit-title">
+        <div class="flex h-14 items-center justify-between">
+          <button type="button" class="-ml-2 h-11 px-2 text-[15px] text-muted" @click="sheet = null">取消</button>
+          <h2 id="edit-title" class="text-[16px] font-semibold">{{ editTitle }}</h2>
+          <el-button type="primary" class="!h-9 !px-4" :loading="saving" @click="saveEdit">保存</el-button>
+        </div>
+        <el-input v-if="editKind === 'notice'" v-model="editValue" type="textarea" :rows="5" maxlength="200" show-word-limit placeholder="所有成员都能看到群公告" aria-label="群公告"></el-input>
+        <el-input v-else v-model="editValue" size="large" maxlength="30" show-word-limit clearable :placeholder="editKind === 'name' ? '群名称' : '只在本群显示'" :aria-label="editTitle"></el-input>
+        <p v-if="editError" class="mt-2 text-[13px] text-danger" role="alert">{{ editError }}</p>
+        <p v-else-if="editKind === 'name'" class="mt-2 text-[13px] text-subtle">修改后，群里会显示“{{ myName }}修改了群名称”。</p>
+        <div class="safe-space"></div>
+      </div>
+    </transition>
+
+    <!-- 确认框 -->
+    <transition name="pop">
+      <div v-if="confirmBox" class="absolute inset-x-8 top-1/2 z-40 -translate-y-1/2 overflow-hidden rounded-2xl bg-white text-center" role="alertdialog" aria-modal="true" aria-labelledby="cf-title" aria-describedby="cf-text">
+        <div class="px-5 pb-5 pt-6">
+          <h2 id="cf-title" class="text-[17px] font-semibold">{{ confirmBox.title }}</h2>
+          <p id="cf-text" class="mt-2 text-[14px] leading-relaxed text-muted">{{ confirmBox.text }}</p>
+        </div>
+        <div class="grid border-t border-slate-100" :class="confirmBox.ok ? 'grid-cols-2' : 'grid-cols-1'">
+          <button type="button" class="h-[52px] text-[16px] text-muted active:bg-slate-50" @click="confirmBox = null">{{ confirmBox.ok ? '取消' : '知道了' }}</button>
+          <button v-if="confirmBox.ok" type="button" class="h-[52px] border-l border-slate-100 text-[16px] font-semibold active:bg-slate-50" :class="confirmBox.danger ? 'text-danger' : 'text-primary-600'" :disabled="confirmBox.busy" @click="runConfirm">{{ confirmBox.busy ? '处理中…' : confirmBox.ok }}</button>
+        </div>
+      </div>
+    </transition>
+
+    <div class="home-indicator" aria-hidden="true"></div>
+
+    <!-- 轻提示（在手机内部居中显示） -->
+    <transition name="fade">
+      <div v-if="toastText" class="pointer-events-none absolute inset-x-0 top-[42%] z-[80] flex justify-center px-10" role="status">
+        <span class="rounded-xl bg-slate-900/85 px-4 py-2.5 text-center text-[14px] leading-snug text-white">{{ toastText }}</span>
+      </div>
+    </transition>
+   </div>
+
+   <!-- 原型状态（不属于产品界面） -->
+   <el-popover placement="top-end" :width="290" trigger="click">
+     <template #reference>
+       <button type="button" aria-label="原型状态" class="fixed bottom-[88px] right-3 z-[60] flex h-11 w-11 items-center justify-center gap-1.5 rounded-full bg-ink text-[13px] font-semibold text-white opacity-80 shadow-lg sm:bottom-5 sm:right-5 sm:w-auto sm:px-4 sm:opacity-100">
+         <el-icon :size="18"><setting></setting></el-icon><span class="hidden sm:inline">原型状态</span>
+       </button>
+     </template>
+     <div class="flex flex-col gap-4 p-1 text-[13px]">
+       <p class="text-xs text-subtle">演示用，不属于产品界面。</p>
+       <div class="flex flex-col gap-2">
+         <span class="font-semibold">群聊</span>
+         <el-select :model-value="group.id" size="small" aria-label="切换群聊" @change="(v) => go('group-info.html?c=' + v)">
+           <el-option v-for="(g, k) in GROUPS" :key="k" :label="g.name" :value="k"></el-option>
+         </el-select>
+       </div>
+       <div class="flex flex-col gap-2">
+         <span class="font-semibold">我的身份</span>
+         <el-radio-group :model-value="myRole" size="small" @change="setMyRole">
+           <el-radio-button value="owner">群主</el-radio-button>
+           <el-radio-button value="admin">管理员</el-radio-button>
+           <el-radio-button value="member">普通成员</el-radio-button>
+         </el-radio-group>
+       </div>
+       <p class="text-xs leading-relaxed text-subtle">群主可以管理所有人、转让群主；管理员只能移除和禁言普通成员；普通成员只能邀请好友和退群。</p>
+     </div>
+   </el-popover>
+  </div>
+
+  <script>
+    const { ref, reactive, computed, nextTick, watch } = Vue;
+    // 线性图标（24 × 24 描边）。<m-icon name="copy" class="h-6 w-6"></m-icon>；fill 为 true 时实心
+    const ICONS = {
+      back: ['m15 18-6-6 6-6'],
+      chevron: ['m9 18 6-6-6-6'],
+      chevDown: ['m6 9 6 6 6-6'],
+      more: ['M5 12h.01', 'M12 12h.01', 'M19 12h.01'],
+      close: ['M18 6 6 18', 'm6 6 12 12'],
+      check: ['M20 6 9 17l-5-5'],
+      search: ['M18 11a7 7 0 1 1-14 0 7 7 0 0 1 14 0z', 'm20 20-3.5-3.5'],
+      plus: ['M12 5v14', 'M5 12h14'],
+      plusCircle: ['M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0z', 'M12 8v8', 'M8 12h8'],
+      smile: ['M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0z', 'M8 14s1.5 2 4 2 4-2 4-2', 'M9 9h.01', 'M15 9h.01'],
+      mic: ['M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z', 'M19 10v2a7 7 0 0 1-14 0v-2', 'M12 19v3'],
+      micOff: ['M2 2l20 20', 'M18.9 13.4A7 7 0 0 0 19 12v-2', 'M5 10v2a7 7 0 0 0 12 5', 'M15 9.3V5a3 3 0 0 0-5.7-1.3', 'M9 9v3a3 3 0 0 0 5.1 2.1', 'M12 19v3'],
+      keyboard: ['M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z', 'M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 13h.01M18 13h.01', 'M8 16h8', 'M10 13h4'],
+      copy: ['M10 8h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2z', 'M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3'],
+      reply: ['m9 14-5-5 5-5', 'M4 9h10.5a5.5 5.5 0 0 1 0 11H11'],
+      star: ['M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5-4.8-4.6 6.6-.9z'],
+      recall: ['M3 7v6h6', 'M21 17a9 9 0 0 0-15-6.7L3 13'],
+      trash: ['M3 6h18', 'M8 6V4h8v2', 'M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6', 'M10 11v6', 'M14 11v6'],
+      bell: ['M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9', 'M10.3 21a1.94 1.94 0 0 0 3.4 0'],
+      bellOff: ['M8.7 3.7A6 6 0 0 1 18 8c0 2.7.6 4.6 1.3 6', 'M17 17H3s3-2 3-9c0-.5 0-1 .2-1.5', 'M10.3 21a1.9 1.9 0 0 0 3.4 0', 'M2 2l20 20'],
+      download: ['M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4', 'm7 10 5 5 5-5', 'M12 15V3'],
+      image: ['M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z', 'm21 15-5-5L5 21', 'M11 9a2 2 0 1 1-4 0 2 2 0 0 1 4 0z'],
+      camera: ['M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z', 'M15 13a3 3 0 1 1-6 0 3 3 0 0 1 6 0z'],
+      file: ['M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z', 'M14 2v6h6'],
+      at: ['M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0z', 'M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-3.9 7.9'],
+      bag: ['M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z', 'M3 6h18', 'M16 10a4 4 0 0 1-8 0'],
+      sparkle: ['M12 3l1.9 4.6L18.5 9.5 13.9 11.4 12 16l-1.9-4.6L5.5 9.5l4.6-1.9z', 'M19 15l.8 1.9 1.9.8-1.9.8L19 20.4l-.8-1.9-1.9-.8 1.9-.8z'],
+      phone: ['M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z'],
+      video: ['m16 13 5.22 3.48a.5.5 0 0 0 .78-.42V7.87a.5.5 0 0 0-.75-.43L16 10.5', 'M4 6h10a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z'],
+      speaker: ['M11 5 6 9H2v6h4l5 4z', 'M15.5 8.5a5 5 0 0 1 0 7', 'M19 5a10 10 0 0 1 0 14'],
+      flip: ['M20 7h-3l-2-3H9L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2z', 'M9 13a3 3 0 0 1 5.2-2', 'M15 13a3 3 0 0 1-5.2 2'],
+      userPlus: ['M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2', 'M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0z', 'M19 8v6', 'M22 11h-6'],
+      userMinus: ['M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2', 'M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0z', 'M22 11h-6'],
+      users: ['M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2', 'M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0z', 'M22 21v-2a4 4 0 0 0-3-3.9', 'M16 3.1a4 4 0 0 1 0 7.8'],
+      chat: ['M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z'],
+      arrowDown: ['M12 5v14', 'm19 12-7 7-7-7'],
+      edit: ['M12 20h9', 'M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z'],
+      shield: ['M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z'],
+      crown: ['M2 18h20', 'M3 7l4 5 5-7 5 7 4-5-2 11H5z'],
+      volumeOff: ['M11 5 6 9H2v6h4l5 4z', 'm22 9-6 6', 'm16 9 6 6'],
+      logout: ['M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4', 'm16 17 5-5-5-5', 'M21 12H9'],
+      qr: ['M3 3h7v7H3z', 'M14 3h7v7h-7z', 'M3 14h7v7H3z', 'M14 14h3v3h-3z', 'M20 14v.01', 'M14 20h.01', 'M17 20h4v-3'],
+      pin: ['M12 17v5', 'M9 10.8V5h6v5.8l2.4 2.9a1 1 0 0 1-.8 1.6H7.4a1 1 0 0 1-.8-1.6z', 'M8 2h8'],
+      tag: ['M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L2 12V2h10l8.6 8.6a2 2 0 0 1 0 2.8z', 'M7 7h.01'],
+      note: ['M12 20h9', 'M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z'],
+      gear: ['M12.2 2h-.4a2 2 0 0 0-2 2v.2a2 2 0 0 1-1 1.7l-.4.3a2 2 0 0 1-2 0l-.2-.1a2 2 0 0 0-2.7.7l-.2.4a2 2 0 0 0 .7 2.7l.2.1a2 2 0 0 1 1 1.7v.5a2 2 0 0 1-1 1.8l-.2.1a2 2 0 0 0-.7 2.7l.2.4a2 2 0 0 0 2.7.7l.2-.1a2 2 0 0 1 2 0l.4.3a2 2 0 0 1 1 1.7v.2a2 2 0 0 0 2 2h.4a2 2 0 0 0 2-2v-.2a2 2 0 0 1 1-1.7l.4-.3a2 2 0 0 1 2 0l.2.1a2 2 0 0 0 2.7-.7l.2-.4a2 2 0 0 0-.7-2.7l-.2-.1a2 2 0 0 1-1-1.8v-.5a2 2 0 0 1 1-1.7l.2-.1a2 2 0 0 0 .7-2.7l-.2-.4a2 2 0 0 0-2.7-.7l-.2.1a2 2 0 0 1-2 0l-.4-.3a2 2 0 0 1-1-1.7V4a2 2 0 0 0-2-2z', 'M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0z'],
+      play: ['M7 4.5v15l12-7.5z'],
+      pause: ['M8 5v14', 'M16 5v14'],
+      refresh: ['M21 12a9 9 0 1 1-2.6-6.4L21 8', 'M21 3v5h-5'],
+      wifiOff: ['M2 8.8a15 15 0 0 1 4.2-2.6', 'M9.9 5.1A15 15 0 0 1 22 8.8', 'M5 12.9a10 10 0 0 1 5.2-2.7', 'M16.8 11.3A10 10 0 0 1 19 12.9', 'M8.5 16.4a5 5 0 0 1 7 0', 'M12 20h.01', 'M2 2l20 20'],
+      lock: ['M5 11h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2z', 'M7 11V7a5 5 0 0 1 10 0v4'],
+      external: ['M15 3h6v6', 'M10 14 21 3', 'M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6'],
+    };
+    const MIcon = {
+      props: { name: { type: String, required: true }, fill: Boolean, sw: { type: [Number, String], default: 1.8 } },
+      setup: (props) => ({ paths: Vue.computed(() => ICONS[props.name] || []) }),
+      template: '<svg viewBox="0 0 24 24" :fill="fill ? \'currentColor\' : \'none\'" stroke="currentColor" :stroke-width="sw" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path v-for="(d, i) in paths" :key="i" :d="d"></path></svg>',
+    };
+
+    const me = 'alice';
+    const users = {
+      alice: { name: 'Alice', avatar: 'bg-primary-100 text-primary-800', online: true },
+      bob: { name: 'Bob', avatar: 'bg-teal-100 text-teal-800', online: true },
+      carol: { name: 'Carol', avatar: 'bg-amber-100 text-amber-800', online: false },
+      dave: { name: 'Dave', avatar: 'bg-violet-100 text-violet-800', online: true },
+      erin: { name: 'Erin', avatar: 'bg-rose-100 text-rose-800', online: true },
+      frank: { name: 'Frank', avatar: 'bg-sky-100 text-sky-800', online: false },
+      grace: { name: 'Grace', avatar: 'bg-emerald-100 text-emerald-800', online: true },
+      kate: { name: 'Kate', avatar: 'bg-cyan-100 text-cyan-800', online: true },
+      leo: { name: 'Leo', avatar: 'bg-indigo-100 text-indigo-800', online: false },
+      ivy: { name: 'Ivy', avatar: 'bg-fuchsia-100 text-fuchsia-800', online: true },
+      jack: { name: 'Jack', avatar: 'bg-lime-100 text-lime-800', online: false },
+    };
+    const GROUPS = {
+      'g-trip': { name: '周末出游小组', no: '6280 1934', notice: '周六 9:00 公司楼下集合，记得带伞和充电宝。', nick: 'Alice', pinned: true,
+        members: [{ id: 'alice', role: 'owner' }, { id: 'bob', role: 'admin' }, { id: 'carol', role: 'member' }, { id: 'dave', role: 'member', muted: true }, { id: 'erin', role: 'member' }] },
+      'g-dev': { name: '项目讨论', no: '7731 0285', notice: '', nick: '', pinned: false,
+        members: [{ id: 'carol', role: 'owner' }, { id: 'grace', role: 'admin' }, { id: 'alice', role: 'member' }, { id: 'bob', role: 'member' }, { id: 'dave', role: 'member' }, { id: 'frank', role: 'member' }] },
+      'g-fe': { name: '前端学习交流群', no: '5102 6648', notice: '提问前先搜索聊天记录；代码请用代码块或文件发送。', nick: '', pinned: false, mutedNotify: true,
+        members: [{ id: 'kate', role: 'owner' }, { id: 'leo', role: 'admin' }, { id: 'ivy', role: 'admin' }, { id: 'jack', role: 'member' }, { id: 'alice', role: 'member' }, { id: 'bob', role: 'member' }] },
+    };
+    const RANK = { owner: 0, admin: 1, member: 2 };
+
+    const app = Vue.createApp({
+      setup() {
+        const qid = new URLSearchParams(location.search).get('c');
+        const gid = GROUPS[qid] ? qid : 'g-trip';
+        const src = GROUPS[gid];
+        const group = reactive({ id: gid, name: src.name, no: src.no, notice: src.notice, nick: src.nick, pinned: src.pinned, mutedNotify: !!src.mutedNotify, allMuted: false });
+        const members = ref(src.members.map((m) => ({ muted: false, ...m })).sort((a, b) => RANK[a.role] - RANK[b.role]));
+        const roleText = { owner: '群主', admin: '管理员', member: '普通成员' };
+
+        const toastText = ref('');
+        let toastTimer = null;
+        const toast = (t) => { toastText.value = t; clearTimeout(toastTimer); toastTimer = setTimeout(() => { toastText.value = ''; }, 1800); };
+        const go = (href) => { location.href = href; };
+
+        const myRole = computed(() => (members.value.find((m) => m.id === me) || {}).role || 'member');
+        const myName = computed(() => group.nick || 'Alice');
+        const canManage = computed(() => myRole.value !== 'member');
+        const sortMembers = () => members.value.sort((a, b) => RANK[a.role] - RANK[b.role]);
+
+        // 按身份能做的操作，与后端规则一致（P2-03 1.1 节）
+        function actionsFor(m) {
+          if (m.id === me) return [];
+          const r = myRole.value; const list = [];
+          if (r === 'owner') {
+            list.push({ key: 'admin', label: m.role === 'admin' ? '取消管理员' : '设为管理员' });
+            if (m.role === 'member') list.push({ key: 'mute', label: m.muted ? '解除禁言' : '禁言' });
+            list.push({ key: 'transfer', label: '转让群主' });
+            list.push({ key: 'remove', label: '移出群聊', danger: true });
+          } else if (r === 'admin' && m.role === 'member') {
+            list.push({ key: 'mute', label: m.muted ? '解除禁言' : '禁言' });
+            list.push({ key: 'remove', label: '移出群聊', danger: true });
+          }
+          return list;
+        }
+        const manageHint = computed(() => ({
+          owner: '你是群主：点成员可以设置管理员、禁言、转让群主或移出群聊。',
+          admin: '你是管理员：可以禁言或移出普通成员。',
+          member: '只有群主和管理员可以管理成员。',
+        }[myRole.value]));
+
+        // 成员列表
+        const membersOpen = ref(false);
+        const membersBack = ref();
+        const memberKeyword = ref('');
+        const filteredMembers = computed(() => { const k = memberKeyword.value.trim().toLowerCase(); return members.value.filter((m) => !k || users[m.id].name.toLowerCase().includes(k)); });
+        const memberGroups = computed(() => [
+          { role: 'owner', title: '群主', list: filteredMembers.value.filter((m) => m.role === 'owner') },
+          { role: 'admin', title: '管理员', list: filteredMembers.value.filter((m) => m.role === 'admin') },
+          { role: 'member', title: '成员', list: filteredMembers.value.filter((m) => m.role === 'member') },
+        ]);
+        function openMembers() { membersOpen.value = true; memberKeyword.value = ''; }
+
+        const sheet = ref(null);  // member | muteFor | edit
+        const current = ref(null);
+        function openMember(m) {
+          if (m.id === me) { openEdit('nick'); return; }
+          if (!actionsFor(m).length) { go('friend.html?u=' + m.id); return; }
+          current.value = m; sheet.value = 'member';
+        }
+
+        const confirmBox = ref(null);
+        function ask(o) { confirmBox.value = { ...o, busy: false }; }
+        function runConfirm() {
+          const c = confirmBox.value; c.busy = true;
+          setTimeout(() => { confirmBox.value = null; c.run(); }, 600);
+        }
+
+        const muteDurations = ['10 分钟', '1 小时', '12 小时', '1 天', '直到手动解除'];
+        function memberAction(key) {
+          const m = current.value; const name = users[m.id].name; sheet.value = null;
+          if (key === 'admin') {
+            setTimeout(() => {
+              m.role = m.role === 'admin' ? 'member' : 'admin';
+              if (m.role === 'admin') m.muted = false; // 管理员不能处于禁言状态
+              sortMembers(); toast(m.role === 'admin' ? '已将 ' + name + ' 设为管理员' : '已取消 ' + name + ' 的管理员');
+            }, 400);
+          }
+          if (key === 'mute') {
+            if (m.muted) { setTimeout(() => { m.muted = false; toast('已解除 ' + name + ' 的禁言'); }, 400); }
+            else { current.value = m; nextTick(() => { sheet.value = 'muteFor'; }); }
+          }
+          if (key === 'transfer') ask({ title: '转让群主给 ' + name + '？', text: '转让后你将成为普通成员，' + name + ' 成为群主。不需要对方同意，立即生效。', ok: '转让', danger: true, run: () => { const mine = members.value.find((x) => x.id === me); mine.role = 'member'; m.role = 'owner'; m.muted = false; sortMembers(); toast('已将群主转让给 ' + name); } });
+          if (key === 'remove') ask({ title: '把 ' + name + ' 移出群聊？', text: '移出后对方不能再看到新消息，可以再次邀请。', ok: '移出', danger: true, run: () => { members.value = members.value.filter((x) => x !== m); toast('已将 ' + name + ' 移出群聊'); } });
+        }
+        function doMute(d) { const m = current.value; sheet.value = null; setTimeout(() => { m.muted = true; toast('已禁言 ' + users[m.id].name + '（' + d + '）'); }, 400); }
+
+        // 修改群名称、公告、我的昵称
+        const editKind = ref(''); const editValue = ref(''); const editError = ref(''); const saving = ref(false);
+        const editTitle = computed(() => ({ name: '修改群名称', notice: '编辑群公告', nick: '我在本群的昵称' }[editKind.value]));
+        function openEdit(kind) {
+          if ((kind === 'name' || kind === 'notice') && !canManage.value) return;
+          editKind.value = kind; editError.value = '';
+          editValue.value = kind === 'name' ? group.name : kind === 'notice' ? group.notice : group.nick;
+          sheet.value = 'edit';
+        }
+        function saveEdit() {
+          const v = editValue.value.trim();
+          if (editKind.value === 'name' && !v) { editError.value = '群名称不能为空'; return; }
+          saving.value = true;
+          setTimeout(() => {
+            saving.value = false; sheet.value = null;
+            if (editKind.value === 'name') { group.name = v; toast('群名称已修改'); }
+            if (editKind.value === 'notice') { group.notice = v; toast(v ? '群公告已发布' : '群公告已清空'); }
+            if (editKind.value === 'nick') { group.nick = v; toast('已保存'); }
+          }, 500);
+        }
+        const noticeOpen = ref(false);
+
+        function leave() {
+          if (myRole.value === 'owner') { ask({ title: '请先转让群主', text: '你是群主，需要先把群主转让给其他成员，才能退出群聊。在群成员里点对方，选择“转让群主”。' }); return; }
+          ask({ title: '退出“' + group.name + '”？', text: '退出后不再接收这个群的消息，群里会显示你已退出。', ok: '退出', danger: true, run: () => { toast('已退出群聊'); setTimeout(() => go('messages.html'), 900); } });
+        }
+
+        // 原型：切换我的身份
+        function setMyRole(r) {
+          const mine = members.value.find((x) => x.id === me);
+          if (r === 'owner') { const o = members.value.find((x) => x.role === 'owner'); if (o && o !== mine) o.role = 'admin'; }
+          if (mine.role === 'owner' && r !== 'owner') { const next = members.value.find((x) => x.id !== me); next.role = 'owner'; next.muted = false; }
+          mine.role = r; mine.muted = false; sortMembers();
+        }
+        watch(sheet, (v) => { if (!v && !confirmBox.value) { /* 保持 current，供下一个浮层使用 */ } });
+
+        return {
+          GROUPS, me, users, group, members, roleText, toastText, toast, go, myRole, myName, canManage, actionsFor, manageHint,
+          membersOpen, membersBack, memberKeyword, filteredMembers, memberGroups, openMembers, sheet, current, openMember,
+          confirmBox, runConfirm, muteDurations, memberAction, doMute, editKind, editValue, editError, saving, editTitle, openEdit, saveEdit,
+          noticeOpen, leave, setMyRole,
+        };
+      },
+    });
+    app.component('m-icon', MIcon);
+    app.use(ElementPlus, { locale: ElementPlusLocaleZhCn });
+    for (const [name, comp] of Object.entries(ElementPlusIconsVue)) app.component(name, comp);
+    app.mount('#app');
+  </script>
+</body>
+</html>
