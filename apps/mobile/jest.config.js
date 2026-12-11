@@ -12,6 +12,8 @@ module.exports = {
   // monorepo 里根目录（商城用）和 apps/mobile 的 react 版本可能不同，测试库和渲染器各自带了一份；
   // 统一指向 apps/mobile 用的那份 react，否则出现多份 React，更新不在 act 内。
   moduleNameMapper: {
+    // 根布局引入的 global.css 由 Metro 处理，jest 读不了，换成空模块。
+    "\\.css$": "<rootDir>/test/ui/emptyStyle.js",
     "^react$": react,
     "^react/(.*)$": `${react}/$1`,
   },

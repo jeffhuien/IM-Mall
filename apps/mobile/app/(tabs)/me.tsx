@@ -1,11 +1,12 @@
 import { useRouter } from "expo-router";
 import { useState } from "react";
-import { Alert, Pressable, StyleSheet, Text, View } from "react-native";
+import { Alert, Pressable, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Avatar } from "../../src/components/Avatar";
 import { useAuthStore } from "../../src/stores/auth";
 import { useNotificationsStore } from "../../src/stores/notifications";
-import { colors } from "../../src/theme";
+
+const ENTRY = "h-[52px] flex-row items-center gap-2 rounded-control border border-line px-4";
 
 export default function MeTab() {
   const router = useRouter();
@@ -33,47 +34,32 @@ export default function MeTab() {
   if (!user) return null;
 
   return (
-    <SafeAreaView style={styles.page}>
-      <View style={styles.profile}>
+    <SafeAreaView className="flex-1 gap-8 bg-surface p-6">
+      <View className="items-center gap-2 pt-8">
         <Avatar name={user.displayName} url={user.avatarUrl} size={72} />
-        <Text style={styles.name}>{user.displayName}</Text>
-        <Text style={styles.username}>@{user.username}</Text>
+        <Text className="text-brand text-ink">{user.displayName}</Text>
+        <Text className="text-secondary text-subtle">@{user.username}</Text>
       </View>
-      <View style={styles.entries}>
-        <Pressable style={styles.entry} onPress={() => router.push("/profile")} accessibilityRole="button" accessibilityLabel="个人资料">
-          <Text style={styles.entryText}>个人资料</Text>
-          <Text style={styles.arrow}>›</Text>
+      <View className="gap-3">
+        <Pressable className={ENTRY} onPress={() => router.push("/profile")} accessibilityRole="button" accessibilityLabel="个人资料">
+          <Text className="flex-1 text-body text-ink">个人资料</Text>
+          <Text className="text-xl text-subtle">›</Text>
         </Pressable>
         {notificationsEnabled && (
-          <Pressable style={styles.entry} onPress={() => router.push("/notifications")} accessibilityRole="button" accessibilityLabel={unread > 0 ? `通知，${unread} 条未读` : "通知"}>
-            <Text style={styles.entryText}>通知</Text>
-            {unread > 0 && <Text style={styles.badge}>{unread > 99 ? "99+" : unread}</Text>}
-            <Text style={styles.arrow}>›</Text>
+          <Pressable className={ENTRY} onPress={() => router.push("/notifications")} accessibilityRole="button" accessibilityLabel={unread > 0 ? `通知，${unread} 条未读` : "通知"}>
+            <Text className="flex-1 text-body text-ink">通知</Text>
+            {unread > 0 && <Text className="min-w-5 overflow-hidden rounded-full bg-danger px-1.5 py-0.5 text-center text-meta text-white">{unread > 99 ? "99+" : unread}</Text>}
+            <Text className="text-xl text-subtle">›</Text>
           </Pressable>
         )}
-        <Pressable style={styles.entry} onPress={() => router.push("/mall")} accessibilityRole="button" accessibilityLabel="商城">
-          <Text style={styles.entryText}>商城</Text>
-          <Text style={styles.arrow}>›</Text>
+        <Pressable className={ENTRY} onPress={() => router.push("/mall")} accessibilityRole="button" accessibilityLabel="商城">
+          <Text className="flex-1 text-body text-ink">商城</Text>
+          <Text className="text-xl text-subtle">›</Text>
         </Pressable>
       </View>
-      <Pressable style={[styles.logout, loggingOut && styles.disabled]} onPress={confirmLogout} disabled={loggingOut} accessibilityRole="button">
-        <Text style={styles.logoutText}>{loggingOut ? "正在退出…" : "退出登录"}</Text>
+      <Pressable className="h-12 items-center justify-center rounded-control border border-danger disabled:opacity-60" onPress={confirmLogout} disabled={loggingOut} accessibilityRole="button">
+        <Text className="text-body font-semibold text-danger">{loggingOut ? "正在退出…" : "退出登录"}</Text>
       </Pressable>
     </SafeAreaView>
   );
 }
-
-const styles = StyleSheet.create({
-  page: { flex: 1, padding: 24, gap: 32, backgroundColor: colors.background },
-  profile: { alignItems: "center", gap: 8, paddingTop: 32 },
-  name: { fontSize: 22, fontWeight: "700", color: colors.text },
-  username: { fontSize: 14, color: colors.muted },
-  entries: { gap: 12 },
-  entry: { flexDirection: "row", alignItems: "center", gap: 8, height: 52, paddingHorizontal: 16, borderWidth: 1, borderColor: colors.border, borderRadius: 10 },
-  entryText: { flex: 1, fontSize: 16, color: colors.text },
-  badge: { minWidth: 20, overflow: "hidden", borderRadius: 10, paddingHorizontal: 6, paddingVertical: 2, textAlign: "center", fontSize: 12, color: "#ffffff", backgroundColor: colors.danger },
-  arrow: { fontSize: 20, color: colors.muted },
-  logout: { height: 48, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: colors.danger, borderRadius: 10 },
-  disabled: { opacity: 0.6 },
-  logoutText: { fontSize: 16, fontWeight: "600", color: colors.danger },
-});
