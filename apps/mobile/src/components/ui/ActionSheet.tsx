@@ -11,7 +11,11 @@ export function ActionSheet({ items, title, onClose }: { items: MenuItem[]; titl
         <SafeAreaView edges={["bottom"]}>
           <View className="gap-2 px-2 pb-2">
             <View className="overflow-hidden rounded-card bg-surface">
-              {title ? <Text className="px-4 py-3 text-center text-caption text-subtle">{title}</Text> : null}
+              {title ? (
+                <Text className="px-4 py-3 text-center text-caption text-subtle" numberOfLines={2}>
+                  {title}
+                </Text>
+              ) : null}
               {items.map((item, index) => (
                 <Pressable
                   key={item.label}
