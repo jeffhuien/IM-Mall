@@ -13,19 +13,24 @@ type ButtonProps = {
   /** 加载中：显示转圈，不能重复点击。文案由调用方改（如“登录中…”）。 */
   loading?: boolean;
   disabled?: boolean;
+  /** 矮按钮（高 40），用在卡片里。 */
+  compact?: boolean;
+  /** 读屏读出的名字；不写时读 label。 */
+  accessibilityLabel?: string;
   /** 只用于布局（宽度、边距），颜色和形状不要在这里改。 */
   className?: string;
 };
 
-/** 大按钮：高 48，圆角 10。 */
-export function Button({ label, onPress, variant = "primary", loading = false, disabled = false, className = "" }: ButtonProps) {
+/** 大按钮：高 48（compact 为 40），圆角 10。 */
+export function Button({ label, onPress, variant = "primary", loading = false, disabled = false, compact = false, accessibilityLabel, className = "" }: ButtonProps) {
   const style = STYLES[variant];
   return (
     <Pressable
-      className={`h-12 flex-row items-center justify-center gap-2 rounded-control px-4 disabled:opacity-50 ${style.box} ${className}`}
+      className={`${compact ? "h-10" : "h-12"} flex-row items-center justify-center gap-2 rounded-control px-4 disabled:opacity-50 ${style.box} ${className}`}
       onPress={onPress}
       disabled={disabled || loading}
       accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
       accessibilityState={{ disabled: disabled || loading, busy: loading }}
     >
       {loading && <ActivityIndicator size="small" color={variant === "primary" ? colors.surface : colors.primary600} />}

@@ -64,6 +64,10 @@ export function MessageRow({ row, position, group, flash, onLongPress, onRetry, 
           )}
           {row.action && message ? (
             <AiActionCard message={message} />
+          ) : row.file?.kind === "image" ? (
+            <ImageMessage file={row.file.info} progress={row.progress} onLongPress={longPress} />
+          ) : row.file?.kind === "file" ? (
+            <FileCard file={row.file.info} progress={row.progress} onLongPress={longPress} />
           ) : (
             <Pressable
               className={`shrink rounded-bubble px-3.5 py-2.5 ${bubbleColor} ${tail}`}
@@ -71,19 +75,13 @@ export function MessageRow({ row, position, group, flash, onLongPress, onRetry, 
               delayLongPress={motion.longPress}
               testID={row.mentionsMe ? "mention-bubble" : undefined}
             >
-              {row.file?.kind === "image" ? (
-                <ImageMessage file={row.file.info} onLongPress={longPress} />
-              ) : row.file?.kind === "file" ? (
-                <FileCard file={row.file.info} mine={row.mine} onLongPress={longPress} />
-              ) : (
-                <Text className={`text-body ${row.mine ? "text-white" : "text-ink"}`}>
-                  {row.segments.map((segment, index) => (
-                    <Text key={index} className={segment.target ? (row.mine ? "font-semibold text-white" : "font-semibold text-primary700") : undefined}>
-                      {segment.text}
-                    </Text>
-                  ))}
-                </Text>
-              )}
+              <Text className={`text-body ${row.mine ? "text-white" : "text-ink"}`}>
+                {row.segments.map((segment, index) => (
+                  <Text key={index} className={segment.target ? (row.mine ? "font-semibold text-white" : "font-semibold text-primary700") : undefined}>
+                    {segment.text}
+                  </Text>
+                ))}
+              </Text>
             </Pressable>
           )}
         </View>

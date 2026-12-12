@@ -3,11 +3,11 @@
 import type { Message } from "@im-mall/api-client";
 import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { AI_ACTION_STATUS_TEXT, AI_ACTION_TITLES, effectiveActionStatus, formatRemaining } from "../ai";
 import { describeError } from "../errors";
 import { useMessagesStore } from "../stores/messages";
-import { colors } from "../theme";
+import { Button } from "./ui/Button";
 
 /** message.action 不为 null（调用方只对带 action 的 ai_action 消息使用）。 */
 export function AiActionCard({ message }: { message: Message }) {
@@ -39,76 +39,53 @@ export function AiActionCard({ message }: { message: Message }) {
     }
   }
 
-  const statusColor = status === "succeeded" ? colors.success : status === "failed" ? colors.danger : status === "pending" ? "#d97706" : colors.muted;
+  const statusClass = status === "succeeded" ? "text-success" : status === "failed" ? "text-danger" : status === "pending" ? "text-warning" : "text-subtle";
   return (
-    <View style={styles.card} testID="ai-action-card">
-      <View style={styles.head}>
-        <Text style={styles.title}>请确认：{AI_ACTION_TITLES[action.tool]}</Text>
-        <Text style={[styles.status, { color: statusColor }]} testID="ai-action-status">
+    <View className="w-[268px] max-w-full gap-2 rounded-card border border-line bg-surface p-3.5" testID="ai-action-card">
+      <View className="flex-row items-center justify-between gap-2">
+        <Text className="flex-1 text-control font-semibold text-ink">请确认：{AI_ACTION_TITLES[action.tool]}</Text>
+        <Text className={`text-meta ${statusClass}`} testID="ai-action-status">
           {AI_ACTION_STATUS_TEXT[status]}
           {pending ? ` · ${formatRemaining(action.expiresAt, now)}` : ""}
         </Text>
       </View>
-      {action.items.map(item => (
-        <View key={item.label} style={styles.item}>
-          <Text style={styles.label}>{item.label}</Text>
-          <Text style={styles.value}>{item.value}</Text>
-        </View>
-      ))}
-      {action.resultText && !pending ? <Text style={[styles.result, status === "failed" && styles.failed]}>{action.resultText}</Text> : null}
+      <View className="gap-1">
+        {action.items.map(item => (
+          <View key={item.label} className="flex-row gap-2">
+            <Text className="text-secondary text-subtle">{item.label}</Text>
+            <Text className="min-w-0 flex-1 text-secondary text-ink">{item.value}</Text>
+          </View>
+        ))}
+      </View>
+      {action.resultText && !pending ? <Text className={`text-caption ${status === "failed" ? "text-danger" : "text-muted"}`}>{action.resultText}</Text> : null}
       {error ? (
-        <Text style={styles.failed} accessibilityRole="alert">
+        <Text className="text-caption text-danger" accessibilityRole="alert">
           {error}
         </Text>
       ) : null}
       {pending ? (
-        <View style={styles.buttons}>
-          <Pressable
-            style={[styles.button, styles.cancel]}
+        <View className="mt-1 flex-row gap-2">
+          <Button
+            compact
+            className="flex-1"
+            variant="secondary"
+            label={busy === "cancel" ? "取消中…" : "取消"}
+            disabled={busy !== null}
             onPress={() => void decide("cancel")}
-            disabled={busy !== null}
-            accessibilityRole="button"
             accessibilityLabel="取消操作"
-            accessibilityState={{ disabled: busy !== null }}
-          >
-            <Text style={styles.cancelText}>{busy === "cancel" ? "取消中…" : "取消"}</Text>
-          </Pressable>
-          <Pressable
-            style={[styles.button, styles.confirm]}
-            onPress={() => void decide("confirm")}
-            disabled={busy !== null}
-            accessibilityRole="button"
-            accessibilityLabel="确认操作"
-            accessibilityState={{ disabled: busy !== null }}
-          >
-            <Text style={styles.confirmText}>{busy === "confirm" ? "确认中…" : "确认"}</Text>
-          </Pressable>
+          />
+          <Button compact className="flex-1" label={busy === "confirm" ? "确认中…" : "确认"} disabled={busy !== null} onPress={() => void decide("confirm")} accessibilityLabel="确认操作" />
         </View>
       ) : status === "succeeded" && action.resultConversationId ? (
-        <Pressable style={styles.open} onPress={() => router.push(`/chat/${action.resultConversationId}`)} accessibilityRole="button" accessibilityLabel="打开群聊">
-          <Text style={styles.openText}>打开群聊</Text>
+        <Pressable
+          className="mt-1 h-10 items-center justify-center rounded-control bg-primary50 active:bg-primary100"
+          onPress={() => router.push(`/chat/${action.resultConversationId}`)}
+          accessibilityRole="button"
+          accessibilityLabel="打开群聊"
+        >
+          <Text className="text-control font-semibold text-primary700">打开群聊</Text>
         </Pressable>
       ) : null}
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  card: { width: 280, maxWidth: "100%", gap: 6, borderRadius: 14, backgroundColor: colors.bubbleOther, padding: 12 },
-  head: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", gap: 8 },
-  title: { flex: 1, fontSize: 15, fontWeight: "600", color: colors.text },
-  status: { fontSize: 12 },
-  item: { flexDirection: "row", gap: 8 },
-  label: { fontSize: 13, color: colors.muted },
-  value: { flex: 1, fontSize: 13, color: colors.text },
-  result: { fontSize: 13, color: colors.muted },
-  failed: { fontSize: 13, color: colors.danger },
-  buttons: { flexDirection: "row", justifyContent: "flex-end", gap: 8, marginTop: 4 },
-  button: { borderRadius: 14, paddingHorizontal: 16, paddingVertical: 6 },
-  cancel: { borderWidth: 1, borderColor: colors.border, backgroundColor: colors.background },
-  cancelText: { fontSize: 14, color: colors.text },
-  confirm: { backgroundColor: colors.primary },
-  confirmText: { fontSize: 14, fontWeight: "600", color: "#ffffff" },
-  open: { alignSelf: "flex-end", marginTop: 4 },
-  openText: { fontSize: 14, color: colors.primary },
-});

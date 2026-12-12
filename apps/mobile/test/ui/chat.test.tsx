@@ -725,6 +725,8 @@ describe("发送图片和文件", () => {
     await screen.findByText("上传中 0%");
     await act(async () => report(500, 1000));
     expect(screen.getByText("上传中 50%")).toBeTruthy();
+    // 图片上方盖着进度百分比
+    expect(screen.getByText("50%")).toBeTruthy();
 
     await act(async () => fail(new api.StorageUploadError(0, "")));
     await openFailed("上传失败");
@@ -767,7 +769,7 @@ describe("显示图片和文件", () => {
     const images = screen.getAllByTestId("message-image");
     expect(images.map(node => node.props.source.uri).toSorted()).toEqual(["https://files.test/a-thumb.webp", "https://files.test/b.gif"]);
     const thumbnail = images.find(node => node.props.source.uri.endsWith(".webp"));
-    expect(thumbnail!.props.style).toEqual(expect.arrayContaining([expect.objectContaining({ width: 240, height: 120 })]));
+    expect(thumbnail!.props.style).toEqual(expect.objectContaining({ width: 240, height: 120 }));
   });
 
   it("点击图片全屏查看原图，点关闭返回", async () => {
@@ -807,6 +809,7 @@ describe("显示图片和文件", () => {
     const openURL = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined as never);
 
     expect(screen.getByText("报告.pdf")).toBeTruthy();
+    expect(screen.getByText("PDF")).toBeTruthy();
     expect(screen.getByText("3.0 MB")).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "打开文件 报告.pdf" }));
 
