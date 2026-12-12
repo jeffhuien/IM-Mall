@@ -60,11 +60,11 @@ describe("选择成员", () => {
     await fireEvent.press(screen.getByRole("checkbox", { name: "Alice" }));
     await fireEvent.press(screen.getByRole("checkbox", { name: "Bob" }));
     expect(screen.getByRole("checkbox", { name: "Alice", checked: true })).toBeTruthy();
-    expect(screen.getByText("群聊共 3 人")).toBeTruthy();
-    expect(screen.getByText("创建群聊（3 人）")).toBeTruthy();
+    expect(screen.getByText("群聊共 3 人，你是群主")).toBeTruthy();
+    expect(screen.getByText("完成（2）")).toBeTruthy();
 
     await fireEvent.press(screen.getByRole("checkbox", { name: "Alice" }));
-    expect(screen.getByText("群聊共 2 人")).toBeTruthy();
+    expect(screen.getByText("群聊共 2 人，你是群主")).toBeTruthy();
   });
 
   it("可以按昵称或用户名搜索；搜不到时提示；清空关键词后恢复", async () => {
@@ -111,6 +111,21 @@ describe("选择成员", () => {
 });
 
 describe("群名", () => {
+  it("好友按首字母分组显示", async () => {
+    await render(<GroupCreateScreen />);
+    await screen.findByRole("checkbox", { name: "Alice" });
+    // 每个字母出现两次：分组标题和头像上的首字
+    for (const letter of ["A", "B", "C"]) expect(screen.getAllByText(letter)).toHaveLength(2);
+  });
+
+  it("选中的好友头像出现在搜索框旁，点它取消选择", async () => {
+    await render(<GroupCreateScreen />);
+    await fireEvent.press(await screen.findByRole("checkbox", { name: "Alice" }));
+    await fireEvent.press(screen.getByRole("button", { name: "取消选择 Alice" }));
+    expect(screen.queryByRole("button", { name: "取消选择 Alice" })).toBeNull();
+    expect(screen.getByRole("checkbox", { name: "Alice", checked: false })).toBeTruthy();
+  });
+
   it("没填群名：输入框提示按成员名生成的默认群名；超过 3 人加“等”", async () => {
     await render(<GroupCreateScreen />);
     await screen.findByRole("checkbox", { name: "Alice" });
@@ -199,9 +214,9 @@ describe("创建", () => {
     await waitFor(() => expect(mockReplace).toHaveBeenCalledTimes(1));
   });
 
-  it("返回按钮回到上一页", async () => {
+  it("取消按钮回到上一页", async () => {
     await render(<GroupCreateScreen />);
-    await fireEvent.press(screen.getByRole("button", { name: "返回" }));
+    await fireEvent.press(screen.getByRole("button", { name: "取消" }));
     expect(mockBack).toHaveBeenCalled();
   });
 });

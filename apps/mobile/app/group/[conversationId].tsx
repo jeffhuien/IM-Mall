@@ -3,42 +3,60 @@
 import { type ConversationMember, getConversation } from "@im-mall/api-client";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Avatar } from "../../src/components/ui/Avatar";
-import { ActionSheet } from "../../src/components/ui/ActionSheet";
-import { ConfirmDialog } from "../../src/components/ui/ConfirmDialog";
 import { GroupRenameDialog } from "../../src/components/GroupRenameDialog";
+import { ActionSheet } from "../../src/components/ui/ActionSheet";
+import { Avatar } from "../../src/components/ui/Avatar";
+import { Button } from "../../src/components/ui/Button";
+import { ConfirmDialog } from "../../src/components/ui/ConfirmDialog";
+import { Icon } from "../../src/components/ui/Icon";
+import { PushHeader } from "../../src/components/ui/PushHeader";
+import { Toast, useToast } from "../../src/components/ui/Toast";
 import { titleOf } from "../../src/conversation";
 import { describeError } from "../../src/errors";
 import { MEMBER_ACTIONS, type MemberAction, memberActions } from "../../src/group";
 import { useAuthStore } from "../../src/stores/auth";
 import { useConversationsStore } from "../../src/stores/conversations";
-import { colors } from "../../src/theme";
+import { colors } from "../../src/tokens";
 
-const ROLE_LABELS = { owner: "群主", admin: "管理员", member: "" } as const;
+const ROLE_LABELS = {
+  owner: "群主",
+  admin: "管理员",
+  member: "普通成员",
+} as const;
 
-/** onManage 有值时这个成员可以管理：点按或长按打开操作菜单。 */
-function MemberRow({ member, mine, onManage }: { member: ConversationMember; mine: boolean; onManage?: () => void }) {
+/** 成员格子：头像、群主/管理员标签、禁言标记、名字。onManage 有值时这个成员可以管理：点按或长按打开操作菜单。 */
+function MemberCell({ member, mine, onManage }: { member: ConversationMember; mine: boolean; onManage?: () => void }) {
   const content = (
     <>
-      <Avatar name={member.displayName} url={member.avatarUrl} size={40} />
-      <View style={styles.names}>
-        <Text style={styles.memberName} numberOfLines={1}>
-          {member.displayName}
-          {mine ? "（我）" : ""}
-          {member.isBot ? " 机器人" : ""}
-        </Text>
-        <Text style={styles.username}>@{member.username}</Text>
+      <View>
+        <Avatar name={member.displayName} url={member.avatarUrl} size={48} bot={member.isBot} />
+        {member.role !== "member" && (
+          <View className={`absolute -bottom-0.5 self-center rounded px-1 ${member.role === "owner" ? "bg-warningBg" : "bg-primary100"}`}>
+            <Text className={`text-badge ${member.role === "owner" ? "text-warning" : "text-primary700"}`}>{ROLE_LABELS[member.role]}</Text>
+          </View>
+        )}
+        {member.muted && (
+          <View className="absolute -right-0.5 -top-0.5 h-5 w-5 items-center justify-center rounded-full bg-subtle" accessibilityLabel="已禁言">
+            <Icon name="volumeOff" size={12} color={colors.surface} strokeWidth={2.4} />
+          </View>
+        )}
       </View>
-      {member.role !== "member" && <Text style={styles.tag}>{ROLE_LABELS[member.role]}</Text>}
-      {member.muted && <Text style={[styles.tag, styles.tagMuted]}>已禁言</Text>}
-      {onManage && <Text style={styles.more}>⋯</Text>}
+      <Text className="w-full px-0.5 text-center text-meta text-muted" numberOfLines={1}>
+        {mine ? "我" : member.displayName}
+      </Text>
     </>
   );
-  if (!onManage) return <View style={styles.member}>{content}</View>;
+  if (!onManage) return <View className="w-1/5 items-center gap-1 py-1">{content}</View>;
   return (
-    <Pressable style={styles.member} onPress={onManage} onLongPress={onManage} accessibilityRole="button" accessibilityLabel={`管理 ${member.displayName}`}>
+    <Pressable
+      className="w-1/5 items-center gap-1 rounded-md py-1 active:bg-fillSoft"
+      onPress={onManage}
+      onLongPress={onManage}
+      accessibilityRole="button"
+      accessibilityLabel={`管理 ${member.displayName}`}
+    >
       {content}
     </Pressable>
   );
@@ -46,7 +64,9 @@ function MemberRow({ member, mine, onManage }: { member: ConversationMember; min
 
 export default function GroupInfoScreen() {
   const router = useRouter();
-  const { conversationId: id } = useLocalSearchParams<{ conversationId: string }>();
+  const { conversationId: id } = useLocalSearchParams<{
+    conversationId: string;
+  }>();
   const myId = useAuthStore(state => state.user?.id ?? "");
   const conversation = useConversationsStore(state => state.conversations.find(item => item.id === id));
   const kicked = useConversationsStore(state => state.kickedIds.includes(id));
@@ -59,9 +79,12 @@ export default function GroupInfoScreen() {
   /** 操作菜单打开着的成员。 */
   const [menuId, setMenuId] = useState<string | null>(null);
   /** 等待二次确认的成员操作。 */
-  const [confirming, setConfirming] = useState<{ member: ConversationMember; action: MemberAction } | null>(null);
+  const [confirming, setConfirming] = useState<{
+    member: ConversationMember;
+    action: MemberAction;
+  } | null>(null);
   /** 成员操作、退出群聊的结果提示。 */
-  const [notice, setNotice] = useState<{ text: string; error: boolean } | null>(null);
+  const toast = useToast();
 
   // 被移出后服务端返回 404，不再请求。
   const load = useCallback(() => {
@@ -81,13 +104,6 @@ export default function GroupInfoScreen() {
     if (freshDetail?.id === id) setMembers(freshDetail.members);
   }, [freshDetail, id]);
 
-  // 成功提示 2 秒后消失；失败原因保留到下一次操作。
-  useEffect(() => {
-    if (!notice || notice.error) return;
-    const timer = setTimeout(() => setNotice(null), 2000);
-    return () => clearTimeout(timer);
-  }, [notice]);
-
   // 菜单内容按最新的成员和我的角色计算：打开期间角色变了，菜单随之更新或关闭。
   const myRole = kicked ? null : (conversation?.myRole ?? null);
   const menuMember = members?.find(member => member.id === menuId);
@@ -95,15 +111,14 @@ export default function GroupInfoScreen() {
 
   async function runMemberAction(member: ConversationMember, action: MemberAction) {
     setConfirming(null);
-    setNotice(null);
     const { label, body } = MEMBER_ACTIONS[action];
     try {
       const store = useConversationsStore.getState();
       if (body) await store.updateMember(id, member.id, body);
       else await store.removeMember(id, member.id);
-      setNotice({ text: `${label}成功`, error: false });
+      toast.show(`${label}成功`);
     } catch (error) {
-      setNotice({ text: describeError(error), error: true });
+      toast.show(describeError(error));
     }
   }
 
@@ -117,9 +132,8 @@ export default function GroupInfoScreen() {
   const canRename = myRole === "owner" || myRole === "admin";
 
   function askLeave() {
-    setNotice(null);
     if (conversation?.myRole === "owner") {
-      setNotice({ text: "群主不能直接退出，请先在成员列表中转让群主", error: true });
+      toast.show("群主不能直接退出，请先在成员列表中转让群主");
       return;
     }
     setConfirmingLeave(true);
@@ -133,84 +147,92 @@ export default function GroupInfoScreen() {
       // 退出后群聊已不在会话列表中：回到标签页，不留下指向这个群的聊天页。
       router.dismissTo("/(tabs)");
     } catch (error) {
-      setNotice({ text: describeError(error), error: true });
+      toast.show(describeError(error));
       setLeaving(false);
     }
   }
 
-  function memberList() {
-    if (kicked) return <Text style={styles.muted}>你已被移出该群聊，看不到群成员和之后的消息。</Text>;
+  function memberGrid() {
+    if (kicked) return <Text className="px-4 py-6 text-secondary text-subtle">你已被移出该群聊，看不到群成员和之后的消息。</Text>;
     if (members)
-      return members.map(member => (
-        <MemberRow key={member.id} member={member} mine={member.id === myId} onManage={memberActions(member, myId, myRole).length ? () => setMenuId(member.id) : undefined} />
-      ));
-    if (loadError)
       return (
-        <View style={styles.center}>
-          <Text style={styles.error}>{loadError}</Text>
-          <Pressable onPress={load} accessibilityRole="button" accessibilityLabel="重新加载">
-            <Text style={styles.link}>重新加载</Text>
+        <View className="flex-row flex-wrap gap-y-2 px-2">
+          {members.map(member => (
+            <MemberCell key={member.id} member={member} mine={member.id === myId} onManage={memberActions(member, myId, myRole).length ? () => setMenuId(member.id) : undefined} />
+          ))}
+          <Pressable className="w-1/5 items-center gap-1 py-1" onPress={() => router.push(`/group-invite/${id}`)} accessibilityRole="button" accessibilityLabel="邀请好友入群">
+            <View className="h-12 w-12 items-center justify-center rounded-full border-[1.5px] border-dashed border-field">
+              <Icon name="plus" size={20} color={colors.subtle} strokeWidth={2} />
+            </View>
+            <Text className="text-meta text-muted">邀请</Text>
           </Pressable>
         </View>
       );
+    if (loadError)
+      return (
+        <View className="items-center gap-2 px-6 py-8">
+          <Text className="text-center text-secondary text-danger">{loadError}</Text>
+          <Button label="重新加载" className="mt-2 px-8" onPress={load} />
+        </View>
+      );
     return (
-      <View style={styles.center}>
-        <ActivityIndicator color={colors.primary} />
+      <View className="items-center py-8">
+        <ActivityIndicator color={colors.primary600} />
       </View>
     );
   }
 
   return (
-    <SafeAreaView style={styles.page}>
-      <View style={styles.header}>
-        <Pressable onPress={() => router.back()} hitSlop={12} accessibilityRole="button" accessibilityLabel="返回">
-          <Text style={styles.back}>‹</Text>
-        </Pressable>
-        <Text style={styles.title}>群资料</Text>
-      </View>
+    <SafeAreaView className="flex-1 bg-canvas">
+      <PushHeader title="群聊资料" />
       {!conversation ? (
-        <Text style={styles.notice}>会话不存在，或你已不在这个会话中</Text>
+        <Text className="px-6 py-8 text-center text-secondary text-subtle">会话不存在，或你已不在这个会话中</Text>
       ) : (
-        <ScrollView>
-          <View style={styles.nameRow}>
-            <Avatar name={titleOf(conversation)} url={null} size={56} />
-            <View style={styles.names}>
-              <Text style={styles.groupName} numberOfLines={2}>
-                {titleOf(conversation)}
-              </Text>
-              <Text style={styles.muted}>{conversation.memberCount} 名成员</Text>
+        <ScrollView contentContainerClassName="pb-6">
+          <View className="flex-row items-center gap-3.5 bg-surface px-4 pb-5 pt-3">
+            <Avatar name={titleOf(conversation)} url={null} size={64} group />
+            <View className="min-w-0 flex-1">
+              <View className="flex-row items-center gap-1">
+                <Text className="min-w-0 flex-shrink text-[20px] font-semibold leading-7 text-ink" numberOfLines={2}>
+                  {titleOf(conversation)}
+                </Text>
+                {canRename && (
+                  <Pressable className="-my-2 h-11 w-11 items-center justify-center" onPress={() => setRenaming(true)} accessibilityRole="button" accessibilityLabel="修改群名">
+                    <Icon name="edit" size={18} color={colors.subtle} />
+                  </Pressable>
+                )}
+              </View>
+              <Text className="mt-0.5 text-caption text-subtle">{conversation.memberCount} 名成员</Text>
             </View>
-            {canRename && (
-              <Pressable onPress={() => setRenaming(true)} accessibilityRole="button" accessibilityLabel="修改群名">
-                <Text style={styles.link}>修改群名</Text>
-              </Pressable>
-            )}
           </View>
-          <View style={styles.sectionHead}>
-            <Text style={styles.section}>群聊成员</Text>
-            {!kicked && (
-              <Pressable onPress={() => router.push(`/group-invite/${id}`)} accessibilityRole="button" accessibilityLabel="邀请好友入群">
-                <Text style={styles.link}>＋ 邀请</Text>
-              </Pressable>
-            )}
+
+          <View className="mt-2.5 bg-surface pb-3">
+            <Text className="px-4 py-3.5 text-body text-ink" accessibilityRole="header">
+              群成员
+            </Text>
+            {memberGrid()}
           </View>
-          {memberList()}
+
           {!kicked && (
-            <Pressable style={styles.leave} onPress={askLeave} disabled={leaving} accessibilityRole="button" accessibilityLabel="退出群聊">
-              <Text style={styles.leaveText}>{leaving ? "正在退出…" : "退出群聊"}</Text>
-            </Pressable>
+            <>
+              <View className="mt-2.5 bg-surface">
+                <Pressable className="h-[52px] items-center justify-center active:bg-fill" onPress={askLeave} disabled={leaving} accessibilityRole="button" accessibilityLabel="退出群聊">
+                  <Text className="text-body font-semibold text-danger">{leaving ? "正在退出…" : "退出群聊"}</Text>
+                </Pressable>
+              </View>
+              {myRole && <Text className="px-4 pt-3 text-center text-meta text-placeholder">你在本群的身份：{ROLE_LABELS[myRole]}</Text>}
+            </>
           )}
         </ScrollView>
       )}
-      {/* 固定在底部：成员多、列表滚动到任何位置都能看到结果。 */}
-      {notice && (
-        <Text style={[styles.noticeText, !notice.error && styles.noticeOk]} accessibilityRole="alert">
-          {notice.text}
-        </Text>
-      )}
       {menuMember && menuActions.length > 0 && (
         <ActionSheet
-          items={menuActions.map(action => ({ label: MEMBER_ACTIONS[action].label, danger: action === "remove", onPress: () => chooseMemberAction(menuMember, action) }))}
+          title={`${menuMember.displayName} · ${ROLE_LABELS[menuMember.role]}${menuMember.muted ? " · 已禁言" : ""}`}
+          items={menuActions.map(action => ({
+            label: MEMBER_ACTIONS[action].label,
+            danger: action === "remove",
+            onPress: () => chooseMemberAction(menuMember, action),
+          }))}
           onClose={() => setMenuId(null)}
         />
       )}
@@ -224,33 +246,7 @@ export default function GroupInfoScreen() {
       )}
       {renaming && conversation && <GroupRenameDialog conversationId={id} title={conversation.title ?? ""} onClose={() => setRenaming(false)} />}
       {confirmingLeave && <ConfirmDialog message="退出后将不再收到这个群的消息，确定退出？" confirmLabel="退出" onConfirm={() => void leave()} onCancel={() => setConfirmingLeave(false)} />}
+      <Toast text={toast.text} />
     </SafeAreaView>
   );
 }
-
-const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: colors.background },
-  header: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.border },
-  back: { fontSize: 32, lineHeight: 32, color: colors.primary },
-  title: { flex: 1, fontSize: 17, fontWeight: "600", color: colors.text },
-  notice: { padding: 24, textAlign: "center", fontSize: 14, color: colors.muted },
-  nameRow: { flexDirection: "row", alignItems: "center", gap: 12, padding: 16 },
-  names: { flex: 1 },
-  groupName: { fontSize: 17, fontWeight: "600", color: colors.text },
-  muted: { fontSize: 13, color: colors.muted, paddingHorizontal: 16 },
-  sectionHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16, paddingVertical: 8 },
-  section: { fontSize: 15, fontWeight: "600", color: colors.text },
-  link: { fontSize: 14, color: colors.primary },
-  center: { alignItems: "center", gap: 8, padding: 24 },
-  error: { fontSize: 13, color: colors.danger },
-  member: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingVertical: 8 },
-  memberName: { fontSize: 15, color: colors.text },
-  username: { fontSize: 12, color: colors.muted },
-  tag: { borderRadius: 4, backgroundColor: colors.primaryLight, paddingHorizontal: 6, paddingVertical: 2, fontSize: 12, color: colors.primaryDark },
-  tagMuted: { backgroundColor: colors.bubbleOther, color: colors.muted },
-  more: { fontSize: 18, color: colors.muted },
-  leave: { alignItems: "center", marginTop: 16, paddingVertical: 14, borderTopWidth: 1, borderTopColor: colors.border },
-  leaveText: { fontSize: 15, color: colors.danger },
-  noticeText: { textAlign: "center", padding: 12, fontSize: 13, color: colors.danger },
-  noticeOk: { color: colors.success },
-});

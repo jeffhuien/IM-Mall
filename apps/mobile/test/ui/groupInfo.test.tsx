@@ -78,20 +78,21 @@ beforeEach(() => {
 });
 
 describe("显示", () => {
-  it("显示群名、成员数，成员的展示名、角色（群主、管理员）和禁言标记；自己标“（我）”", async () => {
+  it("显示群名、成员数，成员的展示名、角色（群主、管理员）和禁言标记；自己显示为“我”", async () => {
     await open();
     expect(screen.getByText("项目组")).toBeTruthy();
     expect(screen.getByText("4 名成员")).toBeTruthy();
     expect(getConversation).toHaveBeenCalledWith("g1");
 
-    expect(within(screen.getByText("老王").parent!.parent!).getByText("群主")).toBeTruthy();
-    expect(within(screen.getByText("小李").parent!.parent!).getByText("管理员")).toBeTruthy();
-    expect(within(screen.getByText("小张").parent!.parent!).getByText("已禁言")).toBeTruthy();
-    expect(screen.getByText("我（我）")).toBeTruthy();
-    // 普通成员没有角色标签；全页只有一个群主、一个管理员、一个已禁言
+    expect(within(screen.getByText("老王").parent!).getByText("群主")).toBeTruthy();
+    expect(within(screen.getByText("小李").parent!).getByText("管理员")).toBeTruthy();
+    expect(within(screen.getByText("小张").parent!).getByLabelText("已禁言")).toBeTruthy();
+    // 自己显示为“我”（头像首字和名字各一个）
+    expect(screen.getAllByText("我")).toHaveLength(2);
+    // 普通成员没有角色标签；成员区只有一个群主、一个管理员、一个已禁言
     expect(screen.getAllByText("群主")).toHaveLength(1);
     expect(screen.getAllByText("管理员")).toHaveLength(1);
-    expect(screen.getAllByText("已禁言")).toHaveLength(1);
+    expect(screen.getAllByLabelText("已禁言")).toHaveLength(1);
   });
 
   it("成员加载中显示加载指示，失败时显示原因并可重试", async () => {
@@ -193,7 +194,7 @@ describe("成员实时变化", () => {
     await act(async () => useConversationsStore.getState().updated("g1"));
     expect(await screen.findByText("新人")).toBeTruthy();
     expect(screen.getByText("5 名成员")).toBeTruthy();
-    expect(screen.queryByText("已禁言")).toBeNull();
+    expect(screen.queryByLabelText("已禁言")).toBeNull();
   });
 
   it("自己被移出群（conversation.removed）：不再显示成员和操作，提示被移出", async () => {
@@ -355,7 +356,7 @@ describe("成员管理", () => {
     expect(updateGroupMember).toHaveBeenCalledWith("g1", userId, body);
     expect(await screen.findByText(`${label}成功`)).toBeTruthy();
     expect(menu()).toEqual([]);
-    expect(Boolean(row(name).queryByText("已禁言"))).toBe("muted" in result && result.muted);
+    expect(Boolean(row(name).queryByLabelText("已禁言"))).toBe("muted" in result && result.muted);
     if ("role" in result) expect(Boolean(row(name).queryByText("管理员"))).toBe(result.role === "admin");
   });
 
@@ -427,7 +428,7 @@ describe("成员管理", () => {
     await choose("禁言");
 
     expect(await screen.findByText("没有权限执行这个操作")).toBeTruthy();
-    expect(row("小明").queryByText("已禁言")).toBeNull();
+    expect(row("小明").queryByLabelText("已禁言")).toBeNull();
     await manage("小明");
     expect(menu()).toEqual(["禁言", "移出群聊"]);
   });
