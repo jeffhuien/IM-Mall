@@ -39,6 +39,9 @@ export const colors = {
   warningBg: "#FFFBEB",
   warningText: "#92400E",
   mall: "#F97316",
+  // 联系人页入口图标的底色（原型用 amber-500、emerald-600，样式规范没单列）。
+  entryAmber: "#F59E0B",
+  entryGreen: "#059669",
 } as const;
 
 // 头像：[底色, 文字色]，按用户 ID 哈希取一组

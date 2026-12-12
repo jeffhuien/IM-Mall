@@ -1,16 +1,21 @@
-// 新的朋友页，对应 apps/web/src/pages/friends.vue 的“新的朋友”：收到和发出的好友申请，同意、拒绝、重新申请。
+// 新的朋友页，对应 apps/web/src/pages/friends.vue 的“新的朋友”：收到和发出的好友申请，同意、拒绝、重新申请。原型：ui-design/mobile/new-friends.html。
 import { type FriendRequest, listFriendRequests } from "@im-mall/api-client";
 import { useRouter } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from "react-native";
+import { FlatList, Pressable, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { AddFriendDialog } from "../src/components/AddFriendDialog";
 import { Avatar } from "../src/components/ui/Avatar";
+import { Button } from "../src/components/ui/Button";
+import { Icon } from "../src/components/ui/Icon";
+import { IconButton } from "../src/components/ui/IconButton";
+import { PushHeader } from "../src/components/ui/PushHeader";
+import { Segmented } from "../src/components/ui/Segmented";
 import { formatListTime } from "../src/conversation";
 import { describeError, describeFriendError, isConflict } from "../src/errors";
 import { type RequestRow, otherOf, sortRequests, statusOf } from "../src/friendRequests";
 import { useFriendsStore } from "../src/stores/friends";
-import { colors } from "../src/theme";
+import { colors } from "../src/tokens";
 
 const PAGE_SIZE = 20;
 
@@ -31,6 +36,7 @@ export default function NewFriendsScreen() {
   /** 正在处理的申请（同意、拒绝进行中），避免重复点击。 */
   const [handling, setHandling] = useState<string | null>(null);
   const [reapplying, setReapplying] = useState<FriendRequest | null>(null);
+  const [tab, setTab] = useState<Direction>("received");
   /** 最近一次加载的序号：旧请求返回后丢弃。 */
   const loadId = useRef(0);
 
@@ -61,17 +67,17 @@ export default function NewFriendsScreen() {
     first.current = false;
   }, [reload, pending, friendCount]);
 
+  /** 加载当前标签下一页（收到的、发出的各自分页）。 */
   async function loadMore() {
-    if (loadingMore) return;
+    const feed = tab === "received" ? received : sent;
+    if (loadingMore || !feed.next) return;
     setLoadingMore(true);
     setLoadError("");
     try {
-      const [more, moreSent] = await Promise.all([
-        received.next ? listFriendRequests({ direction: "received", cursor: received.next, limit: PAGE_SIZE }) : null,
-        sent.next ? listFriendRequests({ direction: "sent", cursor: sent.next, limit: PAGE_SIZE }) : null,
-      ]);
-      if (more) setReceived(prev => ({ rows: [...prev.rows, ...more.rows.filter(row => !prev.rows.some(old => old.id === row.id))], next: more.hasMore ? more.nextCursor : null }));
-      if (moreSent) setSent(prev => ({ rows: [...prev.rows, ...moreSent.rows.filter(row => !prev.rows.some(old => old.id === row.id))], next: moreSent.hasMore ? moreSent.nextCursor : null }));
+      const more = await listFriendRequests({ direction: tab, cursor: feed.next, limit: PAGE_SIZE });
+      const append = (prev: Feed): Feed => ({ rows: [...prev.rows, ...more.rows.filter(row => !prev.rows.some(old => old.id === row.id))], next: more.hasMore ? more.nextCursor : null });
+      if (tab === "received") setReceived(append);
+      else setSent(append);
     } catch (e) {
       setLoadError(describeError(e));
     } finally {
@@ -109,57 +115,41 @@ export default function NewFriendsScreen() {
     void reload(true);
   }
 
-  const rows = sortRequests([...received.rows.map(request => ({ request, dir: "received" as const })), ...sent.rows.map(request => ({ request, dir: "sent" as const }))]);
-  const hasMore = received.next !== null || sent.next !== null;
+  const feed = tab === "received" ? received : sent;
+  const rows = sortRequests(feed.rows.map(request => ({ request, dir: tab })));
+  const pendingCount = received.rows.filter(row => row.status === "pending").length;
 
   function renderRow({ request, dir }: RequestRow) {
     const other = otherOf({ request, dir });
     const state = statusOf({ request, dir });
     const busy = handling === request.id;
     return (
-      <View style={styles.row}>
-        <Avatar name={other.displayName} url={other.avatarUrl ?? null} size={44} />
-        <View style={styles.body}>
-          <Text style={styles.name} numberOfLines={1}>
-            {other.displayName}
-          </Text>
-          <Text style={styles.message} numberOfLines={2}>
+      <View className="flex-row items-start gap-3 border-b border-divider bg-surface px-4 py-3">
+        <Avatar name={other.displayName} url={other.avatarUrl ?? null} size={48} />
+        <View className="min-w-0 flex-1 gap-0.5">
+          <View className="flex-row items-center gap-2">
+            <Text className="flex-shrink text-body font-semibold text-ink" numberOfLines={1}>
+              {other.displayName}
+            </Text>
+            <Text className="flex-none text-meta text-placeholder">{formatListTime(request.createdAt)}</Text>
+          </View>
+          <Text className="text-secondary text-subtle" numberOfLines={2}>
             {dir === "received" ? "请求添加你为好友" : "你发出的申请"}
             {request.message ? `：${request.message}` : ""}
           </Text>
-          <Text style={styles.time}>{formatListTime(request.createdAt)}</Text>
+          {dir === "received" && request.status === "pending" && (
+            <View className="mt-2 flex-row gap-2">
+              <Button label="拒绝" variant="secondary" compact className="flex-1" disabled={busy} accessibilityLabel={`拒绝 ${other.displayName}`} onPress={() => void decide(request, "rejected")} />
+              <Button label="同意" compact className="flex-1" disabled={busy} accessibilityLabel={`同意 ${other.displayName}`} onPress={() => void decide(request, "accepted")} />
+            </View>
+          )}
+          {dir === "sent" && request.status === "rejected" && (
+            <View className="mt-2 flex-row">
+              <Button label="重新申请" variant="secondary" compact accessibilityLabel={`重新申请 ${other.displayName}`} onPress={() => setReapplying(request)} />
+            </View>
+          )}
         </View>
-        {dir === "received" && request.status === "pending" ? (
-          <View style={styles.actions}>
-            <Pressable
-              style={[styles.reject, busy && styles.disabled]}
-              onPress={() => void decide(request, "rejected")}
-              disabled={busy}
-              accessibilityRole="button"
-              accessibilityLabel={`拒绝 ${other.displayName}`}
-            >
-              <Text style={styles.rejectText}>拒绝</Text>
-            </Pressable>
-            <Pressable
-              style={[styles.accept, busy && styles.disabled]}
-              onPress={() => void decide(request, "accepted")}
-              disabled={busy}
-              accessibilityRole="button"
-              accessibilityLabel={`同意 ${other.displayName}`}
-            >
-              <Text style={styles.acceptText}>同意</Text>
-            </Pressable>
-          </View>
-        ) : (
-          <View style={styles.actions}>
-            <Text style={[styles.state, state.danger && styles.danger]}>{state.label}</Text>
-            {dir === "sent" && request.status === "rejected" && (
-              <Pressable style={styles.accept} onPress={() => setReapplying(request)} accessibilityRole="button" accessibilityLabel={`重新申请 ${other.displayName}`}>
-                <Text style={styles.acceptText}>重新申请</Text>
-              </Pressable>
-            )}
-          </View>
-        )}
+        {!(dir === "received" && request.status === "pending") && <Text className={`mt-0.5 flex-none text-caption ${state.danger ? "text-danger" : "text-subtle"}`}>{state.label}</Text>}
       </View>
     );
   }
@@ -167,42 +157,53 @@ export default function NewFriendsScreen() {
   function content() {
     if (status === "loading")
       return (
-        <View style={styles.center}>
-          <ActivityIndicator size="large" color={colors.primary} />
+        <View className="mt-2 bg-surface" accessibilityLabel="加载中" accessibilityState={{ busy: true }}>
+          {Array.from({ length: 4 }, (_, index) => (
+            <View key={index} className="flex-row items-center gap-3 px-4 py-3">
+              <View className="h-12 w-12 animate-pulse rounded-full bg-fill" />
+              <View className="flex-1 gap-2">
+                <View className="h-3.5 w-1/3 animate-pulse rounded bg-fill" />
+                <View className="h-3 w-2/3 animate-pulse rounded bg-fill" />
+              </View>
+            </View>
+          ))}
         </View>
       );
     if (status === "error")
       return (
-        <View style={styles.center}>
-          <Text style={styles.emptyTitle}>好友申请加载失败</Text>
-          <Text style={styles.emptyText}>{loadError}</Text>
-          <Pressable style={styles.retry} onPress={() => void reload(false)} accessibilityRole="button" accessibilityLabel="重试">
-            <Text style={styles.retryText}>重试</Text>
-          </Pressable>
+        <View className="items-center gap-2 px-6 py-14">
+          <Text className="text-body font-semibold text-ink">好友申请加载失败</Text>
+          <Text className="text-center text-caption text-subtle">{loadError}</Text>
+          <Button label="重试" className="mt-2 px-8" onPress={() => void reload(false)} />
         </View>
       );
     return (
       <FlatList
+        className="flex-1"
         data={rows}
         keyExtractor={row => row.request.id}
         renderItem={({ item }) => renderRow(item)}
-        contentContainerStyle={rows.length ? undefined : styles.emptyList}
         ListHeaderComponent={
           <>
-            {loadError !== "" && <Text style={styles.error}>{loadError}</Text>}
-            {actionError !== "" && <Text style={styles.error}>{actionError}</Text>}
-            {notice !== "" && <Text style={styles.notice}>{notice}</Text>}
+            {loadError !== "" && <Text className="bg-dangerBg px-4 py-2 text-caption text-danger">{loadError}</Text>}
+            {actionError !== "" && <Text className="bg-dangerBg px-4 py-2 text-caption text-danger">{actionError}</Text>}
+            {notice !== "" && <Text className="px-4 py-2 text-caption text-success">{notice}</Text>}
           </>
         }
         ListEmptyComponent={
-          <View style={styles.center}>
-            <Text style={styles.emptyTitle}>还没有好友申请</Text>
+          <View className="items-center px-8 py-20">
+            <View className="h-20 w-20 items-center justify-center rounded-full bg-primary50">
+              <Icon name="userPlus" size={40} color={colors.primary600} strokeWidth={1.5} />
+            </View>
+            <Text className="mt-4 text-body font-semibold text-ink">{tab === "received" ? "还没有好友申请" : "还没有发出过好友申请"}</Text>
+            <Text className="mt-1 text-center text-caption text-subtle">{tab === "received" ? "有人申请加你时会出现在这里" : "搜索用户名或昵称，向对方发送申请"}</Text>
+            {tab === "sent" && <Button label="添加好友" className="mt-6 w-[200px]" onPress={() => router.push("/add-friend")} />}
           </View>
         }
         ListFooterComponent={
-          hasMore ? (
-            <Pressable style={styles.more} onPress={() => void loadMore()} disabled={loadingMore} accessibilityRole="button" accessibilityLabel="加载更多">
-              <Text style={styles.moreText}>{loadingMore ? "加载中…" : "加载更多"}</Text>
+          feed.next !== null ? (
+            <Pressable className="items-center py-4" onPress={() => void loadMore()} disabled={loadingMore} accessibilityRole="button" accessibilityLabel="加载更多">
+              <Text className="text-secondary font-semibold text-primary700">{loadingMore ? "加载中…" : "加载更多"}</Text>
             </Pressable>
           ) : undefined
         }
@@ -211,45 +212,23 @@ export default function NewFriendsScreen() {
   }
 
   return (
-    <SafeAreaView style={styles.page}>
-      <View style={styles.header}>
-        <Pressable onPress={() => router.back()} hitSlop={12} accessibilityRole="button" accessibilityLabel="返回">
-          <Text style={styles.back}>‹</Text>
-        </Pressable>
-        <Text style={styles.title}>新的朋友</Text>
+    <SafeAreaView className="flex-1 bg-canvas">
+      <View className="flex-1">
+        <PushHeader title="新的朋友" right={<IconButton icon="userPlus" label="添加好友" onPress={() => router.push("/add-friend")} />} />
+        <View className="bg-surface px-4 pb-3">
+          <Segmented
+            label="申请分类"
+            value={tab}
+            onChange={setTab}
+            options={[
+              { key: "received", label: "收到的", badge: pendingCount },
+              { key: "sent", label: "发出的" },
+            ]}
+          />
+        </View>
+        {content()}
       </View>
-      {content()}
       {reapplying && <AddFriendDialog target={reapplying.addressee} onClose={() => setReapplying(null)} onSent={onReapplied} onFailed={e => isConflict(e) && void reload(true)} />}
     </SafeAreaView>
   );
 }
-
-const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: colors.background },
-  header: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.border },
-  back: { fontSize: 32, lineHeight: 32, color: colors.primary },
-  title: { flex: 1, fontSize: 17, fontWeight: "600", color: colors.text },
-  row: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingVertical: 10 },
-  body: { flex: 1, gap: 2 },
-  name: { fontSize: 15, color: colors.text },
-  message: { fontSize: 13, color: colors.muted },
-  time: { fontSize: 12, color: colors.muted },
-  actions: { alignItems: "flex-end", gap: 6 },
-  state: { fontSize: 13, color: colors.muted },
-  danger: { color: colors.danger },
-  accept: { backgroundColor: colors.primary, borderRadius: 8, paddingHorizontal: 14, paddingVertical: 6 },
-  acceptText: { color: "#ffffff", fontSize: 13, fontWeight: "600" },
-  reject: { borderWidth: 1, borderColor: colors.border, borderRadius: 8, paddingHorizontal: 14, paddingVertical: 6 },
-  rejectText: { color: colors.text, fontSize: 13 },
-  disabled: { opacity: 0.5 },
-  error: { fontSize: 13, color: colors.danger, backgroundColor: colors.dangerLight, paddingHorizontal: 16, paddingVertical: 8 },
-  notice: { fontSize: 13, color: colors.success, paddingHorizontal: 16, paddingVertical: 8 },
-  center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 8, padding: 24 },
-  emptyList: { flexGrow: 1 },
-  emptyTitle: { fontSize: 15, fontWeight: "600", color: colors.text },
-  emptyText: { fontSize: 13, color: colors.muted, textAlign: "center" },
-  retry: { marginTop: 8, backgroundColor: colors.primary, borderRadius: 8, paddingHorizontal: 24, paddingVertical: 10 },
-  retryText: { color: "#ffffff", fontSize: 15, fontWeight: "600" },
-  more: { alignItems: "center", paddingVertical: 14 },
-  moreText: { fontSize: 14, color: colors.primary },
-});

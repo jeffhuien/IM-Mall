@@ -12,7 +12,14 @@ const mockPush = jest.fn();
 jest.mock("expo-router", () => ({ useRouter: () => ({ push: mockPush }) }));
 jest.mock("expo-secure-store", () => ({ getItemAsync: async () => null, setItemAsync: async () => {}, deleteItemAsync: async () => {} }));
 jest.mock("@react-native-async-storage/async-storage", () => require("@react-native-async-storage/async-storage/jest/async-storage-mock"));
-jest.mock("@im-mall/api-client", () => ({ ...jest.requireActual("@im-mall/api-client"), listFriends: jest.fn(), pendingRequestCount: jest.fn(), listConversations: jest.fn() }));
+jest.mock("@im-mall/api-client", () => ({
+  ...jest.requireActual("@im-mall/api-client"),
+  listFriends: jest.fn(),
+  pendingRequestCount: jest.fn(),
+  listConversations: jest.fn(),
+  createDirect: jest.fn(),
+  removeFriend: jest.fn(),
+}));
 
 const listFriends = jest.mocked(api.listFriends);
 const pendingRequestCount = jest.mocked(api.pendingRequestCount);
@@ -100,6 +107,74 @@ describe("好友列表", () => {
   });
 });
 
+describe("分组与搜索", () => {
+  it("好友按首字母分组：英文取首字母，中文取拼音首字母，其余归到 #", async () => {
+    listFriends.mockResolvedValue([friend("1", "张三"), friend("2", "Bob"), friend("3", "123"), friend("4", "anna")]);
+    await render(<ContactsTab />);
+    await screen.findByRole("button", { name: "张三，离线" });
+    // 字母标题（A、B、Z、#）按顺序排在各自的好友前面；头像首字也是字母，所以这里只核对好友的顺序。
+    const names = screen.getAllByRole("button", { name: /，离线$/ }).map(node => node.props.accessibilityLabel);
+    expect(names).toEqual(["anna，离线", "Bob，离线", "张三，离线", "123，离线"]);
+    expect(screen.getByText("Z")).toBeTruthy(); // 张三的头像首字是“张”，所以这个 Z 只可能是分组标题
+    expect(screen.getByText("4 位好友 · 长按可发消息或删除")).toBeTruthy();
+  });
+
+  it("显示在线人数；搜索按名字过滤，没有匹配时提示", async () => {
+    listFriends.mockResolvedValue([friend("1", "Alice", { online: true }), friend("2", "Bob")]);
+    await render(<ContactsTab />);
+    await screen.findByRole("button", { name: "Alice，在线" });
+    expect(screen.getByText("1 位好友在线")).toBeTruthy();
+
+    await fireEvent.changeText(screen.getByLabelText("搜索好友"), "bo");
+    expect(screen.queryByRole("button", { name: "Alice，在线" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Bob，离线" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "新的朋友" })).toBeNull(); // 搜索时不显示入口
+
+    await fireEvent.changeText(screen.getByLabelText("搜索好友"), "zzz");
+    expect(screen.getByText("没有名称包含“zzz”的好友")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "清空搜索" }));
+    expect(screen.getByRole("button", { name: "Alice，在线" })).toBeTruthy();
+  });
+});
+
+describe("长按好友", () => {
+  async function openSheet() {
+    listFriends.mockResolvedValue([friend("1", "Alice")]);
+    await render(<ContactsTab />);
+    await fireEvent(await screen.findByRole("button", { name: "Alice，离线" }), "longPress");
+  }
+
+  it("“查看资料”进入资料页", async () => {
+    await openSheet();
+    await fireEvent.press(screen.getByRole("button", { name: "查看资料" }));
+    expect(mockPush).toHaveBeenCalledWith("/friend/1");
+  });
+
+  it("“发消息”创建或获取私聊后进入聊天页", async () => {
+    jest.mocked(api.createDirect).mockResolvedValue({ id: "d1", type: "direct", lastSeq: 0, members: [], peer: null, memberCount: 2, createdAt: "2026-01-01T00:00:00Z" } as never);
+    await openSheet();
+    await fireEvent.press(screen.getByRole("button", { name: "发消息" }));
+    await act(async () => {});
+    expect(api.createDirect).toHaveBeenCalledWith("1");
+    expect(mockPush).toHaveBeenCalledWith("/chat/d1");
+  });
+
+  it("“删除好友”先二次确认，确认后调用接口并移出列表", async () => {
+    jest.mocked(api.removeFriend).mockResolvedValue(undefined as never);
+    await openSheet();
+    await fireEvent.press(screen.getByRole("button", { name: "删除好友" }));
+    await fireEvent.press(screen.getByRole("button", { name: "取消" }));
+    expect(api.removeFriend).not.toHaveBeenCalled();
+
+    await fireEvent(screen.getByRole("button", { name: "Alice，离线" }), "longPress");
+    await fireEvent.press(screen.getByRole("button", { name: "删除好友" }));
+    await fireEvent.press(screen.getByRole("button", { name: "删除" }));
+    await act(async () => {});
+    expect(api.removeFriend).toHaveBeenCalledWith("1");
+    expect(screen.queryByRole("button", { name: "Alice，离线" })).toBeNull();
+  });
+});
+
 describe("入口与角标", () => {
   it("“新的朋友”显示待处理数，Web 端发来申请（friend.request.created）后实时加 1；点击进入对应页面", async () => {
     pendingRequestCount.mockResolvedValue(2);
@@ -110,7 +185,7 @@ describe("入口与角标", () => {
 
     await fireEvent.press(screen.getByRole("button", { name: "新的朋友" }));
     expect(mockPush).toHaveBeenCalledWith("/new-friends");
-    await fireEvent.press(screen.getByRole("button", { name: "添加好友" }));
+    await fireEvent.press(screen.getAllByRole("button", { name: "添加好友" })[0]!);
     expect(mockPush).toHaveBeenCalledWith("/add-friend");
   });
 
@@ -161,11 +236,21 @@ describe("群聊", () => {
 });
 
 describe("发起群聊入口", () => {
-  it("群聊列表顶部有“发起群聊”（还没有群时也有），点了进入建群页", async () => {
+  it("顶部有“发起群聊”入口（没有群时也有），点了进入建群页", async () => {
     useConversationsStore.setState({ status: "ready", conversations: [] });
     await render(<ContactsTab />);
     await fireEvent.press(screen.getByRole("tab", { name: "群聊" }));
     await fireEvent.press(await screen.findByRole("button", { name: "发起群聊" }));
     expect(mockPush).toHaveBeenCalledWith("/group-create");
+  });
+
+  it("群聊行右侧的“更多”进入群资料；自己是群主或管理员时显示身份标签", async () => {
+    useConversationsStore.setState({ status: "ready", conversations: [{ ...group("g1", "项目组"), myRole: "owner" } as ConversationSummary] });
+    await render(<ContactsTab />);
+    await fireEvent.press(screen.getByRole("tab", { name: "群聊" }));
+    expect(screen.getByText("群主")).toBeTruthy();
+    expect(screen.getByText("5 人")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "项目组 的群聊资料" }));
+    expect(mockPush).toHaveBeenCalledWith("/group/g1");
   });
 });
