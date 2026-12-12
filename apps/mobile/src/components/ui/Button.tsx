@@ -4,6 +4,8 @@ import { colors } from "../../tokens";
 const STYLES = {
   primary: { box: "bg-primary600 active:bg-primary700", text: "text-white" },
   secondary: { box: "border border-field bg-surface active:bg-fill", text: "text-text2" },
+  /** 删除这类危险操作：浅红底红字。 */
+  danger: { box: "border border-dangerBorder bg-dangerBg active:bg-dangerBorder", text: "text-dangerText" },
 } as const;
 
 type ButtonProps = {

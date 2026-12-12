@@ -1,4 +1,4 @@
-// “收藏”标签，对应 apps/web/src/pages/favorites.vue：分类与标签筛选、关键词搜索、游标分页、详情、删除、设置标签、笔记。
+// “收藏”标签，对应 apps/web/src/pages/favorites.vue：分类与标签筛选、关键词搜索、排序、游标分页、详情、删除、设置和管理标签、笔记。原型：ui-design/mobile/favorites.html。
 // 数据只在本页使用，不放进 store。
 import {
   type Favorite,
@@ -16,65 +16,36 @@ import {
 } from "@im-mall/api-client";
 import { useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, FlatList, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, FlatList, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { formatFileSize } from "../../src/attachments";
+import { FavoriteCard } from "../../src/components/FavoriteCard";
+import { FavoriteDetail, copyFavorite } from "../../src/components/FavoriteDetail";
+import { NoteEditor, type NoteDraft, TagManager, TagSheet } from "../../src/components/FavoriteDialogs";
 import { ActionSheet, type MenuItem } from "../../src/components/ui/ActionSheet";
+import { Button } from "../../src/components/ui/Button";
 import { ConfirmDialog } from "../../src/components/ui/ConfirmDialog";
-import { FavoriteDetail, type Notice, NoticeBanner, copyFavorite } from "../../src/components/FavoriteDetail";
-import { NoteDialog, type NoteDraft, TagDialog } from "../../src/components/FavoriteDialogs";
+import { Icon } from "../../src/components/ui/Icon";
+import { IconButton } from "../../src/components/ui/IconButton";
+import { Toast, useToast } from "../../src/components/ui/Toast";
 import { describeError } from "../../src/errors";
-import { FAVORITE_TYPES, type FavoriteFilter, canCopy, countOf, savedAtOf } from "../../src/favorites";
-import { colors } from "../../src/theme";
+import { FAVORITE_TYPES, type FavoriteFilter, canCopy, countOf } from "../../src/favorites";
+import { colors, motion } from "../../src/tokens";
 
 const PAGE_SIZE = 20;
 /** 一次最多删除的条数，与接口的上限相同。 */
 const BATCH_MAX = 100;
 const SEARCH_DELAY_MS = 300;
 
-/** 列表中的一条：按类型显示摘要，下面是来源和收藏时间。 */
-function FavoriteContent({ item }: { item: Favorite }) {
-  const image = item.file?.thumbnailUrl ?? item.file?.url;
-  return (
-    <>
-      {!item.recalled && item.type === "image" && (image ? <Image testID="favorite-thumbnail" source={{ uri: image }} style={styles.thumbnail} /> : <View style={styles.thumbnail} />)}
-      <View style={styles.body}>
-        {item.recalled ? (
-          <Text style={styles.recalled}>原消息已撤回</Text>
-        ) : (
-          <>
-            {item.type !== "text" && (
-              <Text style={item.type === "image" ? styles.sub : styles.name} numberOfLines={1}>
-                {item.title}
-              </Text>
-            )}
-            {item.type === "text" && (
-              <Text style={styles.text} numberOfLines={3}>
-                {item.content}
-              </Text>
-            )}
-            {(item.type === "note" || item.type === "link") && (
-              <Text style={styles.sub} numberOfLines={item.type === "note" ? 2 : 1}>
-                {item.content}
-              </Text>
-            )}
-            {item.type === "file" && <Text style={styles.sub}>{item.file ? formatFileSize(item.file.size) : "文件暂不可用"}</Text>}
-          </>
-        )}
-        <Text style={styles.meta} numberOfLines={1}>
-          {item.source} · {savedAtOf(item)}
-        </Text>
-        {item.tag && <Text style={styles.tag}>#{item.tag.name}</Text>}
-      </View>
-    </>
-  );
-}
+type Sort = "saved" | "used";
+const SORT_LABELS: Record<Sort, string> = { saved: "最近收藏", used: "最近使用" };
 
 export default function FavoritesTab() {
   const [summary, setSummary] = useState<FavoriteSummary | null>(null);
   const [type, setType] = useState<FavoriteFilter>("all");
-  /** 按标签筛选时的标签 id；分类和标签只能选一个。 */
+  /** 按标签筛选时的标签 id；可以和分类一起用。 */
   const [tagId, setTagId] = useState<string | null>(null);
+  const [sort, setSort] = useState<Sort>("saved");
   const [keyword, setKeyword] = useState("");
   /** 停止输入后才用来搜索的关键词。 */
   const [query, setQuery] = useState("");
@@ -89,15 +60,15 @@ export default function FavoritesTab() {
   const [picked, setPicked] = useState<string[] | null>(null);
   const [detailId, setDetailId] = useState<string | null>(null);
   const [menuFor, setMenuFor] = useState<Favorite | null>(null);
+  const [sorting, setSorting] = useState(false);
   /** 等待二次确认删除的 id。 */
   const [deleting, setDeleting] = useState<string[] | null>(null);
-  /** 等待二次确认删除的标签。 */
-  const [deletingTag, setDeletingTag] = useState<FavoriteTagCount | null>(null);
+  const [managingTags, setManagingTags] = useState(false);
   /** 正在设置标签的收藏 id。 */
   const [tagging, setTagging] = useState<string[] | null>(null);
   /** 正在编辑的笔记；"new" 表示新建。 */
   const [editing, setEditing] = useState<Favorite | "new" | null>(null);
-  const [notice, setNotice] = useState<Notice | null>(null);
+  const toast = useToast();
   /** 筛选条件变了以后，旧请求的结果直接丢弃。 */
   const requestSeq = useRef(0);
   const busyMore = useRef(false);
@@ -107,22 +78,15 @@ export default function FavoritesTab() {
     return () => clearTimeout(timer);
   }, [keyword]);
 
-  // 成功提示 2 秒后消失；失败原因保留到下一次操作。
-  useEffect(() => {
-    if (!notice || notice.error) return;
-    const timer = setTimeout(() => setNotice(null), 2000);
-    return () => clearTimeout(timer);
-  }, [notice]);
-
   const refreshSummary = useCallback(() => {
     getFavoriteSummary()
       .then(setSummary)
-      .catch(error => setNotice({ text: describeError(error), error: true }));
-  }, []);
+      .catch(error => toast.show(describeError(error)));
+  }, [toast.show]);
 
   const fetchPage = useCallback(
-    (from: string | null) => listFavorites({ type: type === "all" ? undefined : type, tagId: tagId ?? undefined, q: query || undefined, cursor: from, limit: PAGE_SIZE }),
-    [type, tagId, query],
+    (from: string | null) => listFavorites({ type: type === "all" ? undefined : type, tagId: tagId ?? undefined, q: query || undefined, sort, cursor: from, limit: PAGE_SIZE }),
+    [type, tagId, query, sort],
   );
 
   const reload = useCallback(async () => {
@@ -147,7 +111,7 @@ export default function FavoritesTab() {
     }
   }, [fetchPage]);
 
-  // 每次进入收藏页都重新加载（D10：没有实时同步），分类、标签或关键词变化时也一样。
+  // 每次进入收藏页都重新加载（D10：没有实时同步），分类、标签、排序或关键词变化时也一样。
   useFocusEffect(
     useCallback(() => {
       void reload();
@@ -178,13 +142,13 @@ export default function FavoritesTab() {
     try {
       await deleteFavorites(ids);
     } catch (error) {
-      setNotice({ text: describeError(error), error: true });
+      toast.show(describeError(error));
       return;
     }
     setItems(current => current.filter(item => !ids.includes(item.id)));
     setDetailId(null);
     setPicked(current => current && current.filter(id => !ids.includes(id)));
-    setNotice({ text: `已删除 ${ids.length} 项收藏`, error: false });
+    toast.show(`已删除 ${ids.length} 项收藏`);
     refreshSummary();
     reloadIfEmptied(ids);
   }
@@ -228,19 +192,25 @@ export default function FavoritesTab() {
     await applyTag(ids, name);
     setTagging(null);
     setPicked(null);
-    setNotice({ text: "标签已更新", error: false });
+    toast.show("标签已更新");
   }
 
-  async function removeTag(id: string) {
+  async function createTag(name: string) {
+    await createFavoriteTag(name);
+    refreshSummary();
+    toast.show(`已新建标签“${name}”`);
+  }
+
+  async function removeTag(tag: FavoriteTagCount) {
     try {
-      await deleteFavoriteTag(id);
+      await deleteFavoriteTag(tag.id);
     } catch (error) {
-      setNotice({ text: describeError(error), error: true });
+      toast.show(describeError(error));
       return;
     }
-    if (tagId === id) setTagId(null);
-    setItems(current => current.map(item => (item.tag?.id === id ? { ...item, tag: null } : item)));
-    setNotice({ text: "标签已删除", error: false });
+    if (tagId === tag.id) setTagId(null);
+    setItems(current => current.map(item => (item.tag?.id === tag.id ? { ...item, tag: null } : item)));
+    toast.show("标签已删除");
     refreshSummary();
   }
 
@@ -266,13 +236,8 @@ export default function FavoritesTab() {
       replaceItem(saved);
     }
     setEditing(null);
-    setNotice({ text: note === "new" ? "笔记已创建" : "笔记已保存", error: false });
+    toast.show(note === "new" ? "笔记已创建" : "笔记已保存");
     refreshSummary();
-  }
-
-  function selectFilter(nextType: FavoriteFilter, nextTagId: string | null = null) {
-    setType(nextType);
-    setTagId(nextTagId);
   }
 
   function togglePick(id: string) {
@@ -281,7 +246,6 @@ export default function FavoritesTab() {
   const allPicked = !!picked && visible.length > 0 && visible.every(item => picked.includes(item.id));
 
   function openDetail(id: string) {
-    setNotice(null);
     setDetailId(id);
   }
 
@@ -299,9 +263,10 @@ export default function FavoritesTab() {
 
   function menuItems(item: Favorite): MenuItem[] {
     return [
-      ...(canCopy(item) ? [entry("复制", () => void copyFavorite(item).then(setNotice))] : []),
-      ...(item.type === "note" ? [entry("编辑笔记", () => setEditing(item))] : []),
-      entry("设置标签", () => setTagging([item.id])),
+      ...(canCopy(item) ? [entry("复制", () => void copyFavorite(item).then(toast.show))] : []),
+      ...(item.type === "note" ? [entry("编辑", () => setEditing(item))] : []),
+      entry(item.tag ? "修改标签" : "设置标签", () => setTagging([item.id])),
+      entry("多选", () => setPicked([item.id])),
       entry("删除", () => setDeleting([item.id]), true),
     ];
   }
@@ -310,48 +275,102 @@ export default function FavoritesTab() {
 
   function renderItem({ item }: { item: Favorite }) {
     const label = item.recalled ? "原消息已撤回" : item.title;
-    const checked = picked?.includes(item.id);
+    const checked = !!picked?.includes(item.id);
     return (
-      <Pressable
-        style={[styles.row, checked && styles.rowPicked]}
-        onPress={() => (picked ? togglePick(item.id) : openDetail(item.id))}
-        onLongPress={picked ? undefined : () => setMenuFor(item)}
-        accessibilityRole={picked ? "checkbox" : "button"}
-        accessibilityState={picked ? { checked } : undefined}
-        accessibilityLabel={picked ? `选择收藏：${label}` : `查看收藏：${label}`}
-      >
-        {picked && <Text style={styles.check}>{checked ? "☑" : "☐"}</Text>}
-        <FavoriteContent item={item} />
-      </Pressable>
+      <View className="flex-row items-center gap-2 px-3">
+        {picked && (
+          <View className={`ml-1 h-[22px] w-[22px] items-center justify-center rounded-full border-[1.5px] ${checked ? "border-primary600 bg-primary600" : "border-field"}`}>
+            {checked && <Icon name="check" size={14} color={colors.surface} strokeWidth={3} />}
+          </View>
+        )}
+        <Pressable
+          className={`min-w-0 flex-1 rounded-card border-2 bg-surface p-3 active:bg-fillSoft ${checked ? "border-primary100" : "border-transparent"}`}
+          onPress={() => (picked ? togglePick(item.id) : openDetail(item.id))}
+          onLongPress={picked ? undefined : () => setMenuFor(item)}
+          delayLongPress={motion.longPress}
+          accessibilityRole={picked ? "checkbox" : "button"}
+          accessibilityState={picked ? { checked } : undefined}
+          accessibilityLabel={picked ? `选择收藏：${label}` : `查看收藏：${label}`}
+        >
+          <FavoriteCard item={item} />
+        </Pressable>
+      </View>
+    );
+  }
+
+  function listHeader() {
+    return (
+      <View className="flex-row items-center justify-between px-4 pb-2 pt-3">
+        <Text className="text-caption text-subtle">{cursor ? `已加载 ${visible.length} 条` : `共 ${visible.length} 条`}</Text>
+        <Pressable
+          className="-mr-2 h-9 flex-row items-center gap-0.5 rounded-md px-2 active:bg-fill"
+          onPress={() => setSorting(true)}
+          accessibilityRole="button"
+          accessibilityLabel={`排序：${SORT_LABELS[sort]}`}
+        >
+          <Text className="text-caption text-muted">{SORT_LABELS[sort]}</Text>
+          <Icon name="chevDown" size={16} color={colors.muted} />
+        </Pressable>
+      </View>
     );
   }
 
   function footer() {
-    if (loadingMore) return <ActivityIndicator style={styles.footer} color={colors.primary} />;
-    if (!cursor) return undefined;
+    if (loadingMore)
+      return (
+        <View className="flex-row items-center justify-center gap-1.5 py-4">
+          <ActivityIndicator size="small" color={colors.primary600} />
+          <Text className="text-meta text-subtle">加载中…</Text>
+        </View>
+      );
+    if (cursor)
+      return (
+        <View className="items-center py-2">
+          {moreError !== "" && <Text className="text-meta text-danger">{moreError}</Text>}
+          <Pressable className="h-9 justify-center px-3" onPress={() => void loadMore()} accessibilityRole="button" accessibilityLabel="加载更多">
+            <Text className="text-caption font-semibold text-primary700">加载更多</Text>
+          </Pressable>
+        </View>
+      );
+    if (!summary || visible.length === 0) return null;
     return (
-      <Pressable style={styles.footer} onPress={() => void loadMore()} accessibilityRole="button" accessibilityLabel="加载更多">
-        {moreError !== "" && <Text style={styles.footerError}>{moreError}</Text>}
-        <Text style={styles.link}>加载更多</Text>
-      </Pressable>
+      <Text className="py-4 text-center text-meta text-placeholder">{`已用 ${formatFileSize(summary.usedBytes)} / ${formatFileSize(summary.quotaBytes)} · ${summary.total} 条，最多 ${summary.countLimit} 条`}</Text>
+    );
+  }
+
+  function empty() {
+    if (type !== "all" || tagId || query) return <Text className="px-8 py-16 text-center text-secondary text-subtle">{query ? `没有找到与“${query}”相关的收藏` : "这个分类下还没有收藏"}</Text>;
+    return (
+      <View className="items-center px-8 py-14">
+        <View className="h-20 w-20 items-center justify-center rounded-full bg-warningBg">
+          <Icon name="star" size={40} color={colors.entryAmber} strokeWidth={1.5} />
+        </View>
+        <Text className="mt-4 text-body font-semibold text-ink">还没有收藏</Text>
+        <Text className="mt-1 text-center text-caption text-subtle">在聊天里长按文字、图片或文件消息，选“收藏”；也可以在这里写笔记。</Text>
+        <Button className="mt-6 w-[200px]" label="新建笔记" onPress={() => setEditing("new")} />
+      </View>
     );
   }
 
   function content() {
     if (status === "loading")
       return (
-        <View style={styles.center}>
-          <ActivityIndicator size="large" color={colors.primary} />
+        <View className="gap-2.5 px-3 pt-3" accessibilityLabel="加载中" accessibilityState={{ busy: true }}>
+          {[0, 1, 2, 3].map(index => (
+            <View key={index} className="rounded-card bg-surface p-4">
+              <View className="h-3.5 w-1/2 animate-pulse rounded bg-fill" />
+              <View className="mt-2.5 h-3 w-full animate-pulse rounded bg-fill" />
+              <View className="mt-2 h-3 w-1/3 animate-pulse rounded bg-fill" />
+            </View>
+          ))}
         </View>
       );
     if (status === "error")
       return (
-        <View style={styles.center}>
-          <Text style={styles.emptyTitle}>收藏加载失败</Text>
-          <Text style={styles.emptyText}>{loadError}</Text>
-          <Pressable style={styles.retry} onPress={() => void reload()} accessibilityRole="button" accessibilityLabel="重试">
-            <Text style={styles.retryText}>重试</Text>
-          </Pressable>
+        <View className="flex-1 items-center justify-center gap-2 p-6">
+          <Text className="text-body font-semibold text-ink">收藏加载失败</Text>
+          <Text className="text-center text-caption text-subtle">{loadError}</Text>
+          <Button className="mt-2" label="重试" onPress={() => void reload()} />
         </View>
       );
     return (
@@ -361,33 +380,23 @@ export default function FavoritesTab() {
         extraData={picked}
         keyExtractor={item => item.id}
         renderItem={renderItem}
+        ItemSeparatorComponent={() => <View className="h-2.5" />}
         onEndReached={() => void loadMore()}
         onEndReachedThreshold={0.5}
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={visible.length ? undefined : styles.emptyList}
-        ListEmptyComponent={
-          <View style={styles.center}>
-            <Text style={styles.emptyTitle}>{query ? `没有找到“${query}”` : "这里还没有收藏"}</Text>
-            {!query && (
-              <>
-                <Text style={styles.emptyText}>在聊天中长按消息，选择“收藏”，或新建一条笔记</Text>
-                <Pressable style={styles.retry} onPress={() => setEditing("new")} accessibilityRole="button" accessibilityLabel="新建一条笔记">
-                  <Text style={styles.retryText}>新建笔记</Text>
-                </Pressable>
-              </>
-            )}
-          </View>
-        }
-        ListFooterComponent={footer()}
+        ListHeaderComponent={visible.length ? listHeader() : undefined}
+        ListEmptyComponent={empty()}
+        ListFooterComponent={footer() ?? undefined}
+        contentContainerClassName="pb-3"
       />
     );
   }
 
-  /** 设置标签、笔记两个弹窗。从详情里打开时要放进详情的 Modal，才能盖在它上面。 */
+  /** 设置标签、笔记两个浮层。从详情里打开时要放进详情的 Modal，才能盖在它上面。 */
   const forms = (
     <>
       {tagging && (
-        <TagDialog
+        <TagSheet
           count={tagging.length}
           tags={tags}
           initial={tagging.length === 1 ? (items.find(item => item.id === tagging[0])?.tag?.name ?? "") : ""}
@@ -396,102 +405,127 @@ export default function FavoritesTab() {
         />
       )}
       {editing && (
-        <NoteDialog heading={editing === "new" ? "新建笔记" : "编辑笔记"} tags={tags} initial={noteDraft(editing)} onSave={draft => saveNote(editing, draft)} onClose={() => setEditing(null)} />
+        <NoteEditor heading={editing === "new" ? "新建笔记" : "编辑笔记"} tags={tags} initial={noteDraft(editing)} onSave={draft => saveNote(editing, draft)} onClose={() => setEditing(null)} />
       )}
     </>
   );
 
   return (
-    <SafeAreaView style={styles.page} edges={["top"]}>
-      <View style={styles.header}>
-        <Text style={styles.title}>收藏</Text>
-        <View style={styles.headerActions}>
-          <Pressable onPress={() => setEditing("new")} hitSlop={8} accessibilityRole="button" accessibilityLabel="新建笔记">
-            <Text style={styles.link}>新建笔记</Text>
-          </Pressable>
-          <Pressable onPress={() => setPicked(current => (current ? null : []))} hitSlop={8} accessibilityRole="button" accessibilityLabel={picked ? "完成" : "多选"}>
-            <Text style={styles.link}>{picked ? "完成" : "多选"}</Text>
-          </Pressable>
+    <SafeAreaView className="flex-1 bg-surface" edges={["top"]}>
+      <View className="bg-surface px-4 pb-2 pt-2">
+        {picked ? (
+          <View className="h-11 flex-row items-center justify-between">
+            <Pressable className="-ml-2 h-11 justify-center px-2" onPress={() => setPicked(null)} accessibilityRole="button" accessibilityLabel="取消">
+              <Text className="text-body text-muted">取消</Text>
+            </Pressable>
+            <Text className="text-navTitle text-ink">已选 {picked.length} 项</Text>
+            <Pressable
+              className="-mr-2 h-11 justify-center px-2"
+              onPress={() => setPicked(allPicked ? [] : visible.slice(0, BATCH_MAX).map(item => item.id))}
+              accessibilityRole="button"
+              accessibilityLabel={allPicked ? "全不选" : "全选"}
+            >
+              <Text className="text-control font-semibold text-primary700">{allPicked ? "全不选" : "全选"}</Text>
+            </Pressable>
+          </View>
+        ) : (
+          <View className="h-11 flex-row items-center justify-between">
+            <Text className="text-tabTitle text-ink" accessibilityRole="header">
+              收藏
+            </Text>
+            <View className="-mr-2 flex-row items-center">
+              {items.length > 0 && (
+                <Pressable className="h-11 justify-center px-2.5" onPress={() => setPicked([])} accessibilityRole="button" accessibilityLabel="选择">
+                  <Text className="text-control font-semibold text-primary700">选择</Text>
+                </Pressable>
+              )}
+              <IconButton icon="edit" label="新建笔记" onPress={() => setEditing("new")} />
+            </View>
+          </View>
+        )}
+        <View className="mt-2 h-10 flex-row items-center gap-2 rounded-md bg-fill px-3">
+          <Icon name="search" size={18} color={colors.subtle} strokeWidth={2} />
+          <TextInput
+            className="min-w-0 flex-1 text-control text-ink"
+            value={keyword}
+            onChangeText={setKeyword}
+            placeholder="搜索标题、内容、文件名、来源"
+            placeholderTextColor={colors.placeholder}
+            returnKeyType="search"
+            accessibilityLabel="搜索收藏"
+          />
+          {keyword !== "" && (
+            <Pressable className="-mr-2 h-10 w-10 items-center justify-center" onPress={() => setKeyword("")} accessibilityRole="button" accessibilityLabel="清空搜索">
+              <Icon name="close" size={16} color={colors.placeholder} strokeWidth={2.4} />
+            </Pressable>
+          )}
         </View>
-      </View>
-      <TextInput style={styles.search} value={keyword} onChangeText={setKeyword} placeholder="搜索收藏" placeholderTextColor={colors.muted} returnKeyType="search" accessibilityLabel="搜索收藏" />
-      <View>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.types} keyboardShouldPersistTaps="handled">
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} className="-mx-4 mt-3 grow-0" contentContainerClassName="gap-2 px-4" keyboardShouldPersistTaps="handled">
           {FAVORITE_TYPES.map(({ value, label }) => {
-            const selected = !tagId && type === value;
+            const selected = type === value;
             return (
               <Pressable
                 key={value}
-                style={[styles.type, selected && styles.typeActive]}
-                onPress={() => selectFilter(value)}
+                className={`h-8 flex-row items-center gap-1 rounded-full px-3 ${selected ? "bg-ink" : "bg-fill"}`}
+                onPress={() => setType(value)}
                 accessibilityRole="tab"
                 accessibilityState={{ selected }}
                 accessibilityLabel={`${label} ${countOf(summary, value)}`}
               >
-                <Text style={[styles.typeText, selected && styles.typeTextActive]}>
-                  {label} {countOf(summary, value)}
-                </Text>
+                <Text className={`text-secondary ${selected ? "font-semibold text-white" : "text-muted"}`}>{label}</Text>
+                <Text className={`text-secondary opacity-70 ${selected ? "text-white" : "text-muted"}`}>{countOf(summary, value)}</Text>
               </Pressable>
             );
           })}
         </ScrollView>
-        {tags.length > 0 && (
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tags} keyboardShouldPersistTaps="handled">
-            {tags.map(tag => (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} className="-mx-4 mt-2 grow-0" contentContainerClassName="items-center gap-2 px-4" keyboardShouldPersistTaps="handled">
+          {tags.map(tag => {
+            const selected = tagId === tag.id;
+            return (
               <Pressable
                 key={tag.id}
-                style={[styles.type, tagId === tag.id && styles.typeActive]}
-                onPress={() => selectFilter("all", tag.id)}
-                onLongPress={() => setDeletingTag(tag)}
-                accessibilityRole="tab"
-                accessibilityState={{ selected: tagId === tag.id }}
-                accessibilityLabel={`#${tag.name} ${tag.count}`}
-                accessibilityHint="长按删除标签"
+                className={`h-8 flex-row items-center gap-1 rounded-full border px-3 ${selected ? "border-primary600 bg-primary50" : "border-line"}`}
+                onPress={() => setTagId(selected ? null : tag.id)}
+                accessibilityRole="button"
+                accessibilityState={{ selected }}
+                accessibilityLabel={`标签 ${tag.name} ${tag.count}`}
               >
-                <Text style={[styles.typeText, tagId === tag.id && styles.typeTextActive]}>
-                  #{tag.name} {tag.count}
-                </Text>
+                <Icon name="tag" size={14} color={selected ? colors.primary700 : colors.muted} strokeWidth={2} />
+                <Text className={`text-secondary ${selected ? "font-semibold text-primary700" : "text-muted"}`}>{tag.name}</Text>
+                <Text className={`text-secondary opacity-70 ${selected ? "text-primary700" : "text-muted"}`}>{tag.count}</Text>
               </Pressable>
-            ))}
-          </ScrollView>
-        )}
+            );
+          })}
+          {tags.length === 0 && <Text className="text-caption text-subtle">还没有标签</Text>}
+          <Pressable className="h-8 justify-center rounded-full px-3" onPress={() => setManagingTags(true)} accessibilityRole="button" accessibilityLabel="管理标签">
+            <Text className="text-secondary text-primary700">管理标签</Text>
+          </Pressable>
+        </ScrollView>
       </View>
-      <NoticeBanner notice={detail ? null : notice} />
+      <View className="min-h-0 flex-1 bg-canvas">{content()}</View>
       {picked && (
-        <View style={styles.toolbar}>
-          <Pressable
-            onPress={() => setPicked(allPicked ? [] : visible.slice(0, BATCH_MAX).map(item => item.id))}
-            hitSlop={8}
-            accessibilityRole="button"
-            accessibilityLabel={allPicked ? "取消全选" : "全选"}
-          >
-            <Text style={styles.link}>{allPicked ? "取消全选" : "全选"}</Text>
-          </Pressable>
-          <Text style={styles.selected}>已选 {picked.length} 项</Text>
-          <Pressable
-            onPress={() => setTagging(picked)}
-            disabled={!picked.length}
-            hitSlop={8}
-            accessibilityRole="button"
-            accessibilityLabel="设置标签"
-            accessibilityState={{ disabled: !picked.length }}
-          >
-            <Text style={[styles.link, !picked.length && styles.disabled]}>设置标签</Text>
-          </Pressable>
-          <Pressable
-            onPress={() => setDeleting(picked)}
-            disabled={!picked.length}
-            hitSlop={8}
-            accessibilityRole="button"
-            accessibilityLabel="删除所选"
-            accessibilityState={{ disabled: !picked.length }}
-          >
-            <Text style={[styles.danger, !picked.length && styles.disabled]}>删除</Text>
-          </Pressable>
+        <View className="flex-row gap-2 border-t border-divider bg-surface px-4 py-2.5">
+          <Button className="flex-1" variant="secondary" label="设置标签" disabled={!picked.length} onPress={() => setTagging(picked)} />
+          <Button className="flex-1" variant="danger" label="删除" accessibilityLabel="删除所选" disabled={!picked.length} onPress={() => setDeleting(picked)} />
         </View>
       )}
-      {content()}
+      {/* 详情盖住了页面，详情打开时提示显示在详情里。 */}
+      <Toast text={detail ? "" : toast.text} />
       {menuFor && <ActionSheet items={menuItems(menuFor)} onClose={() => setMenuFor(null)} />}
+      {sorting && (
+        <ActionSheet
+          title="排序方式"
+          items={(Object.keys(SORT_LABELS) as Sort[]).map(key => ({
+            label: SORT_LABELS[key],
+            onPress: () => {
+              setSorting(false);
+              setSort(key);
+            },
+          }))}
+          onClose={() => setSorting(false)}
+        />
+      )}
+      {managingTags && <TagManager tags={tags} onCreate={createTag} onDelete={tag => void removeTag(tag)} onClose={() => setManagingTags(false)} />}
       {deleting && (
         <ConfirmDialog
           message={picked ? `删除选中的 ${deleting.length} 项收藏？` : "删除这条收藏？删除后不可恢复，原消息不受影响。"}
@@ -503,22 +537,11 @@ export default function FavoritesTab() {
           onCancel={() => setDeleting(null)}
         />
       )}
-      {deletingTag && (
-        <ConfirmDialog
-          message={`删除标签“${deletingTag.name}”？用到它的收藏变为无标签。`}
-          confirmLabel="删除"
-          onConfirm={() => {
-            setDeletingTag(null);
-            void removeTag(deletingTag.id);
-          }}
-          onCancel={() => setDeletingTag(null)}
-        />
-      )}
       {detail ? (
         <FavoriteDetail
           item={detail}
-          notice={notice}
-          onNotice={setNotice}
+          toastText={toast.text}
+          onToast={toast.show}
           onLoaded={replaceItem}
           onGone={() => {
             setItems(current => current.filter(item => item.id !== detail.id));
@@ -527,7 +550,7 @@ export default function FavoritesTab() {
           onDelete={() => void remove([detail.id])}
           onEditNote={() => setEditing(detail)}
           onEditTag={() => setTagging([detail.id])}
-          onClearTag={() => void applyTag([detail.id], "").catch(error => setNotice({ text: describeError(error), error: true }))}
+          onClearTag={() => void applyTag([detail.id], "").catch(error => toast.show(describeError(error)))}
           onClose={() => setDetailId(null)}
         >
           {forms}
@@ -538,41 +561,3 @@ export default function FavoritesTab() {
     </SafeAreaView>
   );
 }
-
-const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: colors.background },
-  header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16, paddingVertical: 12 },
-  title: { fontSize: 20, fontWeight: "700", color: colors.text },
-  headerActions: { flexDirection: "row", gap: 20 },
-  link: { fontSize: 14, color: colors.primary },
-  search: { marginHorizontal: 16, borderRadius: 18, backgroundColor: colors.bubbleOther, paddingHorizontal: 14, paddingVertical: 8, fontSize: 15, color: colors.text },
-  types: { gap: 8, paddingHorizontal: 16, paddingVertical: 10 },
-  tags: { gap: 8, paddingHorizontal: 16, paddingBottom: 10 },
-  type: { borderRadius: 16, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 12, paddingVertical: 6 },
-  typeActive: { borderColor: colors.primary, backgroundColor: colors.primaryLight },
-  typeText: { fontSize: 13, color: colors.muted },
-  typeTextActive: { color: colors.primaryDark, fontWeight: "600" },
-  toolbar: { flexDirection: "row", alignItems: "center", gap: 16, backgroundColor: colors.primaryLight, paddingHorizontal: 16, paddingVertical: 8 },
-  selected: { flex: 1, fontSize: 13, color: colors.muted },
-  danger: { fontSize: 14, color: colors.danger },
-  disabled: { opacity: 0.4 },
-  row: { flexDirection: "row", gap: 12, paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
-  rowPicked: { backgroundColor: colors.primaryLight },
-  check: { fontSize: 18, color: colors.primary },
-  thumbnail: { width: 72, height: 72, borderRadius: 8, backgroundColor: colors.border },
-  body: { flex: 1, gap: 4 },
-  name: { fontSize: 15, fontWeight: "600", color: colors.text },
-  text: { fontSize: 15, lineHeight: 21, color: colors.text },
-  sub: { fontSize: 13, color: colors.muted },
-  recalled: { fontSize: 15, color: colors.muted },
-  meta: { fontSize: 12, color: colors.muted },
-  tag: { alignSelf: "flex-start", borderRadius: 6, backgroundColor: colors.bubbleOther, paddingHorizontal: 6, paddingVertical: 2, fontSize: 12, color: colors.muted },
-  footer: { alignItems: "center", gap: 4, paddingVertical: 14 },
-  footerError: { fontSize: 12, color: colors.danger },
-  center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 8, padding: 24 },
-  emptyList: { flexGrow: 1 },
-  emptyTitle: { fontSize: 15, fontWeight: "600", color: colors.text },
-  emptyText: { fontSize: 13, color: colors.muted, textAlign: "center" },
-  retry: { marginTop: 8, backgroundColor: colors.primary, borderRadius: 8, paddingHorizontal: 24, paddingVertical: 10 },
-  retryText: { color: "#ffffff", fontSize: 15, fontWeight: "600" },
-});

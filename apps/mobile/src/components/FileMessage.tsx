@@ -35,13 +35,13 @@ function useFreshUrl(file: MessageFile) {
 }
 
 /** 文件名的扩展名，最多 4 个字符，没有时为 FILE（与原型的类型角标一致）。 */
-function extensionOf(name: string): string {
+export function extensionOf(name: string): string {
   const dot = name.lastIndexOf(".");
   return dot > 0 && dot < name.length - 1 ? name.slice(dot + 1, dot + 5).toUpperCase() : "FILE";
 }
 
 /** 类型角标的底色和字色，按扩展名区分；其余用中性色。 */
-function badgeColors(ext: string): { box: string; text: string } {
+export function badgeColors(ext: string): { box: string; text: string } {
   if (ext === "PDF") return { box: "bg-dangerBg", text: "text-dangerText" };
   if (ext === "DOC" || ext === "DOCX") return { box: "bg-primary50", text: "text-primary800" };
   if (ext === "XLS" || ext === "XLSX") return { box: "bg-fill", text: "text-success" };
