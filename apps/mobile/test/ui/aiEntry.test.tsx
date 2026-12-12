@@ -45,13 +45,13 @@ beforeEach(() => {
 });
 
 describe("AI 助手入口", () => {
-  it("AI 助手启用且还没有私聊：会话列表顶部显示固定入口，点击创建私聊并进入", async () => {
+  it("AI 助手启用且还没有私聊、也没有会话：空状态里有“和 AI 助手聊聊”，点击创建私聊并进入", async () => {
     await render(<MessagesTab />);
     await screen.findByText("还没有会话");
     await enableAi();
     createDirect.mockResolvedValue(detail(0));
 
-    await fireEvent.press(screen.getByRole("button", { name: "AI 助手" }));
+    await fireEvent.press(screen.getByRole("button", { name: "和 AI 助手聊聊" }));
 
     await act(async () => {});
     expect(createDirect).toHaveBeenCalledWith("bot-1");
@@ -65,6 +65,18 @@ describe("AI 助手入口", () => {
     await enableAi();
     const labels = screen.getAllByRole("button").map(node => node.props.accessibilityLabel);
     expect(labels.indexOf("AI 助手")).toBeLessThan(labels.indexOf("Bob，0 条未读"));
+  });
+
+  it("有会话时入口是列表顶部的固定一行，点击创建私聊并进入", async () => {
+    listConversations.mockResolvedValue([summary("d-bob", BOB)]);
+    await render(<MessagesTab />);
+    await screen.findByLabelText("Bob，0 条未读");
+    await enableAi();
+    createDirect.mockResolvedValue(detail(0));
+    await fireEvent.press(screen.getByRole("button", { name: "AI 助手" }));
+    await act(async () => {});
+    expect(createDirect).toHaveBeenCalledWith("bot-1");
+    expect(mockPush).toHaveBeenCalledWith("/chat/d-ai");
   });
 
   it("AI 助手未启用时不显示入口", async () => {
@@ -87,12 +99,12 @@ describe("AI 助手入口", () => {
     await screen.findByText("还没有会话");
     await enableAi();
     createDirect.mockRejectedValueOnce(new ApiError(500, ErrorCode.INTERNAL_ERROR, "服务器开小差了"));
-    await fireEvent.press(screen.getByRole("button", { name: "AI 助手" }));
+    await fireEvent.press(screen.getByRole("button", { name: "和 AI 助手聊聊" }));
     expect(await screen.findByText("服务器开小差了")).toBeTruthy();
     expect(mockPush).not.toHaveBeenCalled();
 
     createDirect.mockResolvedValueOnce(detail(0));
-    await fireEvent.press(screen.getByRole("button", { name: "AI 助手" }));
+    await fireEvent.press(screen.getByRole("button", { name: "和 AI 助手聊聊" }));
     await act(async () => {});
     expect(mockPush).toHaveBeenCalledWith("/chat/d-ai");
   });
@@ -103,8 +115,8 @@ describe("AI 助手入口", () => {
     await enableAi();
     let done!: (value: ConversationDetail) => void;
     createDirect.mockReturnValue(new Promise(resolve => (done = resolve)));
-    await fireEvent.press(screen.getByRole("button", { name: "AI 助手" }));
-    await fireEvent.press(screen.getByRole("button", { name: "AI 助手" }));
+    await fireEvent.press(screen.getByRole("button", { name: "和 AI 助手聊聊" }));
+    await fireEvent.press(screen.getByRole("button", { name: "和 AI 助手聊聊" }));
     expect(createDirect).toHaveBeenCalledTimes(1);
     await act(async () => done(detail(0)));
     expect(mockPush).toHaveBeenCalledTimes(1);

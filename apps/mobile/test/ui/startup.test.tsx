@@ -55,13 +55,13 @@ it("没登录过：直接是登录页，不发恢复登录的请求", async () =
   expect(api.getMe).not.toHaveBeenCalled();
 });
 
-it("登录过：网络没返回也直接进会话列表，加载提示在顶部通知栏", async () => {
+it("登录过：网络没返回也直接进会话列表，加载提示在标题旁", async () => {
   await tokenStorage.save("refresh");
   await userCache.save(ALICE);
 
   await open();
 
   expect(screen).toHavePathname("/");
-  expect(screen.getByRole("button", { name: "更多操作" })).toBeTruthy();
-  expect(screen.getByText("连接中…")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "新建" })).toBeTruthy();
+  expect(screen.getByText("收取中")).toBeTruthy();
 });
