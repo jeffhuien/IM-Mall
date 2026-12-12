@@ -69,6 +69,7 @@ describe("资料", () => {
     await render(<FriendProfileScreen />);
     expect(screen.getByText("对方已不在你的好友列表中")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "发消息" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "更多操作" })).toBeNull();
   });
 });
 
@@ -99,18 +100,24 @@ describe("发消息", () => {
   });
 });
 
+/** 右上角“更多操作”里的“删除好友”，点开二次确认框。 */
+async function askDelete() {
+  await fireEvent.press(screen.getByRole("button", { name: "更多操作" }));
+  await fireEvent.press(screen.getByRole("button", { name: "删除好友" }));
+}
+
 describe("删除好友", () => {
   it("二次确认：取消不调用接口；确认后调用 removeFriend，好友从列表移除、私聊不能再发送，并返回", async () => {
     useConversationsStore.setState({ conversations: [directSummary("d1", 3)] });
     removeFriend.mockResolvedValue(undefined as never);
     await render(<FriendProfileScreen />);
 
-    await fireEvent.press(screen.getByRole("button", { name: "删除好友" }));
-    expect(screen.getByText("确定删除好友“Alice”吗？")).toBeTruthy();
+    await askDelete();
+    expect(screen.getByText(/^删除好友 Alice？/)).toBeTruthy();
     await fireEvent.press(screen.getByRole("button", { name: "取消" }));
     expect(removeFriend).not.toHaveBeenCalled();
 
-    await fireEvent.press(screen.getByRole("button", { name: "删除好友" }));
+    await askDelete();
     await fireEvent.press(screen.getByRole("button", { name: "删除" }));
     await act(async () => {});
     expect(removeFriend).toHaveBeenCalledWith("u1");
@@ -123,7 +130,7 @@ describe("删除好友", () => {
     removeFriend.mockRejectedValue(new api.ApiError(409, api.ErrorCode.CONFLICT, "你们已经不是好友了", null, "req"));
     listFriends.mockResolvedValue([]);
     await render(<FriendProfileScreen />);
-    await fireEvent.press(screen.getByRole("button", { name: "删除好友" }));
+    await askDelete();
     await fireEvent.press(screen.getByRole("button", { name: "删除" }));
     expect(await screen.findByText("你们已经不是好友了")).toBeTruthy();
     expect(listFriends).toHaveBeenCalledTimes(2);
@@ -133,7 +140,7 @@ describe("删除好友", () => {
   it("网络失败：显示错误，好友仍在列表中", async () => {
     removeFriend.mockRejectedValue(new Error("断网"));
     await render(<FriendProfileScreen />);
-    await fireEvent.press(screen.getByRole("button", { name: "删除好友" }));
+    await askDelete();
     await fireEvent.press(screen.getByRole("button", { name: "删除" }));
     expect(await screen.findByText("无法连接服务器，请稍后重试")).toBeTruthy();
     expect(useFriendsStore.getState().friends).toHaveLength(1);

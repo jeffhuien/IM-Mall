@@ -34,7 +34,7 @@
 ## 组件
 
 - 基础组件（按钮、输入框、头像、底部面板等）放 `src/components/ui/`，业务组件放 `src/components/`。需要时再建，不引入 UI 组件库。
-- 现有基础组件：`Button`、`TextField`、`IconButton`、`Icon`、`Avatar`（`group` 为群头像，`bot` 为 AI 助手头像）、`Badge`、`ActionSheet`（底部操作面板）、`ConfirmDialog`、`Toast` + `useToast`。页面先用这些，不够再加；不要在页面里重写按钮、输入框的样式。
+- 现有基础组件：`Button`、`TextField`、`IconButton`、`Icon`、`Avatar`（`group` 为群头像，`bot` 为 AI 助手头像）、`Badge`、`ActionSheet`（底部操作面板）、`ConfirmDialog`、`Toast` + `useToast`、`Segmented`（分段器）、`PushHeader`（二级页顶栏）。页面先用这些，不够再加；不要在页面里重写按钮、输入框的样式。
 - 图标用 `Icon`：路径从 `ui-design/mobile/chat.html` 的 `ICONS` 复制到 `src/components/ui/Icon.tsx`，名字保持一致。不用文字符号（›、＋、✓）和 emoji 当图标。
 - 可点区域不小于 44×44；只有图标的按钮要有 `accessibilityLabel`。
 
