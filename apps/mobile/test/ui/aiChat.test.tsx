@@ -188,7 +188,9 @@ describe("流式回复", () => {
     });
     expect(screen.queryByTestId("ai-streaming")).toBeNull();
     expect(screen.getAllByText("@Bob 今天晴")).toHaveLength(1);
-    expect(screen.getByText("AI 助手 机器人")).toBeTruthy(); // 正式消息上的名字与机器人标记
+    // 正式消息上的名字与机器人标记
+    expect(screen.getByText("AI 助手")).toBeTruthy();
+    expect(screen.getByText("机器人")).toBeTruthy();
   });
 });
 
