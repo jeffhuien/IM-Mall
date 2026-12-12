@@ -3,19 +3,22 @@
 import { getConversation } from "@im-mall/api-client";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
-import { ActivityIndicator, KeyboardAvoidingView, Pressable, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, KeyboardAvoidingView, Pressable, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { FriendPicker, type PickItem } from "../../src/components/FriendPicker";
+import { Button } from "../../src/components/ui/Button";
 import { describeError } from "../../src/errors";
 import { describeInviteError } from "../../src/group";
 import { useAiStore } from "../../src/stores/ai";
 import { useConversationsStore } from "../../src/stores/conversations";
 import { useFriendsStore } from "../../src/stores/friends";
-import { colors } from "../../src/theme";
+import { colors } from "../../src/tokens";
 
 export default function GroupInviteScreen() {
   const router = useRouter();
-  const { conversationId: id } = useLocalSearchParams<{ conversationId: string }>();
+  const { conversationId: id } = useLocalSearchParams<{
+    conversationId: string;
+  }>();
   const status = useFriendsStore(state => state.status);
   const friends = useFriendsStore(state => state.friends);
   const assistantId = useAiStore(state => state.assistantId);
@@ -36,7 +39,20 @@ export default function GroupInviteScreen() {
   useEffect(load, [load]);
 
   const candidates: PickItem[] = memberIds
-    ? [...(assistantId && !memberIds.includes(assistantId) ? [{ id: assistantId, displayName: "AI 助手", username: "", avatarUrl: null }] : []), ...friends.filter(f => !memberIds.includes(f.id))]
+    ? [
+        ...(assistantId && !memberIds.includes(assistantId)
+          ? [
+              {
+                id: assistantId,
+                displayName: "AI 助手",
+                username: "",
+                avatarUrl: null,
+                bot: true,
+              },
+            ]
+          : []),
+        ...friends.filter(f => !memberIds.includes(f.id)),
+      ]
     : [];
 
   function toggle(personId: string) {
@@ -56,68 +72,51 @@ export default function GroupInviteScreen() {
     }
   }
 
+  const header = (
+    <Text className={`px-4 pb-1.5 pt-4 text-caption ${error ? "text-danger" : picked.length ? "text-success" : "text-subtle"}`} accessibilityRole={error ? "alert" : undefined}>
+      {error || (picked.length ? `将邀请 ${picked.length} 位好友` : "选择要邀请的好友")}
+    </Text>
+  );
+
   function body() {
     if (loadError)
       return (
-        <View style={styles.center}>
-          <Text style={styles.error}>{loadError}</Text>
-          <Pressable onPress={load} accessibilityRole="button" accessibilityLabel="重新加载">
-            <Text style={styles.link}>重新加载</Text>
-          </Pressable>
+        <View className="items-center gap-2 px-6 py-16">
+          <Text className="text-center text-secondary text-danger">{loadError}</Text>
+          <Button label="重新加载" className="mt-2 px-8" onPress={load} />
         </View>
       );
     if (!memberIds)
       return (
-        <View style={styles.center}>
-          <ActivityIndicator color={colors.primary} />
+        <View className="items-center py-16">
+          <ActivityIndicator color={colors.primary600} />
         </View>
       );
-    return <FriendPicker items={candidates} selected={picked} onToggle={toggle} loading={status !== "ready" && !friends.length} emptyText="好友都已在群里" />;
+    return <FriendPicker items={candidates} selected={picked} onToggle={toggle} loading={status !== "ready" && !friends.length} emptyText="好友都已在群里" header={header} />;
   }
 
   return (
-    <SafeAreaView style={styles.page}>
-      <View style={styles.header}>
-        <Pressable onPress={() => router.back()} hitSlop={12} accessibilityRole="button" accessibilityLabel="返回">
-          <Text style={styles.back}>‹</Text>
-        </Pressable>
-        <Text style={styles.title}>邀请好友入群</Text>
-      </View>
-      <KeyboardAvoidingView behavior="padding" style={styles.flex}>
-        {body()}
-        <View style={styles.footer}>
-          {error !== "" && (
-            <Text style={styles.error} accessibilityRole="alert">
-              {error}
-            </Text>
-          )}
-          <Pressable
-            style={[styles.submit, (!picked.length || submitting) && styles.submitDisabled]}
-            onPress={() => void submit()}
-            disabled={!picked.length || submitting}
-            accessibilityRole="button"
-            accessibilityLabel="邀请"
-            accessibilityState={{ disabled: !picked.length || submitting }}
-          >
-            {submitting ? <ActivityIndicator color="#ffffff" /> : <Text style={styles.submitText}>{picked.length ? `邀请（${picked.length} 人）` : "邀请"}</Text>}
+    <SafeAreaView className="flex-1 bg-canvas">
+      <KeyboardAvoidingView behavior="padding" className="flex-1">
+        <View className="h-[52px] flex-row items-center gap-1 bg-surface px-1">
+          <Pressable className="h-11 justify-center px-3" onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="取消">
+            <Text className="text-control text-muted">取消</Text>
           </Pressable>
+          <Text className="flex-1 text-center text-navTitle text-ink" accessibilityRole="header">
+            邀请好友进群
+          </Text>
+          <Button
+            compact
+            className="mr-2"
+            label={picked.length ? `邀请（${picked.length}）` : "邀请"}
+            accessibilityLabel="邀请"
+            loading={submitting}
+            disabled={!picked.length}
+            onPress={() => void submit()}
+          />
         </View>
+        {body()}
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
-
-const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: colors.background },
-  header: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.border },
-  back: { fontSize: 32, lineHeight: 32, color: colors.primary },
-  title: { flex: 1, fontSize: 17, fontWeight: "600", color: colors.text },
-  flex: { flex: 1 },
-  center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 8, padding: 24 },
-  error: { fontSize: 13, color: colors.danger },
-  link: { fontSize: 14, color: colors.primary },
-  footer: { borderTopWidth: 1, borderTopColor: colors.border, padding: 16, gap: 8 },
-  submit: { alignItems: "center", borderRadius: 8, backgroundColor: colors.primary, paddingVertical: 12 },
-  submitDisabled: { opacity: 0.4 },
-  submitText: { fontSize: 15, fontWeight: "600", color: "#ffffff" },
-});

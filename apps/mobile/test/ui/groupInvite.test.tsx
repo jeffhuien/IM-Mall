@@ -100,7 +100,7 @@ describe("邀请", () => {
 
     await fireEvent.press(screen.getByRole("checkbox", { name: "Bob" }));
     await fireEvent.press(screen.getByRole("checkbox", { name: "Carol" }));
-    expect(screen.getByText("邀请（2 人）")).toBeTruthy();
+    expect(screen.getByText("邀请（2）")).toBeTruthy();
     await fireEvent.press(inviteButton());
 
     await waitFor(() => expect(mockBack).toHaveBeenCalled());

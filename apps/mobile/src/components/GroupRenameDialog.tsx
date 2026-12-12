@@ -1,10 +1,12 @@
-// 修改群名弹窗，对应 apps/web/src/components/GroupRenameDialog.vue：群主、管理员可用。
+// 修改群名面板（底部弹出），对应 apps/web/src/components/GroupRenameDialog.vue：群主、管理员可用。
 import { useState } from "react";
-import { Modal, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { KeyboardAvoidingView, Modal, Pressable, Text, TextInput, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { describeError } from "../errors";
 import { GROUP_TITLE_MAX, titleLength } from "../group";
 import { useConversationsStore } from "../stores/conversations";
-import { colors } from "../theme";
+import { colors } from "../tokens";
+import { Button } from "./ui/Button";
 
 export function GroupRenameDialog({ conversationId, title, onClose }: { conversationId: string; title: string; onClose: () => void }) {
   const [value, setValue] = useState(title);
@@ -28,39 +30,38 @@ export function GroupRenameDialog({ conversationId, title, onClose }: { conversa
   }
 
   return (
-    <Modal visible transparent animationType="fade" onRequestClose={onClose}>
-      <View style={styles.backdrop}>
-        <View style={styles.dialog}>
-          <Text style={styles.heading}>修改群名</Text>
-          <TextInput style={styles.input} value={value} onChangeText={setValue} placeholder="群名称" placeholderTextColor={colors.muted} accessibilityLabel="群名称" autoFocus />
-          <Text style={[styles.count, length > GROUP_TITLE_MAX && styles.danger]}>{`${length} / ${GROUP_TITLE_MAX}`}</Text>
-          {error !== "" && (
-            <Text style={styles.danger} accessibilityRole="alert">
-              {error}
-            </Text>
-          )}
-          <View style={styles.buttons}>
-            <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="取消">
-              <Text style={styles.action}>取消</Text>
-            </Pressable>
-            <Pressable onPress={() => void submit()} disabled={!canSubmit} accessibilityRole="button" accessibilityLabel="保存" accessibilityState={{ disabled: !canSubmit }}>
-              <Text style={[styles.action, !canSubmit && styles.disabled]}>保存</Text>
-            </Pressable>
+    <Modal visible transparent animationType="slide" onRequestClose={onClose}>
+      <KeyboardAvoidingView behavior="padding" className="flex-1 justify-end bg-mask">
+        <Pressable className="flex-1" onPress={onClose} accessibilityLabel="关闭" />
+        <SafeAreaView edges={["bottom"]} className="rounded-t-sheet bg-surface">
+          <View className="px-4 pb-4" accessibilityViewIsModal>
+            <View className="h-14 flex-row items-center justify-between">
+              <Pressable className="-ml-2 h-11 justify-center px-2" onPress={onClose} disabled={saving} accessibilityRole="button" accessibilityLabel="取消">
+                <Text className="text-control text-muted">取消</Text>
+              </Pressable>
+              <Text className="text-navTitle text-ink" accessibilityRole="header">
+                修改群名
+              </Text>
+              <Button compact label="保存" loading={saving} disabled={!canSubmit} onPress={() => void submit()} />
+            </View>
+            <TextInput
+              className="h-12 rounded-control border border-field px-3 text-control text-ink focus:border-primary600"
+              value={value}
+              onChangeText={setValue}
+              placeholder="群名称"
+              placeholderTextColor={colors.placeholder}
+              accessibilityLabel="群名称"
+              autoFocus
+            />
+            <Text className={`mt-1 text-right text-meta ${length > GROUP_TITLE_MAX ? "text-danger" : "text-subtle"}`}>{`${length} / ${GROUP_TITLE_MAX}`}</Text>
+            {error !== "" && (
+              <Text className="mt-1 text-meta text-danger" accessibilityRole="alert">
+                {error}
+              </Text>
+            )}
           </View>
-        </View>
-      </View>
+        </SafeAreaView>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
-
-const styles = StyleSheet.create({
-  backdrop: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(15,23,42,0.4)" },
-  dialog: { width: 300, borderRadius: 12, backgroundColor: colors.background, padding: 20, gap: 12 },
-  heading: { fontSize: 17, fontWeight: "600", color: colors.text },
-  input: { borderRadius: 8, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 12, paddingVertical: 8, fontSize: 15, color: colors.text },
-  count: { textAlign: "right", fontSize: 12, color: colors.muted },
-  danger: { fontSize: 13, color: colors.danger },
-  buttons: { flexDirection: "row", justifyContent: "flex-end", gap: 24 },
-  action: { fontSize: 15, color: colors.primary },
-  disabled: { opacity: 0.4 },
-});
