@@ -9,7 +9,8 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { type ChatRow, buildChatRows } from "../../src/chatRows";
 import { AddFriendDialog } from "../../src/components/AddFriendDialog";
 import { AiStreamingBubble } from "../../src/components/AiStreaming";
-import { ConfirmDialog, type MenuItem, MessageMenu } from "../../src/components/Dialogs";
+import { ActionSheet, type MenuItem } from "../../src/components/ui/ActionSheet";
+import { ConfirmDialog } from "../../src/components/ui/ConfirmDialog";
 import { MessageRow } from "../../src/components/MessageRow";
 import { MAX_LENGTH, canRecall, messageLength, titleOf } from "../../src/conversation";
 import { describeError } from "../../src/errors";
@@ -450,7 +451,7 @@ export default function ChatScreen() {
         </View>
       )}
       {reAdding && reAddTarget && <AddFriendDialog target={reAddTarget} onClose={() => setReAdding(false)} onSent={request => onReAddSent(request.status === "accepted")} />}
-      {menuFor && <MessageMenu items={menuItems(menuFor)} onClose={() => setMenuFor(null)} />}
+      {menuFor && <ActionSheet items={menuItems(menuFor)} onClose={() => setMenuFor(null)} />}
       {recallFor && <ConfirmDialog message="确定撤回这条消息吗？" confirmLabel="确认撤回" onConfirm={() => recall(recallFor)} onCancel={() => setRecallFor(null)} />}
       <KeyboardAvoidingView behavior="padding" style={styles.flex}>
         {body()}

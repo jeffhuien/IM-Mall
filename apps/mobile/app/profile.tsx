@@ -6,8 +6,8 @@ import { useState } from "react";
 import { Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { pickAvatar, uploadAvatar } from "../src/avatar";
-import { Avatar } from "../src/components/Avatar";
-import { MessageMenu } from "../src/components/Dialogs";
+import { Avatar } from "../src/components/ui/Avatar";
+import { ActionSheet } from "../src/components/ui/ActionSheet";
 import { describeError } from "../src/errors";
 import { useAuthStore } from "../src/stores/auth";
 import { colors } from "../src/theme";
@@ -155,7 +155,7 @@ export default function ProfileScreen() {
         </Pressable>
       </ScrollView>
       {choosing && (
-        <MessageMenu
+        <ActionSheet
           items={[
             { label: "从相册选择", onPress: () => void choose("library") },
             { label: "拍照", onPress: () => void choose("camera") },

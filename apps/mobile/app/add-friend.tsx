@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { AddFriendDialog } from "../src/components/AddFriendDialog";
-import { Avatar } from "../src/components/Avatar";
+import { Avatar } from "../src/components/ui/Avatar";
 import { describeError, describeFriendError, isConflict } from "../src/errors";
 import { type RelationView, relationOf } from "../src/friendRequests";
 import { useAuthStore } from "../src/stores/auth";
