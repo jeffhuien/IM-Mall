@@ -14,9 +14,16 @@ function paletteOf(name: string) {
 /**
  * 头像：有图片显示图片，没有时显示名字首字（浅底深字，颜色按名字固定）。
  * group 是群聊头像：主色底 + 群图标，圆角方形（会话接口不返回群成员，不做拼图）。
+ * bot 是 AI 助手头像：主色底 + 星光图标，圆形。
  */
-export function Avatar({ name, url, size = 40, group = false }: { name: string; url: string | null; size?: number; group?: boolean }) {
+export function Avatar({ name, url, size = 40, group = false, bot = false }: { name: string; url: string | null; size?: number; group?: boolean; bot?: boolean }) {
   const box = { width: size, height: size, borderRadius: group ? size * 0.27 : size / 2 };
+  if (bot)
+    return (
+      <View className="items-center justify-center bg-primary600" style={box} accessibilityLabel={`${name}的头像`}>
+        <Icon name="sparkle" size={size * 0.46} color={colors.surface} />
+      </View>
+    );
   if (group)
     return (
       <View className="items-center justify-center bg-primary600" style={box} accessibilityLabel={`${name}的头像`}>
