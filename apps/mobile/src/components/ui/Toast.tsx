@@ -19,7 +19,7 @@ export function useToast() {
 export function Toast({ text }: { text: string }) {
   if (!text) return null;
   return (
-    <View className="absolute inset-x-0 top-[42%] items-center px-10" pointerEvents="none" accessibilityRole="alert">
+    <View className="pointer-events-none absolute inset-x-0 top-[42%] items-center px-10" accessibilityRole="alert">
       <View className="rounded-md bg-toastBg px-4 py-2.5">
         <Text className="text-center text-secondary text-white">{text}</Text>
       </View>

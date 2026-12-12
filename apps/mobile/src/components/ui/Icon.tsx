@@ -1,5 +1,6 @@
 // 线性图标：24 × 24 网格的描边图标，路径取自 ui-design/mobile/chat.html 的 ICONS。
 // 用到新图标时从原型的 ICONS 里复制进来，名字保持一致。
+import { View } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import { colors } from "../../tokens";
 
@@ -33,21 +34,13 @@ type IconProps = {
 /** 装饰性图标，对读屏隐藏；只有图标的按钮要在外层按钮上写 accessibilityLabel。 */
 export function Icon({ name, size = 24, color = colors.text2, strokeWidth = 1.8, fill = false }: IconProps) {
   return (
-    <Svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill={fill ? color : "none"}
-      stroke={color}
-      strokeWidth={strokeWidth}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-    >
-      {ICONS[name].map(d => (
-        <Path key={d} d={d} />
-      ))}
-    </Svg>
+    // 读屏隐藏写在外层 View 上：react-native-svg 在浏览器里会把 importantForAccessibility 原样写进 DOM，React 报错。
+    <View aria-hidden>
+      <Svg width={size} height={size} viewBox="0 0 24 24" fill={fill ? color : "none"} stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">
+        {ICONS[name].map(d => (
+          <Path key={d} d={d} />
+        ))}
+      </Svg>
+    </View>
   );
 }
