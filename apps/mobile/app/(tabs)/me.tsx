@@ -2,10 +2,13 @@ import { useRouter } from "expo-router";
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Avatar } from "../../src/components/Avatar";
-import { ConfirmDialog } from "../../src/components/Dialogs";
+import { Avatar } from "../../src/components/ui/Avatar";
+import { Badge } from "../../src/components/ui/Badge";
+import { ConfirmDialog } from "../../src/components/ui/ConfirmDialog";
+import { Icon } from "../../src/components/ui/Icon";
 import { useAuthStore } from "../../src/stores/auth";
 import { useNotificationsStore } from "../../src/stores/notifications";
+import { colors } from "../../src/tokens";
 
 const ENTRY = "h-[52px] flex-row items-center gap-2 rounded-control border border-line px-4";
 
@@ -38,18 +41,18 @@ export default function MeTab() {
         <View className="gap-3">
           <Pressable className={ENTRY} onPress={() => router.push("/profile")} accessibilityRole="button" accessibilityLabel="个人资料">
             <Text className="flex-1 text-body text-ink">个人资料</Text>
-            <Text className="text-xl text-subtle">›</Text>
+            <Icon name="chevron" size={16} color={colors.placeholder} />
           </Pressable>
           {notificationsEnabled && (
             <Pressable className={ENTRY} onPress={() => router.push("/notifications")} accessibilityRole="button" accessibilityLabel={unread > 0 ? `通知，${unread} 条未读` : "通知"}>
               <Text className="flex-1 text-body text-ink">通知</Text>
-              {unread > 0 && <Text className="min-w-5 overflow-hidden rounded-full bg-danger px-1.5 py-0.5 text-center text-meta text-white">{unread > 99 ? "99+" : unread}</Text>}
-              <Text className="text-xl text-subtle">›</Text>
+              <Badge count={unread} />
+              <Icon name="chevron" size={16} color={colors.placeholder} />
             </Pressable>
           )}
           <Pressable className={ENTRY} onPress={() => router.push("/mall")} accessibilityRole="button" accessibilityLabel="商城">
             <Text className="flex-1 text-body text-ink">商城</Text>
-            <Text className="text-xl text-subtle">›</Text>
+            <Icon name="chevron" size={16} color={colors.placeholder} />
           </Pressable>
         </View>
         <Pressable

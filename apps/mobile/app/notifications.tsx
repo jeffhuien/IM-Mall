@@ -4,7 +4,7 @@ import { useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Avatar } from "../src/components/Avatar";
+import { Avatar } from "../src/components/ui/Avatar";
 import { formatListTime } from "../src/conversation";
 import { describeError } from "../src/errors";
 import { notificationText } from "../src/notifications";

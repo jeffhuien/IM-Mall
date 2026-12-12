@@ -3,7 +3,7 @@ import { useState } from "react";
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { matchesKeyword } from "../group";
 import { colors } from "../theme";
-import { Avatar } from "./Avatar";
+import { Avatar } from "./ui/Avatar";
 
 export type PickItem = { id: string; displayName: string; username: string; avatarUrl: string | null };
 

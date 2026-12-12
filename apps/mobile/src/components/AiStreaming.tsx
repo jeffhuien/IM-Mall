@@ -2,7 +2,7 @@
 import { StyleSheet, Text, View } from "react-native";
 import type { AiStreaming } from "../stores/ai";
 import { colors } from "../theme";
-import { Avatar } from "./Avatar";
+import { Avatar } from "./ui/Avatar";
 
 /** 群聊里和别人的消息一样显示头像与名字；私聊只显示气泡。 */
 export function AiStreamingBubble({ streaming, group }: { streaming: AiStreaming; group: boolean }) {

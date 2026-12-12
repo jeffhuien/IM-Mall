@@ -4,8 +4,8 @@ import { useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Avatar } from "../../src/components/Avatar";
-import { MessageMenu } from "../../src/components/Dialogs";
+import { Avatar } from "../../src/components/ui/Avatar";
+import { ActionSheet } from "../../src/components/ui/ActionSheet";
 import { formatListTime, summaryOf, titleOf } from "../../src/conversation";
 import { describeError } from "../../src/errors";
 import { useAiStore } from "../../src/stores/ai";
@@ -158,7 +158,7 @@ export default function MessagesTab() {
         </Pressable>
       </View>
       {plusOpen && (
-        <MessageMenu
+        <ActionSheet
           items={[
             {
               label: "发起群聊",

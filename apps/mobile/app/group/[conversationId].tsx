@@ -5,8 +5,9 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Avatar } from "../../src/components/Avatar";
-import { ConfirmDialog, MessageMenu } from "../../src/components/Dialogs";
+import { Avatar } from "../../src/components/ui/Avatar";
+import { ActionSheet } from "../../src/components/ui/ActionSheet";
+import { ConfirmDialog } from "../../src/components/ui/ConfirmDialog";
 import { GroupRenameDialog } from "../../src/components/GroupRenameDialog";
 import { titleOf } from "../../src/conversation";
 import { describeError } from "../../src/errors";
@@ -208,7 +209,7 @@ export default function GroupInfoScreen() {
         </Text>
       )}
       {menuMember && menuActions.length > 0 && (
-        <MessageMenu
+        <ActionSheet
           items={menuActions.map(action => ({ label: MEMBER_ACTIONS[action].label, danger: action === "remove", onPress: () => chooseMemberAction(menuMember, action) }))}
           onClose={() => setMenuId(null)}
         />

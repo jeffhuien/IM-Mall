@@ -8,7 +8,7 @@ import { formatFileSize } from "../attachments";
 import { describeError } from "../errors";
 import { canCopy, safeUrl, savedAtOf, typeLabel } from "../favorites";
 import { colors } from "../theme";
-import { ConfirmDialog } from "./Dialogs";
+import { ConfirmDialog } from "./ui/ConfirmDialog";
 import { ImageViewer } from "./FileMessage";
 
 /** 收藏页的结果提示。 */

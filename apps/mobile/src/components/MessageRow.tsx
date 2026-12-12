@@ -3,7 +3,7 @@ import type { Message } from "@im-mall/api-client";
 import type { ChatRow } from "../chatRows";
 import { colors } from "../theme";
 import { AiActionCard } from "./AiActionCard";
-import { Avatar } from "./Avatar";
+import { Avatar } from "./ui/Avatar";
 import { FileCard, ImageMessage } from "./FileMessage";
 
 type Props = {

@@ -19,7 +19,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, FlatList, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { formatFileSize } from "../../src/attachments";
-import { ConfirmDialog, type MenuItem, MessageMenu } from "../../src/components/Dialogs";
+import { ActionSheet, type MenuItem } from "../../src/components/ui/ActionSheet";
+import { ConfirmDialog } from "../../src/components/ui/ConfirmDialog";
 import { FavoriteDetail, type Notice, NoticeBanner, copyFavorite } from "../../src/components/FavoriteDetail";
 import { NoteDialog, type NoteDraft, TagDialog } from "../../src/components/FavoriteDialogs";
 import { describeError } from "../../src/errors";
@@ -490,7 +491,7 @@ export default function FavoritesTab() {
         </View>
       )}
       {content()}
-      {menuFor && <MessageMenu items={menuItems(menuFor)} onClose={() => setMenuFor(null)} />}
+      {menuFor && <ActionSheet items={menuItems(menuFor)} onClose={() => setMenuFor(null)} />}
       {deleting && (
         <ConfirmDialog
           message={picked ? `删除选中的 ${deleting.length} 项收藏？` : "删除这条收藏？删除后不可恢复，原消息不受影响。"}
