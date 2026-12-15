@@ -10,7 +10,10 @@
 //   ANDROID_KEY_ALIAS         密钥别名
 //   ANDROID_KEY_PASSWORD      密钥密码
 // 都没设置时用 debug 签名（只能试装，不能覆盖安装正式版本）。
-// 签名参数经 ORG_GRADLE_PROJECT_* 环境变量传给 Gradle，不出现在命令行参数里。
+//
+// 不经过 gradlew / gradlew.bat，直接用 java 启动 gradle-wrapper.jar（gradlew 做的也是这件事）：
+// gradlew 是 /bin/sh 脚本，Ubuntu 的 dash 会丢掉名字带点号的环境变量；Windows 的 .bat 又必须经 shell，参数要转义。
+// 直接启动 java 时 -P 参数原样传给 Gradle，两个平台一样。
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -33,7 +36,7 @@ if (!existsSync(androidDir)) {
 }
 
 const { ANDROID_KEYSTORE_FILE, ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD } = process.env;
-const env = { ...process.env };
+const signingArgs = [];
 let tempDir;
 
 if (ANDROID_KEYSTORE_FILE || ANDROID_KEYSTORE_BASE64) {
@@ -55,20 +58,22 @@ if (ANDROID_KEYSTORE_FILE || ANDROID_KEYSTORE_BASE64) {
     storeFile = path.join(tempDir, "release.keystore");
     writeFileSync(storeFile, Buffer.from(ANDROID_KEYSTORE_BASE64, "base64"), { mode: 0o600 });
   }
-  Object.assign(env, {
-    "ORG_GRADLE_PROJECT_android.injected.signing.store.file": storeFile,
-    "ORG_GRADLE_PROJECT_android.injected.signing.store.password": ANDROID_KEYSTORE_PASSWORD,
-    "ORG_GRADLE_PROJECT_android.injected.signing.key.alias": ANDROID_KEY_ALIAS,
-    "ORG_GRADLE_PROJECT_android.injected.signing.key.password": ANDROID_KEY_PASSWORD,
-  });
+  signingArgs.push(
+    `-Pandroid.injected.signing.store.file=${storeFile}`,
+    `-Pandroid.injected.signing.store.password=${ANDROID_KEYSTORE_PASSWORD}`,
+    `-Pandroid.injected.signing.key.alias=${ANDROID_KEY_ALIAS}`,
+    `-Pandroid.injected.signing.key.password=${ANDROID_KEY_PASSWORD}`,
+  );
   console.log(`正式签名：${ANDROID_KEYSTORE_FILE ? storeFile : "ANDROID_KEYSTORE_BASE64"}`);
 } else {
   console.warn("没有设置 ANDROID_KEYSTORE_FILE / ANDROID_KEYSTORE_BASE64，使用 debug 签名：只能试装，不能覆盖安装正式版本。");
 }
 
-// Windows 上 .bat 必须经 shell 执行；传给 shell 的只有任务名和用户自己给的 Gradle 参数。
-const isWindows = process.platform === "win32";
-const result = spawnSync(isWindows ? "gradlew.bat" : "./gradlew", [TASKS[kind], ...gradleArgs], { cwd: androidDir, env, stdio: "inherit", shell: isWindows });
+// 与 gradlew 相同的启动方式：JAVA_HOME 下的 java（没设置时用 PATH 里的 java）运行 gradle-wrapper.jar。
+const java = process.env.JAVA_HOME ? path.join(process.env.JAVA_HOME, "bin", process.platform === "win32" ? "java.exe" : "java") : "java";
+const wrapperJar = path.join(androidDir, "gradle", "wrapper", "gradle-wrapper.jar");
+const javaArgs = ["-Xmx64m", "-Xms64m", "-Dorg.gradle.appname=gradlew", "-jar", wrapperJar, TASKS[kind], ...signingArgs, ...gradleArgs];
+const result = spawnSync(java, javaArgs, { cwd: androidDir, stdio: "inherit" });
 if (tempDir) rmSync(tempDir, { recursive: true, force: true });
 
 if (result.error) {
