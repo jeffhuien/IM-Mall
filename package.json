@@ -13,6 +13,7 @@
     "dev:mobile": "pnpm --filter @im-mall/mobile dev",
     "build:web": "pnpm --filter @im-mall/web build",
     "build:desktop": "pnpm --filter @im-mall/desktop build",
+    "build:android": "pnpm --filter @im-mall/mobile android:apk",
     "dist:desktop:win": "pnpm --filter @im-mall/desktop dist:win",
     "dist:desktop:mac": "pnpm --filter @im-mall/desktop dist:mac",
     "dist:desktop:linux": "pnpm --filter @im-mall/desktop dist:linux",

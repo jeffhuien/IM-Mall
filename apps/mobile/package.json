@@ -7,6 +7,10 @@
   "scripts": {
     "dev": "expo start",
     "web": "EXPO_PUBLIC_API_URL=http://127.0.0.1:8000 expo start --web",
+    "android:prebuild": "expo prebuild -p android --no-install",
+    "android:prebuild:clean": "expo prebuild -p android --no-install --clean",
+    "android:apk": "pnpm android:prebuild && node scripts/android-build.mjs apk",
+    "android:aab": "pnpm android:prebuild && node scripts/android-build.mjs aab",
     "lint": "oxlint app src test",
     "typecheck": "tsc",
     "test": "vitest run && jest",
