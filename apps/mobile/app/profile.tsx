@@ -1,16 +1,20 @@
-// 个人资料页，对应 apps/web/src/pages/profile.vue 的“个人资料”分区：头像和昵称先在本页修改，点“保存”后一次提交。
-import type { ProfileInput } from "@im-mall/api-client";
+// 个人资料页，对应 apps/web/src/pages/profile.vue 的“个人资料”分区。原型：ui-design/mobile/me.html 的个人资料。
+// 换头像、删头像选好就保存；昵称在底部面板里改，点“保存”提交。
 import * as Clipboard from "expo-clipboard";
-import { useRouter } from "expo-router";
 import { useState } from "react";
-import { Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Linking, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { pickAvatar, uploadAvatar } from "../src/avatar";
-import { Avatar } from "../src/components/ui/Avatar";
 import { ActionSheet } from "../src/components/ui/ActionSheet";
+import { Avatar } from "../src/components/ui/Avatar";
+import { BottomSheet } from "../src/components/ui/BottomSheet";
+import { Button } from "../src/components/ui/Button";
+import { Icon } from "../src/components/ui/Icon";
+import { PushHeader } from "../src/components/ui/PushHeader";
+import { Toast, useToast } from "../src/components/ui/Toast";
 import { describeError } from "../src/errors";
 import { useAuthStore } from "../src/stores/auth";
-import { colors } from "../src/theme";
+import { colors } from "../src/tokens";
 
 const NICKNAME_MAX = 32;
 
@@ -21,49 +25,63 @@ function maskEmail(email: string | null): string {
   return (name.length <= 2 ? name.charAt(0) + "***" : name.charAt(0) + "***" + name.charAt(name.length - 1)) + "@" + domain;
 }
 
+const ROW = "min-h-[54px] flex-row items-center gap-3 px-4";
+
 export default function ProfileScreen() {
-  const router = useRouter();
   const user = useAuthStore(state => state.user);
-  const [nickname, setNickname] = useState(user?.displayName ?? "");
-  /** 还没保存的头像：undefined 没改，null 移除，字符串是新选的本地图片。 */
-  const [avatar, setAvatar] = useState<string | null | undefined>(undefined);
-  const [choosing, setChoosing] = useState(false);
+  const toast = useToast();
+  const [sheet, setSheet] = useState<"avatar" | "name" | null>(null);
+  const [uploading, setUploading] = useState(false);
   const [cameraDenied, setCameraDenied] = useState(false);
+  const [nameDraft, setNameDraft] = useState("");
+  const [nameError, setNameError] = useState("");
   const [saving, setSaving] = useState(false);
-  const [notice, setNotice] = useState<{ text: string; error: boolean } | null>(null);
 
   if (!user) return null;
 
-  const shownAvatar = avatar === undefined ? user.avatarUrl : avatar;
   // 与服务端的规则一致：去除首尾空白后按码点计（表情符号算 1 个）。
-  const name = nickname.trim();
+  const name = nameDraft.trim();
   const length = [...name].length;
-  const dirty = name !== user.displayName || avatar !== undefined;
-  const canSave = dirty && length >= 1 && length <= NICKNAME_MAX && !saving;
+  const canSave = length >= 1 && length <= NICKNAME_MAX && name !== user.displayName && !saving;
 
-  async function choose(source: "library" | "camera") {
-    setChoosing(false);
-    setNotice(null);
-    const picked = await pickAvatar(source);
-    setCameraDenied(picked.permissionDenied);
-    if (picked.error) setNotice({ text: picked.error, error: true });
-    if (picked.uri) setAvatar(picked.uri);
+  /** 换头像、删头像：成功或失败都用轻提示告诉用户。 */
+  async function changeAvatar(task: () => Promise<string | null>, done: string) {
+    setUploading(true);
+    try {
+      await useAuthStore.getState().updateProfile({ avatarFileId: await task() });
+      toast.show(done);
+    } catch (e) {
+      toast.show(describeError(e));
+    } finally {
+      setUploading(false);
+    }
   }
 
-  async function save() {
-    if (!user || !canSave) return;
+  async function choose(source: "library" | "camera") {
+    setSheet(null);
+    const picked = await pickAvatar(source);
+    setCameraDenied(picked.permissionDenied);
+    if (picked.error) toast.show(picked.error);
+    const uri = picked.uri;
+    if (uri) await changeAvatar(() => uploadAvatar(uri), "头像已更新");
+  }
+
+  function openName() {
+    setNameDraft(user?.displayName ?? "");
+    setNameError("");
+    setSheet("name");
+  }
+
+  async function saveName() {
+    if (!canSave) return;
     setSaving(true);
-    setNotice(null);
+    setNameError("");
     try {
-      const input: ProfileInput = {};
-      if (name !== user.displayName) input.displayName = name;
-      if (avatar !== undefined) input.avatarFileId = avatar === null ? null : await uploadAvatar(avatar);
-      await useAuthStore.getState().updateProfile(input);
-      setNickname(name);
-      setAvatar(undefined);
-      setNotice({ text: "个人资料已保存", error: false });
+      await useAuthStore.getState().updateProfile({ displayName: name });
+      setSheet(null);
+      toast.show("昵称已保存");
     } catch (e) {
-      setNotice({ text: describeError(e), error: true });
+      setNameError(describeError(e));
     } finally {
       setSaving(false);
     }
@@ -72,122 +90,117 @@ export default function ProfileScreen() {
   async function copyUsername(username: string) {
     try {
       await Clipboard.setStringAsync(username);
-      setNotice({ text: "已复制", error: false });
+      toast.show("已复制用户名");
     } catch {
-      setNotice({ text: "复制失败", error: true });
+      toast.show("复制失败");
     }
   }
 
   return (
-    <SafeAreaView style={styles.page}>
-      <View style={styles.header}>
-        <Pressable onPress={() => router.back()} hitSlop={12} accessibilityRole="button" accessibilityLabel="返回">
-          <Text style={styles.back}>‹</Text>
-        </Pressable>
-        <Text style={styles.title}>个人资料</Text>
-      </View>
-      {notice && (
-        <Text style={[styles.notice, !notice.error && styles.noticeOk]} accessibilityRole="alert">
-          {notice.text}
-        </Text>
-      )}
-      <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
-        <View style={styles.avatarBlock}>
-          <Avatar name={user.displayName} url={shownAvatar} size={96} />
-          <View style={styles.avatarActions}>
-            <Pressable onPress={() => setChoosing(true)} disabled={saving} accessibilityRole="button" accessibilityLabel={shownAvatar ? "更换头像" : "上传头像"}>
-              <Text style={styles.link}>{shownAvatar ? "更换头像" : "上传头像"}</Text>
-            </Pressable>
-            {shownAvatar && (
-              <Pressable onPress={() => setAvatar(user.avatarUrl ? null : undefined)} disabled={saving} accessibilityRole="button" accessibilityLabel="移除">
-                <Text style={[styles.link, styles.danger]}>移除</Text>
-              </Pressable>
+    <SafeAreaView className="flex-1 bg-canvas">
+      <PushHeader title="个人资料" />
+      <ScrollView contentContainerClassName="pb-6" keyboardShouldPersistTaps="handled">
+        <View className="items-center bg-surface pb-6 pt-4">
+          <Pressable onPress={() => setSheet("avatar")} disabled={uploading} accessibilityRole="button" accessibilityLabel="更换头像">
+            <Avatar name={user.displayName} url={user.avatarUrl} size={96} />
+            {uploading && (
+              <View className="absolute inset-0 items-center justify-center rounded-full bg-mask">
+                <ActivityIndicator color={colors.surface} accessibilityLabel="正在上传" />
+              </View>
             )}
-          </View>
+            <View className="absolute bottom-0 right-0 h-8 w-8 items-center justify-center rounded-full border-[3px] border-surface bg-ink">
+              <Icon name="camera" size={16} color={colors.surface} strokeWidth={2} />
+            </View>
+          </Pressable>
+          <Text className="mt-3 text-caption text-subtle">点击更换头像，支持 JPEG、PNG、WebP</Text>
           {cameraDenied && (
-            <View style={styles.avatarActions}>
-              <Text style={styles.hint}>没有相机权限，请在系统设置中开启后重试</Text>
-              <Pressable onPress={() => void Linking.openSettings()} accessibilityRole="button" accessibilityLabel="去系统设置">
-                <Text style={styles.link}>去设置</Text>
+            <View className="mt-2 flex-row items-center gap-3 px-4">
+              <Text className="flex-1 text-caption text-danger">没有相机权限，请在系统设置中开启后重试</Text>
+              <Pressable className="h-11 justify-center" onPress={() => void Linking.openSettings()} accessibilityRole="button" accessibilityLabel="去系统设置">
+                <Text className="text-secondary font-semibold text-primary700">去设置</Text>
               </Pressable>
             </View>
           )}
         </View>
 
-        <View style={styles.field}>
-          <Text style={styles.label}>昵称</Text>
-          <TextInput
-            style={styles.input}
-            value={nickname}
-            onChangeText={setNickname}
-            editable={!saving}
-            placeholder="1–32 个字符，可以与他人重名"
-            placeholderTextColor={colors.muted}
-            accessibilityLabel="昵称"
-          />
-          <View style={styles.inputFoot}>
-            <Text style={styles.error}>{length === 0 ? "请输入昵称" : ""}</Text>
-            <Text style={[styles.hint, length > NICKNAME_MAX && styles.danger]}>{`${length} / ${NICKNAME_MAX}`}</Text>
+        <View className="mt-2.5 bg-surface">
+          <Pressable className={`${ROW} active:bg-fill`} onPress={openName} accessibilityRole="button" accessibilityLabel="修改昵称">
+            <Text className="w-[72px] text-body text-ink">昵称</Text>
+            <Text className="flex-1 text-right text-control text-muted" numberOfLines={1}>
+              {user.displayName}
+            </Text>
+            <Icon name="chevron" color={colors.placeholder} />
+          </Pressable>
+          <View className="ml-4 h-px bg-divider" />
+          <Pressable className={`${ROW} active:bg-fill`} onPress={() => void copyUsername(user.username)} accessibilityRole="button" accessibilityLabel="复制用户名">
+            <Text className="w-[72px] text-body text-ink">用户名</Text>
+            <Text className="flex-1 text-right text-control text-muted" numberOfLines={1}>
+              {user.username}
+            </Text>
+            <Icon name="copy" size={18} color={colors.placeholder} />
+          </Pressable>
+          <View className="ml-4 h-px bg-divider" />
+          <View className={ROW}>
+            <Text className="w-[72px] text-body text-ink">邮箱</Text>
+            <Text className="flex-1 text-right text-control text-muted" numberOfLines={1}>
+              {maskEmail(user.email)}
+            </Text>
           </View>
         </View>
-
-        <View style={styles.row}>
-          <Text style={styles.label}>用户名</Text>
-          <Text style={styles.value}>{user.username}</Text>
-          <Pressable onPress={() => void copyUsername(user.username)} hitSlop={8} accessibilityRole="button" accessibilityLabel="复制用户名">
-            <Text style={styles.link}>复制</Text>
-          </Pressable>
-        </View>
-        <View style={styles.row}>
-          <Text style={styles.label}>邮箱</Text>
-          <Text style={styles.value}>{maskEmail(user.email)}</Text>
-        </View>
-
-        <Pressable
-          style={[styles.save, !canSave && styles.disabled]}
-          onPress={() => void save()}
-          disabled={!canSave}
-          accessibilityRole="button"
-          accessibilityLabel="保存"
-          accessibilityState={{ disabled: !canSave }}
-        >
-          <Text style={styles.saveText}>{saving ? "正在保存…" : "保存"}</Text>
-        </Pressable>
+        <Text className="px-4 pt-3 text-meta text-subtle">用户名和邮箱注册后不能在这里修改。昵称会同步到商城。</Text>
       </ScrollView>
-      {choosing && (
+
+      {sheet === "avatar" && (
         <ActionSheet
           items={[
-            { label: "从相册选择", onPress: () => void choose("library") },
             { label: "拍照", onPress: () => void choose("camera") },
+            { label: "从相册选择", onPress: () => void choose("library") },
+            ...(user.avatarUrl
+              ? [
+                  {
+                    label: "删除头像",
+                    danger: true,
+                    onPress: () => {
+                      setSheet(null);
+                      void changeAvatar(async () => null, "已删除头像");
+                    },
+                  },
+                ]
+              : []),
           ]}
-          onClose={() => setChoosing(false)}
+          onClose={() => setSheet(null)}
         />
       )}
+      {sheet === "name" && (
+        <BottomSheet onClose={() => setSheet(null)}>
+          <View className="h-14 flex-row items-center justify-between">
+            <Pressable className="-ml-2 h-11 justify-center px-2" onPress={() => setSheet(null)} disabled={saving} accessibilityRole="button" accessibilityLabel="取消">
+              <Text className="text-control text-muted">取消</Text>
+            </Pressable>
+            <Text className="text-navTitle text-ink" accessibilityRole="header">
+              修改昵称
+            </Text>
+            <Button compact label="保存" loading={saving} disabled={!canSave} onPress={() => void saveName()} />
+          </View>
+          <TextInput
+            className="h-12 rounded-control border border-field px-3 text-control text-ink focus:border-primary600"
+            value={nameDraft}
+            onChangeText={setNameDraft}
+            editable={!saving}
+            placeholder="好友和群成员看到的名字"
+            placeholderTextColor={colors.placeholder}
+            accessibilityLabel="昵称"
+            autoFocus
+          />
+          <View className="mt-1 flex-row justify-between">
+            <Text className="text-meta text-danger" accessibilityRole={nameError || length === 0 ? "alert" : undefined}>
+              {nameError || (length === 0 ? "请输入昵称" : "")}
+            </Text>
+            <Text className={`text-meta ${length > NICKNAME_MAX ? "text-danger" : "text-subtle"}`}>{`${length} / ${NICKNAME_MAX}`}</Text>
+          </View>
+        </BottomSheet>
+      )}
+      <Toast text={toast.text} />
     </SafeAreaView>
   );
 }
-
-const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: colors.background },
-  header: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.border },
-  back: { fontSize: 32, lineHeight: 32, color: colors.primary },
-  title: { flex: 1, fontSize: 17, fontWeight: "600", color: colors.text },
-  notice: { fontSize: 13, color: colors.danger, backgroundColor: colors.dangerLight, paddingHorizontal: 16, paddingVertical: 8 },
-  noticeOk: { color: colors.success, backgroundColor: colors.background },
-  body: { padding: 24, gap: 20 },
-  avatarBlock: { alignItems: "center", gap: 12 },
-  avatarActions: { flexDirection: "row", alignItems: "center", gap: 24 },
-  link: { fontSize: 15, color: colors.primary },
-  danger: { color: colors.danger },
-  field: { gap: 6 },
-  label: { width: 56, fontSize: 14, color: colors.muted },
-  input: { borderRadius: 8, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 12, paddingVertical: 10, fontSize: 16, color: colors.text },
-  inputFoot: { flexDirection: "row", justifyContent: "space-between" },
-  error: { fontSize: 12, color: colors.danger },
-  hint: { fontSize: 12, color: colors.muted },
-  row: { flexDirection: "row", alignItems: "center", gap: 12 },
-  value: { flex: 1, fontSize: 16, color: colors.text },
-  save: { alignItems: "center", backgroundColor: colors.primary, borderRadius: 8, paddingVertical: 12 },
-  saveText: { color: "#ffffff", fontSize: 16, fontWeight: "600" },
-  disabled: { opacity: 0.6 },
-});

@@ -1,7 +1,6 @@
 // 主题 token（ui-design/mobile/样式规范.md 第 10 节），改数值时两边一起改。
 // 样式写 className，tailwind.config.js 读本文件；只能传 JS 值的地方（图标色、占位文字色等）直接引入。
 // tailwind.config.js 在 Node 里加载本文件，所以这里不要 import 其他模块。
-// src/theme.ts 是旧页面在用的配色，页面都改完后删除。
 
 export const colors = {
   primary50: "#EFF6FF",
