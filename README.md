@@ -171,7 +171,28 @@ infra/local/mysql-init/    容器首次初始化时执行的 SQL（创建测试�
 
 4. 检查：`pnpm check`（含 `@im-mall/mobile` 的 oxlint、tsc、vitest；移动端没有 `build`，`ci.yml` 不构建 APK）、`pnpm fmt:check`。
 
-5. 发布 APK：推送 `mobile-vX.Y.Z` tag（与部署用的 `v*`、桌面端的 `desktop-v*` 分开），[mobile-release.yml](.github/workflows/mobile-release.yml) 在 GitHub Actions 上分别构建两个包，都成功后创建 GitHub Release：
+5. 本地构建 APK（不经过 GitHub Actions；需要 JDK 17 与 Android SDK，做法和签名与 mobile-release.yml 相同）：
+
+   ~~~bash
+   pnpm build:android                # 仓库根目录；等同于 apps/mobile 里的 pnpm android:apk
+   cd apps/mobile
+   pnpm android:apk                  # prebuild 后构建 release APK；Gradle 参数接在后面，如 pnpm android:apk --max-workers=4
+   pnpm android:aab                  # release AAB（上架 Google Play 用）
+   pnpm android:prebuild:clean       # 改了 app.config.ts 的插件或原生依赖后，重新生成 android/
+   ~~~
+
+   正式签名读下面 4 个环境变量（与第 7 步的 secrets 同名，是同一个 keystore）；都没设置时用 debug 签名，只能试装：
+
+   | 环境变量 | 内容 |
+   |---|---|
+   | `ANDROID_KEYSTORE_FILE` | keystore 文件路径；也可以改设 `ANDROID_KEYSTORE_BASE64`（文件的 base64，与 CI secret 相同），换机器时只要设环境变量 |
+   | `ANDROID_KEYSTORE_PASSWORD` | keystore 密码 |
+   | `ANDROID_KEY_ALIAS` | 密钥别名 |
+   | `ANDROID_KEY_PASSWORD` | 密钥密码 |
+
+   值用 `eas credentials -p android` 查看（第 7 步）。写进 shell 启动文件或系统环境变量，不要放进仓库（`*.jks` 已被 git 忽略）。直接执行 `./gradlew assembleRelease` 不读这些变量，打出来的是 debug 签名。
+
+6. 发布 APK：推送 `mobile-vX.Y.Z` tag（与部署用的 `v*`、桌面端的 `desktop-v*` 分开），[mobile-release.yml](.github/workflows/mobile-release.yml) 在 GitHub Actions 上分别构建两个包，都成功后创建 GitHub Release：
 
    ~~~bash
    git tag mobile-v0.1.0 && git push origin mobile-v0.1.0     # X.Y.Z 必须等于 app.config.ts 的 version，否则构建失败
@@ -189,7 +210,7 @@ infra/local/mysql-init/    容器首次初始化时执行的 SQL（创建测试�
 
    发新版本：先改 `apps/mobile/app.config.ts` 的 `version`，并把 `android.versionCode` 加 1，合并到 main 后打 tag。真机验收按 [P7 真机验收清单](docs/PRD/P7-真机验收清单.md)。
 
-6. 签名密钥（第一次）：手机上要能覆盖安装，所有版本必须用同一个 keystore。用 EAS 已经生成并托管的那份，放进 environment `DEPLOY` 的 secrets（Settings → Environments → DEPLOY；工作流的构建 job 声明了这个 environment，放在别处读不到）：
+7. 签名密钥（第一次）：手机上要能覆盖安装，所有版本必须用同一个 keystore。用 EAS 已经生成并托管的那份，放进 environment `DEPLOY` 的 secrets（Settings → Environments → DEPLOY；工作流的构建 job 声明了这个 environment，放在别处读不到）：
 
    ~~~bash
    cd apps/mobile
@@ -202,7 +223,7 @@ infra/local/mysql-init/    容器首次初始化时执行的 SQL（创建测试�
 
    keystore 文件和密码不要提交进仓库。没有装过 EAS 构建的 APK 时也可以用 `keytool -genkeypair -v -keystore release.jks -keyalg RSA -keysize 2048 -validity 10000 -alias im-mall` 新建一份，但之后就不能再换。构建日志的“校验签名”一步会打印证书 SHA-256，可以和 `eas credentials` 显示的指纹核对。
 
-7. 备用：EAS 云端构建（需要 Expo 账号，免费档排队慢，只含 arm64-v8a）：`cd apps/mobile && eas build -p android --profile preview`，配置在 `apps/mobile/eas.json`。产物要手动改名后用 `gh release create ... --latest=false` 上传。
+8. 备用：EAS 云端构建（需要 Expo 账号，免费档排队慢，只含 arm64-v8a）：`cd apps/mobile && eas build -p android --profile preview`，配置在 `apps/mobile/eas.json`。产物要手动改名后用 `gh release create ... --latest=false` 上传。
 
 ### 演示账号
 
