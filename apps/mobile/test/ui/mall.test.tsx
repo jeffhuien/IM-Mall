@@ -2,8 +2,9 @@
 import * as api from "@im-mall/api-client";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import * as Clipboard from "expo-clipboard";
 import * as SecureStore from "expo-secure-store";
-import { BackHandler } from "react-native";
+import { BackHandler, Linking } from "react-native";
 import type { WebViewMessageEvent, WebViewProps } from "react-native-webview";
 import MeTab from "../../app/(tabs)/me";
 import MallScreen from "../../app/mall";
@@ -18,7 +19,9 @@ let mockWebView: { props: WebViewProps; instance: { injectJavaScript: jest.Mock 
 
 const mockBack = jest.fn();
 const mockPush = jest.fn();
-jest.mock("expo-router", () => ({ useRouter: () => ({ back: mockBack, push: mockPush }) }));
+const mockNavigate = jest.fn();
+jest.mock("expo-router", () => ({ useRouter: () => ({ back: mockBack, push: mockPush, navigate: mockNavigate }) }));
+jest.mock("expo-clipboard", () => ({ setStringAsync: jest.fn() }));
 jest.mock("expo-secure-store", () => ({ getItemAsync: async () => null, setItemAsync: jest.fn(), deleteItemAsync: async () => {} }));
 jest.mock("@react-native-async-storage/async-storage", () => require("@react-native-async-storage/async-storage/jest/async-storage-mock"));
 // 用 defineProperty 而不是对象展开里的 getter：babel 展开时会把 getter 提前求值。
@@ -49,7 +52,7 @@ async function receive(message: object) {
 }
 const advance = (ms: number) => act(async () => void jest.advanceTimersByTime(ms));
 const press = (name: string) => fireEvent.press(screen.getByRole("button", { name }));
-const loading = () => screen.queryByText("正在加载商城…");
+const loading = () => screen.queryByLabelText("商城加载中");
 
 async function open() {
   await render(<MallScreen />);
@@ -127,6 +130,23 @@ describe("SSO 免登录", () => {
     expect(screen.getByText("账号尚未同步到商城，请稍后重试")).toBeTruthy();
   });
 
+  it("顶栏显示登录状态：登录中、已登录；签票失败时显示游客提示，点“重试”重新签票", async () => {
+    useAuthStore.setState({ status: "authenticated", user: { id: "me", username: "alice01", displayName: "Alice", email: null, avatarUrl: null } });
+    createTicket.mockRejectedValueOnce(new Error("503"));
+    await open();
+    await receive({ type: "im-mall:ready", nonce: "nonce-1" });
+    expect(screen.getByText("游客浏览")).toBeTruthy();
+    expect(screen.getByText("没有自动登录商城，当前以游客身份浏览")).toBeTruthy();
+
+    await press("重试登录");
+    expect(createTicket.mock.calls).toEqual([["nonce-1"], ["nonce-1"]]);
+    expect(screen.getByText("正在登录商城…")).toBeTruthy();
+    expect(screen.queryByText("没有自动登录商城，当前以游客身份浏览")).toBeNull();
+
+    await receive({ type: "im-mall:signed-in" });
+    expect(screen.getByText("已登录 · Alice")).toBeTruthy();
+  });
+
   it("票据不写进 URL、存储或日志", async () => {
     const logs = (["log", "info", "warn", "error", "debug"] as const).map(level => jest.spyOn(console, level));
     await open();
@@ -153,6 +173,31 @@ it("没有配置商城地址时显示“商城尚未配置”", async () => {
   expect(fetchMock).not.toHaveBeenCalled();
   await press("返回");
   expect(mockBack).toHaveBeenCalled();
+  await press("回到消息");
+  expect(mockNavigate).toHaveBeenCalledWith("/");
+});
+
+describe("更多菜单", () => {
+  it("重新加载、在浏览器中打开、复制链接", async () => {
+    const openURL = jest.spyOn(Linking, "openURL").mockResolvedValue();
+    await open();
+    await receive({ type: "im-mall:ready", nonce: "nonce-1" });
+    const first = webView().instance;
+
+    await press("更多");
+    await press("在浏览器中打开");
+    expect(openURL).toHaveBeenCalledWith(MALL);
+
+    await press("更多");
+    await press("复制链接");
+    expect(Clipboard.setStringAsync).toHaveBeenCalledWith(MALL);
+    expect(screen.getByText("已复制商城链接")).toBeTruthy();
+
+    await press("更多");
+    await press("重新加载");
+    expect(webView().instance).not.toBe(first);
+    expect(loading()).toBeTruthy();
+  });
 });
 
 describe("加载失败与重试", () => {
@@ -163,7 +208,7 @@ describe("加载失败与重试", () => {
     expect(screen.getByText("无法连接到商城")).toBeTruthy();
     const first = webView().instance;
 
-    await press("重试");
+    await press("重新加载");
     expect(screen.queryByText("无法连接到商城")).toBeNull();
     expect(loading()).toBeTruthy();
     expect(fetchMock).toHaveBeenCalledTimes(2);

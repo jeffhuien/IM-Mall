@@ -1,19 +1,36 @@
-// 通知中心页，对应 apps/web/src/components/NotificationPanel.vue：列表、游标分页、逐条与全部已读，点击进入群聊。
-import type { Notification } from "@im-mall/api-client";
+// 通知中心页，对应 apps/web/src/components/NotificationPanel.vue：列表、游标分页、逐条与全部已读，点击进入群聊。原型：ui-design/mobile/notifications.html。
+import type { Notification, NotificationType } from "@im-mall/api-client";
 import { useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
-import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, FlatList, Pressable, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Avatar } from "../src/components/ui/Avatar";
+import { Button } from "../src/components/ui/Button";
+import { Icon, type IconName } from "../src/components/ui/Icon";
+import { PushHeader } from "../src/components/ui/PushHeader";
+import { Toast, useToast } from "../src/components/ui/Toast";
 import { formatListTime } from "../src/conversation";
 import { describeError } from "../src/errors";
-import { notificationText } from "../src/notifications";
+import { mentionPreview, notificationAction, notificationText } from "../src/notifications";
 import { useConversationsStore } from "../src/stores/conversations";
 import { useNotificationsStore } from "../src/stores/notifications";
-import { colors } from "../src/theme";
+import { colors } from "../src/tokens";
+
+/** 头像右下角的小圆标：图标和底色按通知类型。 */
+const TYPES: Record<NotificationType, { icon: IconName; bg: string }> = {
+  mention: { icon: "at", bg: "bg-entryAmber" },
+  group_invited: { icon: "userPlus", bg: "bg-entryGreen" },
+  group_removed: { icon: "userMinus", bg: "bg-subtle" },
+  group_admin_set: { icon: "shield", bg: "bg-primary600" },
+  group_admin_unset: { icon: "shield", bg: "bg-subtle" },
+  group_owner_transferred: { icon: "crown", bg: "bg-entryAmber" },
+  group_muted: { icon: "volumeOff", bg: "bg-danger" },
+  group_unmuted: { icon: "speaker", bg: "bg-entryGreen" },
+};
 
 export default function NotificationsScreen() {
   const router = useRouter();
+  const toast = useToast();
   const items = useNotificationsStore(state => state.items);
   const loaded = useNotificationsStore(state => state.loaded);
   const loading = useNotificationsStore(state => state.loading);
@@ -21,8 +38,7 @@ export default function NotificationsScreen() {
   const unreadCount = useNotificationsStore(state => state.unreadCount);
   /** 第一页或下一页加载失败的原因。 */
   const [error, setError] = useState("");
-  /** 点了已退出、被移出后不在列表里的群聊的通知。 */
-  const [gone, setGone] = useState(false);
+  const [marking, setMarking] = useState(false);
 
   const loadFirst = useCallback(() => {
     setError("");
@@ -45,73 +61,132 @@ export default function NotificationsScreen() {
       .catch(e => setError(describeError(e)));
   }
 
+  async function markAll() {
+    setMarking(true);
+    try {
+      await useNotificationsStore.getState().markAllRead();
+      toast.show("已全部标为已读");
+    } catch (e) {
+      toast.show(describeError(e));
+    } finally {
+      setMarking(false);
+    }
+  }
+
   /** 点一条通知：标为已读，打开对应的群聊；@ 通知还要定位到那条消息。已不在群里时只提示。 */
   function open(n: Notification) {
     void useNotificationsStore.getState().markRead(n.id);
     const id = n.conversation.id;
     const found = useConversationsStore.getState().conversations.some(c => c.id === id);
-    setGone(!found);
-    if (!found) return;
+    if (!found) {
+      toast.show("你已不在这个群聊中");
+      return;
+    }
     if (n.type === "mention" && n.message && !n.message.recalled) useNotificationsStore.getState().setJumpTarget({ conversationId: id, messageId: n.message.id, seq: n.message.seq });
     router.push(`/chat/${id}`);
   }
 
   function renderItem({ item }: { item: Notification }) {
+    const unread = !item.readAt;
+    const type = TYPES[item.type];
+    const preview = mentionPreview(item);
     const text = notificationText(item);
     return (
-      <Pressable style={[styles.row, !item.readAt && styles.unreadRow]} onPress={() => open(item)} accessibilityRole="button" accessibilityLabel={item.readAt ? text : `未读，${text}`}>
-        <Avatar name={item.actor.displayName} url={item.actor.avatarUrl ?? null} size={40} />
-        <View style={styles.body}>
-          <Text style={styles.text}>{text}</Text>
-          <Text style={styles.time}>{formatListTime(item.createdAt)}</Text>
+      <Pressable
+        className={`flex-row items-start gap-3 px-4 py-3.5 active:bg-fill ${unread ? "bg-primary50/50" : ""}`}
+        onPress={() => open(item)}
+        accessibilityRole="button"
+        accessibilityLabel={unread ? `未读，${text}` : text}
+      >
+        <View>
+          <Avatar name={item.actor.displayName} url={item.actor.avatarUrl ?? null} size={44} />
+          <View className={`absolute -bottom-1 -right-1 h-[22px] w-[22px] items-center justify-center rounded-full border-2 border-surface ${type.bg}`}>
+            <Icon name={type.icon} size={12} color={colors.surface} strokeWidth={2.4} />
+          </View>
         </View>
-        {!item.readAt && <View style={styles.dot} testID="unread-dot" />}
+        <View className="min-w-0 flex-1 gap-1">
+          <Text className={`text-control ${unread ? "text-ink" : "text-muted"}`}>
+            <Text className="font-semibold">{item.actor.displayName}</Text>
+            {` ${notificationAction(item)}`}
+          </Text>
+          {preview !== "" && (
+            <Text className="rounded-lg bg-fill px-2.5 py-1.5 text-caption text-muted" numberOfLines={2}>
+              {preview}
+            </Text>
+          )}
+          <Text className="text-meta text-subtle">{formatListTime(item.createdAt)}</Text>
+        </View>
+        {unread && <View className="mt-1.5 h-2 w-2 rounded-full bg-danger" testID="unread-dot" accessibilityLabel="未读" />}
       </Pressable>
     );
   }
 
   function footer() {
-    if (loading) return <Text style={styles.footer}>加载中…</Text>;
+    if (!items.length) return undefined;
+    if (loading)
+      return (
+        <View className="flex-row items-center justify-center gap-1.5 py-5">
+          <ActivityIndicator size="small" color={colors.placeholder} />
+          <Text className="text-meta text-placeholder">加载中…</Text>
+        </View>
+      );
     if (hasMore)
       return (
-        <Pressable style={styles.more} onPress={loadMore} accessibilityRole="button" accessibilityLabel="加载更多">
-          <Text style={styles.moreText}>加载更多</Text>
+        <Pressable className="h-11 items-center justify-center" onPress={loadMore} accessibilityRole="button" accessibilityLabel="加载更多">
+          <Text className="text-caption font-semibold text-primary700">加载更多</Text>
         </Pressable>
       );
-    return items.length ? <Text style={styles.footer}>没有更早的通知了</Text> : undefined;
+    return <Text className="py-5 text-center text-meta text-placeholder">没有更多通知了</Text>;
   }
 
   function content() {
-    if (!loaded) {
-      if (!error)
-        return (
-          <View style={styles.center}>
-            <ActivityIndicator size="large" color={colors.primary} />
-          </View>
-        );
+    if (!loaded && !error)
       return (
-        <View style={styles.center}>
-          <Text style={styles.emptyTitle}>通知加载失败</Text>
-          <Text style={styles.emptyText}>{error}</Text>
-          <Pressable style={styles.retry} onPress={loadFirst} accessibilityRole="button" accessibilityLabel="重试">
-            <Text style={styles.retryText}>重试</Text>
-          </Pressable>
+        <View className="bg-surface" accessibilityLabel="通知加载中">
+          {[0, 1, 2, 3, 4, 5].map(i => (
+            <View key={i} className="flex-row gap-3 px-4 py-3.5">
+              <View className="h-11 w-11 animate-pulse rounded-full bg-fill" />
+              <View className="flex-1 gap-2 pt-1">
+                <View className="h-3.5 w-4/5 animate-pulse rounded bg-fill" />
+                <View className="h-3 w-1/4 animate-pulse rounded bg-fill" />
+              </View>
+            </View>
+          ))}
         </View>
       );
-    }
+    if (!loaded)
+      return (
+        <View className="flex-1 items-center justify-center gap-2 px-8">
+          <Text className="text-body font-semibold text-ink">通知加载失败</Text>
+          <Text className="text-center text-secondary text-subtle">{error}</Text>
+          <Button className="mt-4 w-[160px]" label="重试" onPress={loadFirst} />
+        </View>
+      );
     return (
       <FlatList
         testID="notification-list"
+        className="bg-surface"
         data={items}
         keyExtractor={item => item.id}
         renderItem={renderItem}
+        ItemSeparatorComponent={() => <View className="h-px bg-divider" />}
         onEndReached={loadMore}
         onEndReachedThreshold={0.5}
-        contentContainerStyle={items.length ? undefined : styles.emptyList}
-        ListHeaderComponent={error ? <Text style={styles.error}>{error}</Text> : undefined}
+        contentContainerClassName={items.length ? undefined : "flex-grow"}
+        ListHeaderComponent={
+          error ? (
+            <Text className="bg-dangerBg px-4 py-2 text-caption text-dangerText" accessibilityRole="alert">
+              {error}
+            </Text>
+          ) : undefined
+        }
         ListEmptyComponent={
-          <View style={styles.center}>
-            <Text style={styles.emptyText}>暂无通知</Text>
+          <View className="flex-1 items-center justify-center px-8 pb-24">
+            <View className="h-20 w-20 items-center justify-center rounded-full bg-primary50">
+              <Icon name="bell" size={40} color={colors.primary600} strokeWidth={1.5} />
+            </View>
+            <Text className="mt-4 text-body font-semibold text-ink">暂无通知</Text>
+            <Text className="mt-1 text-center text-caption text-subtle">{"群里有人 @你、邀请你进群、\n你的身份或禁言状态变化时，会在这里提醒"}</Text>
           </View>
         }
         ListFooterComponent={footer()}
@@ -120,54 +195,24 @@ export default function NotificationsScreen() {
   }
 
   return (
-    <SafeAreaView style={styles.page}>
-      <View style={styles.header}>
-        <Pressable onPress={() => router.back()} hitSlop={12} accessibilityRole="button" accessibilityLabel="返回">
-          <Text style={styles.back}>‹</Text>
-        </Pressable>
-        <Text style={styles.title}>通知</Text>
-        <Pressable
-          onPress={() => void useNotificationsStore.getState().markAllRead()}
-          disabled={!unreadCount}
-          hitSlop={12}
-          accessibilityRole="button"
-          accessibilityLabel="全部已读"
-          accessibilityState={{ disabled: !unreadCount }}
-        >
-          <Text style={[styles.readAll, !unreadCount && styles.disabled]}>全部已读</Text>
-        </Pressable>
-      </View>
-      {gone && (
-        <Text style={styles.error} accessibilityRole="alert">
-          你已不在这个群聊中
-        </Text>
-      )}
+    <SafeAreaView className="flex-1 bg-canvas">
+      <PushHeader
+        title={unreadCount > 0 ? `通知 (${unreadCount})` : "通知"}
+        right={
+          <Pressable
+            className="h-11 justify-center px-3"
+            onPress={() => void markAll()}
+            disabled={!unreadCount || marking}
+            accessibilityRole="button"
+            accessibilityLabel="全部已读"
+            accessibilityState={{ disabled: !unreadCount || marking }}
+          >
+            <Text className={`text-control font-semibold ${!unreadCount || marking ? "text-field" : "text-primary700"}`}>{marking ? "处理中" : "全部已读"}</Text>
+          </Pressable>
+        }
+      />
       {content()}
+      <Toast text={toast.text} />
     </SafeAreaView>
   );
 }
-
-const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: colors.background },
-  header: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.border },
-  back: { fontSize: 32, lineHeight: 32, color: colors.primary },
-  title: { flex: 1, fontSize: 17, fontWeight: "600", color: colors.text },
-  readAll: { fontSize: 14, color: colors.primary },
-  disabled: { opacity: 0.4 },
-  row: { flexDirection: "row", alignItems: "flex-start", gap: 12, paddingHorizontal: 16, paddingVertical: 12 },
-  unreadRow: { backgroundColor: colors.primaryLight },
-  body: { flex: 1, gap: 4 },
-  text: { fontSize: 14, lineHeight: 20, color: colors.text },
-  time: { fontSize: 12, color: colors.muted },
-  dot: { width: 8, height: 8, marginTop: 6, borderRadius: 4, backgroundColor: colors.danger },
-  error: { fontSize: 13, color: colors.danger, backgroundColor: colors.dangerLight, paddingHorizontal: 16, paddingVertical: 8 },
-  center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 8, padding: 24 },
-  emptyList: { flexGrow: 1 },
-  emptyTitle: { fontSize: 15, fontWeight: "600", color: colors.text },
-  emptyText: { fontSize: 13, color: colors.muted, textAlign: "center" },
-  retry: { marginTop: 8, backgroundColor: colors.primary, borderRadius: 8, paddingHorizontal: 24, paddingVertical: 10 },
-  retryText: { color: "#ffffff", fontSize: 15, fontWeight: "600" },
-  more: { alignItems: "center", paddingVertical: 14 },
-  moreText: { fontSize: 14, color: colors.primary },
-  footer: { paddingVertical: 14, textAlign: "center", fontSize: 12, color: colors.muted },
-});

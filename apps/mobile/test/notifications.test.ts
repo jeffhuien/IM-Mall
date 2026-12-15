@@ -13,7 +13,7 @@ vi.mock("@im-mall/api-client", async importOriginal => ({
 }));
 
 import * as api from "@im-mall/api-client";
-import { notificationText } from "../src/notifications";
+import { mentionPreview, notificationAction, notificationText } from "../src/notifications";
 import { resetAllStores } from "../src/platform";
 import { useAiStore } from "../src/stores/ai";
 import { useNotificationsStore } from "../src/stores/notifications";
@@ -60,6 +60,18 @@ describe("通知文字（与 Web 端相同）", () => {
     expect(notificationText(notification("n", { type: "mention", message }))).toBe("Alice 在「周末爬山」中 @了你：@Bob 几点出发？");
     expect(notificationText(notification("n", { type: "mention", message: { ...message, preview: "", recalled: true } }))).toBe("Alice 在「周末爬山」中 @了你（消息已撤回）");
     expect(notificationText(notification("n", { conversation: { id: "g1", title: null } }))).toBe("Alice 邀请你加入了「群聊」");
+  });
+});
+
+describe("通知正文与预览（页面把名字、正文、预览分开显示）", () => {
+  const message = { id: "m1", seq: 1, preview: "@Bob 几点出发？", recalled: false };
+
+  it("正文不含名字和预览；只有未撤回的 @ 通知有预览", () => {
+    const mention = notification("n", { type: "mention", message });
+    expect(notificationAction(mention)).toBe("在「周末爬山」中 @了你");
+    expect(mentionPreview(mention)).toBe("@Bob 几点出发？");
+    expect(mentionPreview(notification("n", { type: "mention", message: { ...message, recalled: true } }))).toBe("");
+    expect(mentionPreview(notification("n"))).toBe("");
   });
 });
 
