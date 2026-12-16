@@ -1,6 +1,7 @@
 // 收藏详情（全屏弹层），对应 apps/web/src/pages/favorites.vue 的详情面板：查看内容、复制、打开链接和文件、看原图、编辑笔记、标签、删除。
 import { ApiError, ErrorCode, type Favorite, getFavorite, markFavoriteUsed } from "@im-mall/api-client";
 import * as Clipboard from "expo-clipboard";
+import { StatusBar } from "expo-status-bar";
 import { type ReactNode, useEffect, useState } from "react";
 import { Image, Linking, Modal, Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -185,7 +186,8 @@ export function FavoriteDetail({ item, toastText, onToast, onLoaded, onGone, onD
     }));
 
   return (
-    <Modal visible animationType="slide" onRequestClose={onClose}>
+    // 全屏弹层是单独的窗口，Android 上不一定带上根布局设的状态栏样式（白底白字），打开后再设一次。
+    <Modal visible animationType="slide" onRequestClose={onClose} onShow={() => StatusBar.setStyle("dark")}>
       <SafeAreaView className="flex-1 bg-canvas">
         <View className="h-[52px] flex-row items-center gap-1 bg-surface px-1">
           <IconButton icon="back" label="返回" strokeWidth={2.2} onPress={onClose} />

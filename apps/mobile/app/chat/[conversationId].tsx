@@ -377,7 +377,6 @@ export default function ChatScreen() {
   // 重新发送好友申请成功；对方也向我申请过时直接成为好友，可以继续聊天。
   function onReAddSent(accepted: boolean) {
     setReAdding(false);
-    if (accepted) useConversationsStore.getState().setCanSend(id, true);
     toast.show(accepted ? "对方也向你发送过申请，已重新成为好友" : "好友申请已发送，等待对方验证");
   }
 

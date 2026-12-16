@@ -1,6 +1,7 @@
 // 收藏的三个浮层：设置标签、管理标签（底部面板）和新建 / 编辑笔记（全屏），对应 apps/web/src/pages/favorites.vue 的同名弹窗。
 // 保存由页面传入；失败时抛错，原因显示在浮层里，浮层保持打开。
 import type { FavoriteTagCount } from "@im-mall/api-client";
+import { StatusBar } from "expo-status-bar";
 import { type ReactNode, useState } from "react";
 import { KeyboardAvoidingView, Modal, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -241,7 +242,8 @@ export function NoteEditor({ heading, tags, initial, onSave, onClose }: NoteEdit
   }
 
   return (
-    <Modal visible animationType="slide" onRequestClose={onClose}>
+    // 全屏弹层是单独的窗口，Android 上不一定带上根布局设的状态栏样式（白底白字），打开后再设一次。
+    <Modal visible animationType="slide" onRequestClose={onClose} onShow={() => StatusBar.setStyle("dark")}>
       <KeyboardAvoidingView behavior="padding" className="flex-1">
         <SafeAreaView className="flex-1 bg-surface">
           <View className="h-[52px] flex-row items-center gap-1 px-1">

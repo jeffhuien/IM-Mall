@@ -50,7 +50,7 @@ type ConversationsState = {
   readElsewhere: (state: ReadState) => void;
   /** 标为已读到最新一条。先清掉本地的未读与“[有人@我]”；请求失败时不提示，下次刷新列表会恢复成服务端的值。 */
   markRead: (conversationId: string) => void;
-  /** 不再是好友时，私聊改为不能发送。 */
+  /** 删好友后私聊改为不能发送，重新成为好友后改回。 */
   setCanSend: (conversationId: string, canSend: boolean) => void;
 };
 

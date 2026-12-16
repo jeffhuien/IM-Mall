@@ -3,6 +3,7 @@ import { ApiError, ErrorCode, type Favorite, type FavoritePage } from "@im-mall/
 import * as api from "@im-mall/api-client";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import * as Clipboard from "expo-clipboard";
+import { StatusBar } from "expo-status-bar";
 import { Linking } from "react-native";
 import FavoritesTab from "../../app/(tabs)/favorites";
 
@@ -837,4 +838,23 @@ describe("笔记", () => {
     await open("标题 t");
     expect(screen.queryByRole("button", { name: "编辑" })).toBeNull();
   });
+});
+
+it("收藏详情和笔记编辑是全屏弹层：打开后把状态栏设为深色文字和图标", async () => {
+  const setStyle = jest.spyOn(StatusBar, "setStyle");
+  await render(<FavoritesTab />);
+
+  /** onShow 只挂在 Modal 上，取最上面的那个触发。 */
+  const show = () => fireEvent(screen.container.queryAll(node => node.type === "Modal").at(-1)!, "show");
+
+  await open("装备清单");
+  await show();
+  expect(setStyle).toHaveBeenLastCalledWith("dark");
+
+  setStyle.mockClear();
+  await press("编辑");
+  expect(screen.getByRole("header", { name: "编辑笔记" })).toBeTruthy();
+  await show();
+  expect(setStyle).toHaveBeenLastCalledWith("dark");
+  setStyle.mockRestore();
 });

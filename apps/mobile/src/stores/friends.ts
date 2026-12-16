@@ -7,6 +7,12 @@ import { isConflict } from "../errors";
 import { registerStoreReset } from "../platform";
 import { useConversationsStore } from "./conversations";
 
+/** 与某人的私聊能否发送：删好友后锁住，重新成为好友后解开（服务端规则相同，这里不等下一次刷新）。 */
+function setDirectCanSend(userId: string, canSend: boolean) {
+  const { conversations, setCanSend } = useConversationsStore.getState();
+  for (const item of conversations) if (item.type === "direct" && item.peer?.id === userId) setCanSend(item.id, canSend);
+}
+
 // 与服务端的 utf8mb4_0900_ai_ci 一样不区分大小写和重音；同名时按 id 排序。
 const collator = new Intl.Collator(undefined, { sensitivity: "base" });
 function byName(a: Friend, b: Friend): number {
@@ -123,8 +129,7 @@ export const useFriendsStore = create<FriendsState>()((set, get) => {
     async remove(userId) {
       await syncOnConflict(() => api.removeFriend(userId));
       set(state => ({ friends: state.friends.filter(friend => friend.id !== userId) }));
-      // 不再是好友：与他的私聊改为不能发送（服务端也会拒绝，这里不等下一次刷新）。
-      for (const item of useConversationsStore.getState().conversations) if (item.type === "direct" && item.peer?.id === userId) useConversationsStore.getState().setCanSend(item.id, false);
+      setDirectCanSend(userId, false);
     },
 
     requestReceived() {
@@ -133,6 +138,7 @@ export const useFriendsStore = create<FriendsState>()((set, get) => {
 
     requestAccepted(friend) {
       set(state => ({ friends: [...state.friends.filter(item => item.id !== friend.id), friend].toSorted(byName) }));
+      setDirectCanSend(friend.id, true);
     },
 
     presenceChanged(userId, online) {
