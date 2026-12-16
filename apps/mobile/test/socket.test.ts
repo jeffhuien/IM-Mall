@@ -298,13 +298,32 @@ describe("发送消息", () => {
   });
 
   it("未连接或等待确认超时：抛 NetworkError，可以用同一个 clientMessageId 重试", async () => {
-    await expect(store().sendMessage(body)).rejects.toBeInstanceOf(api.NetworkError);
+    const unconnected = expect(store().sendMessage(body)).rejects.toBeInstanceOf(api.NetworkError);
+    await vi.advanceTimersByTimeAsync(5000);
+    await unconnected;
     store().connect();
     fake.connected = false;
-    await expect(store().sendMessage(body)).rejects.toBeInstanceOf(api.NetworkError);
+    const disconnected = expect(store().sendMessage(body)).rejects.toBeInstanceOf(api.NetworkError);
+    await vi.advanceTimersByTimeAsync(5000);
+    await disconnected;
     fake.connected = true;
     fake.emitWithAck.mockRejectedValue(new Error("operation has timed out"));
     await expect(store().sendMessage(body)).rejects.toBeInstanceOf(api.NetworkError);
+  });
+
+  it("从后台回来、连接还没建好时发送：等连上后再发，不直接失败（系统文件选择器会让 App 进入后台）", async () => {
+    store().connect();
+    store().appStateChanged("background");
+    const second = new FakeSocket();
+    ioMock.mockImplementation(() => second);
+    const saved = { id: "m1", seq: 1 };
+    second.emitWithAck.mockResolvedValue({ code: 0, data: saved, msg: "ok", requestId: "r" });
+    // 选完文件的结果先到，App 回到前台的事件还没来，此时没有连接。
+    const sending = store().sendMessage(body);
+    store().appStateChanged("active");
+    second.connected = true;
+    second.fire("connect");
+    await expect(sending).resolves.toBe(saved);
   });
 
   it("断线时丢掉缓冲的发送，重连后不会补发（失败的消息由用户点重试）", () => {
