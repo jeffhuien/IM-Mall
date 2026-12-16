@@ -197,7 +197,15 @@ export default function NotificationsScreen() {
   return (
     <SafeAreaView className="flex-1 bg-canvas">
       <PushHeader
-        title={unreadCount > 0 ? `通知 (${unreadCount})` : "通知"}
+        title={
+          unreadCount > 0 ? (
+            <>
+              通知<Text className="font-normal text-subtle"> ({unreadCount})</Text>
+            </>
+          ) : (
+            "通知"
+          )
+        }
         right={
           <Pressable
             className="h-11 justify-center px-3"

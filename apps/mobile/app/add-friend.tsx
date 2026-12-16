@@ -43,6 +43,8 @@ export default function AddFriendScreen() {
   const [overrides, setOverrides] = useState<Record<string, RelationView>>({});
   const [adding, setAdding] = useState<UserSearchResult | null>(null);
   const [notice, setNotice] = useState("");
+  /** 刚发出申请、还在等对方验证的用户：对方通过成为好友后，“等待对方验证”的提示不再显示。 */
+  const [waitingFor, setWaitingFor] = useState("");
   const toast = useToast();
   const [actionError, setActionError] = useState("");
   /** 最近一次加载的序号：关键词变了、重新加载了，旧请求返回后丢弃。 */
@@ -117,6 +119,7 @@ export default function AddFriendScreen() {
     }
     setInputError("");
     setNotice("");
+    setWaitingFor("");
     setActionError("");
     setQuery(keyword);
     void search(keyword, 1);
@@ -152,11 +155,13 @@ export default function AddFriendScreen() {
     setActionError("");
     setOverrides(prev => ({ ...prev, [user.id]: accepted ? "friend" : "sent" }));
     setNotice(accepted ? "对方也向你发送过申请，已直接成为好友" : "好友申请已发送，等待对方验证");
+    setWaitingFor(accepted ? "" : user.id);
   }
 
   async function accept(user: UserSearchResult) {
     if (!user.pendingRequestId) return;
     setNotice("");
+    setWaitingFor("");
     setActionError("");
     try {
       await useFriendsStore.getState().handle(user.pendingRequestId, "accepted");
@@ -218,7 +223,7 @@ export default function AddFriendScreen() {
     <>
       {inputError !== "" && <Text className="bg-dangerBg px-4 py-2 text-caption text-danger">{inputError}</Text>}
       {actionError !== "" && <Text className="bg-dangerBg px-4 py-2 text-caption text-danger">{actionError}</Text>}
-      {notice !== "" && <Text className="px-4 py-2 text-caption text-success">{notice}</Text>}
+      {notice !== "" && !friendIds.has(waitingFor) && <Text className="px-4 py-2 text-caption text-success">{notice}</Text>}
       {!searching && (
         <View className="mx-4 mt-3 flex-row items-center gap-3 rounded-card bg-surface p-4">
           <Avatar name={myUsername ?? ""} url={null} size={44} />
