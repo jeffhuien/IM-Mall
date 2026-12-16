@@ -14,7 +14,7 @@ vi.mock("@im-mall/api-client", async importOriginal => ({
 
 import * as api from "@im-mall/api-client";
 import { resetAllStores } from "../src/platform";
-import { useConversationsStore } from "../src/stores/conversations";
+import { selectChatConversation, useConversationsStore } from "../src/stores/conversations";
 import { selectConversationMessages, useMessagesStore } from "../src/stores/messages";
 
 const BOT = { id: "bot-1", username: "ai_assistant", displayName: "AI 助手", avatarUrl: null, isBot: true };
@@ -135,6 +135,21 @@ describe("openDirect", () => {
     expect(api.createDirect).toHaveBeenCalledWith("bot-1");
     expect(result.id).toBe("d1");
     expect(useConversationsStore.getState().conversations).toEqual([]);
+  });
+
+  it("还没有消息的私聊，聊天页也能取到会话（不显示“会话不存在”）", async () => {
+    vi.mocked(api.createDirect).mockResolvedValue(detail(0));
+    await useConversationsStore.getState().openDirect("bot-1");
+    expect(selectChatConversation("d1")(useConversationsStore.getState())?.id).toBe("d1");
+    expect(selectChatConversation("other")(useConversationsStore.getState())).toBeUndefined();
+  });
+
+  it("有消息后以列表里的会话为准", async () => {
+    vi.mocked(api.createDirect).mockResolvedValue(detail(0));
+    await useConversationsStore.getState().openDirect("bot-1");
+    vi.mocked(api.createDirect).mockResolvedValue(detail(3));
+    await useConversationsStore.getState().openDirect("bot-1");
+    expect(selectChatConversation("d1")(useConversationsStore.getState())?.lastSeq).toBe(3);
   });
 
   it("已经有消息的私聊加入会话列表", async () => {

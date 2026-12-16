@@ -23,7 +23,7 @@ import { mentionCandidates, mentionQuery, mentionedIds } from "../../src/mention
 import { type PickResult, pickDocuments, pickFromLibrary, takePhoto } from "../../src/pickAttachments";
 import { useAiStore } from "../../src/stores/ai";
 import { useAuthStore } from "../../src/stores/auth";
-import { useConversationsStore } from "../../src/stores/conversations";
+import { selectChatConversation, useConversationsStore } from "../../src/stores/conversations";
 import { useDraftsStore } from "../../src/stores/drafts";
 import { selectConversationMessages, useMessagesStore } from "../../src/stores/messages";
 import { useNotificationsStore } from "../../src/stores/notifications";
@@ -42,7 +42,7 @@ export default function ChatScreen() {
   const { conversationId: id } = useLocalSearchParams<{ conversationId: string }>();
   const me = useAuthStore(state => state.user);
   const listStatus = useConversationsStore(state => state.status);
-  const conversation = useConversationsStore(state => state.conversations.find(item => item.id === id));
+  const conversation = useConversationsStore(selectChatConversation(id));
   const kicked = useConversationsStore(state => state.kickedIds.includes(id));
   const thread = useMessagesStore(selectConversationMessages(id));
   /** AI 助手正在生成的回复；没有时为 undefined。 */

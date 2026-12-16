@@ -204,6 +204,14 @@ describe("显示", () => {
     expect(screen.getByText("还没有消息，打个招呼吧")).toBeTruthy();
   });
 
+  it("刚打开、还没有消息的私聊不在会话列表里，也能进入空会话", async () => {
+    useConversationsStore.setState({ status: "ready", conversations: [], emptyDirect: conversation() });
+    listMessages.mockResolvedValue(page([]));
+    await render(<ChatScreen />);
+    expect(screen.queryByText("会话不存在，或你已不在这个会话中")).toBeNull();
+    expect(await screen.findByText("还没有消息，打个招呼吧")).toBeTruthy();
+  });
+
   it("会话不存在或已不在其中", async () => {
     useConversationsStore.setState({ status: "ready", conversations: [] });
     listMessages.mockResolvedValue(page([]));
