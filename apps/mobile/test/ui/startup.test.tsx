@@ -1,6 +1,7 @@
 // 打开应用：用真实的页面目录和路由，看启动后直接落在哪一页。
 import * as api from "@im-mall/api-client";
-import { act, screen } from "@testing-library/react-native";
+import { act, screen, waitFor } from "@testing-library/react-native";
+import { StatusBar } from "react-native";
 import { renderRouter } from "expo-router/testing-library";
 import { resetAllStores, tokenStorage, userCache } from "../../src/platform";
 import { useAuthStore } from "../../src/stores/auth";
@@ -64,4 +65,11 @@ it("登录过：网络没返回也直接进会话列表，加载提示在标题�
   expect(screen).toHavePathname("/");
   expect(screen.getByRole("button", { name: "新建" })).toBeTruthy();
   expect(screen.getByText("收取中")).toBeTruthy();
+});
+
+it("状态栏用深色文字和图标：页面都是浅色底，白字会看不见", async () => {
+  await open();
+
+  // React Native 在一帧结束时才把状态栏样式合并生效。
+  await waitFor(() => expect((StatusBar as unknown as { _currentValues?: { barStyle?: { value?: string } } })._currentValues?.barStyle?.value).toBe("dark-content"));
 });
