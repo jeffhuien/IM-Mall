@@ -24,7 +24,7 @@ export default function RootLayout() {
 
   // 读完本机存储之前不渲染任何页面（系统的白色启动画面还盖着），不单独做加载页。
   // 所有页面都是浅色底（弹层的遮罩是半透明深色，深色图标在上面也看得清），状态栏统一用深色文字和图标；
-  // 不写的话 Android 上是白字，白底页面上看不见。弹出的 Modal 会跟随这个设置。
+  // 不写的话 Android 上是白字，白底页面上看不见。全屏 Modal 不一定跟随这个设置，要在 onShow 里再设一次。
   if (status === "restoring") return <StatusBar style="dark" />;
 
   // Stack.Protected：守卫为 false 的页面不可进入，登录态变化时自动跳到可进入的页面（退出后回登录页）。
