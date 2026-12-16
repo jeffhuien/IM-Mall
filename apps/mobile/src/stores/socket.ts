@@ -17,6 +17,8 @@ import { useNotificationsStore } from "./notifications";
 const OFFLINE_NOTICE_DELAY_MS = 2000;
 /** 发送消息等待服务端确认的时间，超时按网络错误处理，可以用同一个 clientMessageId 重试。 */
 const ACK_TIMEOUT_MS = 10_000;
+/** 发送前最多等连接这么久：系统文件选择器会让 App 进入后台、连接被断开，选完回来时还没重连好。 */
+const CONNECT_WAIT_MS = 5000;
 /** 令牌被拒绝后刷新并重连，最多连续这么多次，避免死循环。 */
 const MAX_TOKEN_RETRIES = 2;
 /** 连接被拒绝时，这几个错误码表示令牌有问题，刷新令牌后重连。 */
@@ -76,7 +78,7 @@ type SocketState = {
   /** 断开超过 2 秒：界面显示“连接已断开”。 */
   disconnected: boolean;
   connect: () => void;
-  /** 发送消息并等待服务端确认。未连接、超时或中途断开抛 NetworkError；服务端拒绝抛 ApiError。 */
+  /** 发送消息并等待服务端确认。等连接最多 5 秒；仍未连接、超时或中途断开抛 NetworkError；服务端拒绝抛 ApiError。 */
   sendMessage: (body: SendMessageEvent) => Promise<Message>;
   disconnect: () => void;
   /** App 前后台切换：切到后台断开，回到前台且已登录时重连。 */
@@ -167,7 +169,22 @@ export const useSocketStore = create<SocketState>()((set, get) => {
     setStatus("idle");
   }
 
+  /** 已连接立即返回；否则等它连上，超时返回 false。 */
+  function waitConnected(): Promise<boolean> {
+    if (socket?.connected) return Promise.resolve(true);
+    return new Promise(resolve => {
+      const finish = (connected: boolean) => {
+        clearTimeout(timer);
+        unsubscribe();
+        resolve(connected);
+      };
+      const unsubscribe = useSocketStore.subscribe(state => state.status === "connected" && finish(true));
+      const timer = setTimeout(() => finish(false), CONNECT_WAIT_MS);
+    });
+  }
+
   async function sendMessage(body: SendMessageEvent): Promise<Message> {
+    await waitConnected();
     if (!socket?.connected) throw new api.NetworkError({ cause: new Error("未连接，消息未发送") });
     let reply: Ack<Message>;
     try {

@@ -122,7 +122,7 @@ export function FileCard({ file, progress, onLongPress }: { file: MessageFile; p
 
   return (
     <Pressable
-      className="w-[244px] max-w-full flex-row items-center gap-3 rounded-card border border-line bg-surface p-3 active:bg-pressed"
+      className="w-[244px] max-w-full shrink flex-row items-center gap-3 rounded-card border border-line bg-surface p-3 active:bg-pressed"
       onPress={open}
       onLongPress={onLongPress}
       delayLongPress={motion.longPress}
