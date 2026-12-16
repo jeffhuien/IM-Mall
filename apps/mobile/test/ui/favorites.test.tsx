@@ -388,10 +388,20 @@ describe("删除收藏", () => {
     expect(screen.queryByText("周六八点出发")).toBeNull();
     expect(screen.queryByText("路线.pdf")).toBeNull();
     expect(screen.getByText("装备清单")).toBeTruthy();
-    expect(screen.getByText("已选 0 项")).toBeTruthy();
-
-    await press("取消");
+    // 删除成功后自动退出选择模式。
     expect(screen.queryByText("已选 0 项")).toBeNull();
+    expect(screen.getByRole("button", { name: "选择" })).toBeTruthy();
+  });
+
+  it("选择模式：点左侧圆圈也能选中、取消选中", async () => {
+    await render(<FavoritesTab />);
+    await screen.findByText("周六八点出发");
+    await press("选择");
+    await fireEvent.press(screen.getByTestId("favorite-check-t"));
+    await fireEvent.press(screen.getByTestId("favorite-check-f"));
+    expect(screen.getByText("已选 2 项")).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("favorite-check-t"));
+    expect(screen.getByText("已选 1 项")).toBeTruthy();
   });
 
   it("全选、取消全选；换分类时清空已选", async () => {

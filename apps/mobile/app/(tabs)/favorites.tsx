@@ -147,7 +147,7 @@ export default function FavoritesTab() {
     }
     setItems(current => current.filter(item => !ids.includes(item.id)));
     setDetailId(null);
-    setPicked(current => current && current.filter(id => !ids.includes(id)));
+    setPicked(null);
     toast.show(`已删除 ${ids.length} 项收藏`);
     refreshSummary();
     reloadIfEmptied(ids);
@@ -279,9 +279,16 @@ export default function FavoritesTab() {
     return (
       <View className="flex-row items-center gap-2 px-3">
         {picked && (
-          <View className={`ml-1 h-[22px] w-[22px] items-center justify-center rounded-full border-[1.5px] ${checked ? "border-primary600 bg-primary600" : "border-field"}`}>
+          // 点圆圈和点卡片一样切换选中；无障碍上由右边的卡片代表这一项，所以这里不单独朗读。
+          <Pressable
+            testID={`favorite-check-${item.id}`}
+            className={`ml-1 h-[22px] w-[22px] items-center justify-center rounded-full border-[1.5px] ${checked ? "border-primary600 bg-primary600" : "border-field"}`}
+            onPress={() => togglePick(item.id)}
+            hitSlop={11}
+            accessible={false}
+          >
             {checked && <Icon name="check" size={14} color={colors.surface} strokeWidth={3} />}
-          </View>
+          </Pressable>
         )}
         <Pressable
           className={`min-w-0 flex-1 rounded-card border-2 bg-surface p-3 active:bg-fillSoft ${checked ? "border-primary100" : "border-transparent"}`}
