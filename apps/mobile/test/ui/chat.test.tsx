@@ -157,6 +157,7 @@ describe("显示", () => {
   it("群聊显示别人的名字和头像，自己的消息不显示；私聊不显示", async () => {
     await openChat(group(), [message(1), message(2, { sender: { ...BOB, id: "me", displayName: "我" } })]);
     expect(screen.getByText("项目组")).toBeTruthy();
+    expect(screen.getByText("3 位成员")).toBeTruthy();
     expect(screen.getByText("Bob")).toBeTruthy(); // 消息 1 的发送者
     expect(screen.getByText("B")).toBeTruthy(); // 没有头像地址时显示首字母
     expect(screen.queryByText("我")).toBeNull();

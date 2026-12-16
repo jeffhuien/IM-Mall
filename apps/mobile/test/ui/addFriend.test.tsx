@@ -278,6 +278,19 @@ describe("发送好友申请", () => {
     expect(screen.getByText("好友申请已发送，等待对方验证")).toBeTruthy();
   });
 
+  it("对方通过申请成为好友后，“等待对方验证”的提示不再显示", async () => {
+    sendFriendRequest.mockResolvedValue(sentRequest(user("alice")));
+    await openDialog();
+    await fireEvent.press(screen.getByRole("button", { name: "发送申请" }));
+    expect(await screen.findByText("好友申请已发送，等待对方验证")).toBeTruthy();
+
+    await act(async () =>
+      useFriendsStore.getState().requestAccepted({ id: "id-alice", username: "alice", displayName: "ALICE", avatarUrl: null, isBot: false, online: false, friendSince: "2026-02-01T00:00:00Z" }),
+    );
+    expect(screen.queryByText("好友申请已发送，等待对方验证")).toBeNull();
+    expect(screen.getByText("已是好友")).toBeTruthy();
+  });
+
   it("附言可以为空", async () => {
     sendFriendRequest.mockResolvedValue(sentRequest(user("alice")));
     await openDialog();

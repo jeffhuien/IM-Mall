@@ -1072,7 +1072,7 @@
         }
         function closePanels() { panel.value = null; }
         function toggleVoiceMode() { voiceMode.value = !voiceMode.value; panel.value = null; if (!voiceMode.value) nextTick(() => { autoGrow(); inputRef.value && inputRef.value.focus(); }); }
-        const emojis = ['😀', '😂', '🥹', '😍', '😎', '🤔', '😴', '😭', '😅', '🙃', '😮', '🤗', '👍', '👏', '🙏', '💪', '🎉', '❤️', '🔥', '✅', '👌', '🙌', '🤝', '👀', '☕', '🍜', '🍉', '⛰️', '🚗', '☔', '🔋', '🎒'];
+        const emojis = ['😀', '😂', '😊', '😍', '😎', '🤔', '😴', '😭', '😅', '🙃', '😮', '🤗', '👍', '👏', '🙏', '💪', '🎉', '❤️', '🔥', '✅', '👌', '🙌', '👋', '👀', '☕', '🍜', '🍉', '🌙', '🚗', '☔', '🔋', '🎒'];
         function insertEmoji(e) { draft.value += e; }
 
         const tools = computed(() => [

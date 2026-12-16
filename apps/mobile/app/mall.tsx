@@ -195,7 +195,7 @@ export default function MallScreen() {
         </View>
         {mallUrl ? <IconButton icon="refresh" label="刷新" onPress={retry} /> : <View className="h-11 w-11" />}
         <IconButton icon="more" label="更多" strokeWidth={3} onPress={() => setMenu(true)} />
-        {frame.state === "loading" && <View className="absolute inset-x-0 -bottom-px h-0.5 w-2/5 animate-pulse bg-primary600" />}
+        {mallUrl && frame.state === "loading" && <View className="absolute inset-x-0 -bottom-px h-0.5 w-2/5 animate-pulse bg-primary600" />}
       </View>
       {((frame.state === "ready" && sso === "unavailable") || notice) && (
         <View className="flex-row items-center gap-2 bg-warningBg px-4 py-2" accessibilityRole="alert">

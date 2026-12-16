@@ -477,11 +477,14 @@ export default function ChatScreen() {
     <SafeAreaView className="flex-1 bg-surface">
       <View className="h-[52px] flex-row items-center gap-1 border-b border-divider bg-surface px-1">
         <IconButton icon="back" label="返回" strokeWidth={2.2} onPress={() => router.back()} />
-        <View className="min-w-0 flex-1 flex-row items-center justify-center gap-1 px-1">
-          <Text className="shrink text-navTitle text-ink" numberOfLines={1}>
-            {conversation ? titleOf(conversation) : "聊天"}
-          </Text>
-          {isGroup && conversation && <Text className="text-navTitle font-normal text-subtle">{`(${conversation.memberCount})`}</Text>}
+        <View className="min-w-0 flex-1 items-center px-1">
+          <View className="max-w-full flex-row items-center gap-1">
+            <Text className="shrink text-navTitle text-ink" numberOfLines={1}>
+              {conversation ? titleOf(conversation) : "聊天"}
+            </Text>
+            {isGroup && conversation && <Text className="text-navTitle font-normal text-subtle">{`(${conversation.memberCount})`}</Text>}
+          </View>
+          {isGroup && conversation && <Text className="text-meta text-subtle">{`${conversation.memberCount} 位成员`}</Text>}
         </View>
         {isGroup ? <IconButton icon="more" label="群资料" strokeWidth={3} onPress={() => router.push(`/group/${id}`)} /> : <View className="h-11 w-11" />}
       </View>

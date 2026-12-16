@@ -13,11 +13,14 @@ type TextFieldProps = Omit<TextInputProps, "style" | "className" | "placeholderT
   ref?: Ref<ComponentRef<typeof TextInput>>;
 };
 
-/** 带标签的输入框：标签在上，高 48，聚焦时边框变主色。 */
+/** 带标签的输入框：标签在上，高 48，聚焦时边框变主色。现有输入框都是必填，标签前统一带红色星号（原型的必填标记）。 */
 export function TextField({ label, error, help, right, ref, ...input }: TextFieldProps) {
   return (
     <View className="gap-1">
-      <Text className="text-secondary font-medium text-ink">{label}</Text>
+      <Text className="text-secondary font-medium text-ink">
+        <Text className="text-danger">* </Text>
+        {label}
+      </Text>
       <View className="flex-row gap-2.5">
         <TextInput
           ref={ref}

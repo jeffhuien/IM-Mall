@@ -1,10 +1,11 @@
 import { Pressable, ScrollView, Text, View } from "react-native";
 
-// 与原型 ui-design/mobile/chat.html 的 emojis 相同；表情只是普通字符，直接插进输入框。
+// 与原型 ui-design/mobile/chat.html 的 emojis 基本相同；表情只是普通字符，直接插进输入框。
+// 🥹、🤝、⛰️ 在 Android 12 上显示成方框或黑三角，换成了 😊、👋、🌙。
 const EMOJIS = [
   "😀",
   "😂",
-  "🥹",
+  "😊",
   "😍",
   "😎",
   "🤔",
@@ -24,12 +25,12 @@ const EMOJIS = [
   "✅",
   "👌",
   "🙌",
-  "🤝",
+  "👋",
   "👀",
   "☕",
   "🍜",
   "🍉",
-  "⛰️",
+  "🌙",
   "🚗",
   "☔",
   "🔋",
