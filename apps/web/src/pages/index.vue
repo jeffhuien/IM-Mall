@@ -692,7 +692,6 @@ function onReAddSent(request: FriendRequest) {
   reAdding.value = false;
   if (request.status === "accepted") {
     // 对方也向我发过申请：直接成为好友，可以继续聊天
-    if (activeId.value) conversationsStore.setCanSend(activeId.value, true);
     toast("对方也向你发送过申请，已重新成为好友", "success");
   } else {
     toast("好友申请已发送，等待对方验证", "success");

@@ -48,6 +48,9 @@ export const useFriendsStore = defineStore("friends", () => {
 
   function addFriend(friend: Friend) {
     friends.value = [...friends.value.filter(item => item.id !== friend.id), friend].toSorted(byName);
+    // 重新成为好友：删好友时锁住的私聊改回可以发送（服务端规则相同，这里不等下一次刷新）。
+    const { conversations, setCanSend } = useConversationsStore();
+    for (const item of conversations) if (item.type === "direct" && item.peer?.id === friend.id) setCanSend(item.id, true);
   }
 
   function decrementPending() {
