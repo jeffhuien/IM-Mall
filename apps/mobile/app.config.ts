@@ -7,7 +7,7 @@ const config: ExpoConfig = {
   name: "IM Mall",
   slug: "im-mall",
   // 发新版本时同时改 version 和 android.versionCode（README“移动端”）。
-  version: "0.1.0",
+  version: "26.1217.01",
   scheme: "immall",
   orientation: "portrait",
   userInterfaceStyle: "light",
@@ -16,7 +16,7 @@ const config: ExpoConfig = {
   platforms: ["android", "web"],
   android: {
     package: "com.immall.mobile",
-    versionCode: 1,
+    versionCode: 2,
     // 启动器只显示自适应图标中间约 2/3（常见是圆形），所以前景是缩到 80% 的 logo，否则气泡会被裁掉。
     adaptiveIcon: { foregroundImage: "./assets/adaptive-icon.png", backgroundColor: "#2356d0" },
   },
