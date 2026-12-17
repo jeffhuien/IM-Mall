@@ -1,6 +1,6 @@
 {
   "name": "@im-mall/desktop",
-  "version": "0.1.0",
+  "version": "26.1217.01",
   "private": true,
   "description": "IM-Mall 桌面端（Electron + Vue）",
   "main": "./out/main/index.js",
