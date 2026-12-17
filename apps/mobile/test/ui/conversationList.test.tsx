@@ -6,13 +6,15 @@ import MessagesTab from "../../app/(tabs)/index";
 import { resetAllStores } from "../../src/platform";
 import { useAuthStore } from "../../src/stores/auth";
 import { useConversationsStore } from "../../src/stores/conversations";
+import { useDraftsStore } from "../../src/stores/drafts";
+import { useMessagesStore } from "../../src/stores/messages";
 import { useSocketStore } from "../../src/stores/socket";
 
 const mockPush = jest.fn();
 jest.mock("expo-router", () => ({ useRouter: () => ({ push: mockPush }) }));
 jest.mock("expo-secure-store", () => ({ getItemAsync: async () => null, setItemAsync: async () => {}, deleteItemAsync: async () => {} }));
 jest.mock("@react-native-async-storage/async-storage", () => require("@react-native-async-storage/async-storage/jest/async-storage-mock"));
-jest.mock("@im-mall/api-client", () => ({ ...jest.requireActual("@im-mall/api-client"), listConversations: jest.fn(), getConversation: jest.fn(), removeGroupMember: jest.fn() }));
+jest.mock("@im-mall/api-client", () => ({ ...jest.requireActual("@im-mall/api-client"), listConversations: jest.fn(), getConversation: jest.fn(), removeGroupMember: jest.fn(), markRead: jest.fn() }));
 
 const listConversations = jest.mocked(api.listConversations);
 const BOB = { id: "u-bob", username: "bob", displayName: "Bob", avatarUrl: null, isBot: false };
@@ -69,10 +71,26 @@ describe("发起群聊入口与群变化", () => {
   it("右上角“+”→“发起群聊”进入建群页", async () => {
     listConversations.mockResolvedValue([]);
     await render(<MessagesTab />);
-    await fireEvent.press(screen.getByRole("button", { name: "更多操作" }));
+    await fireEvent.press(screen.getByRole("button", { name: "新建" }));
     await fireEvent.press(screen.getByRole("button", { name: "发起群聊" }));
     expect(mockPush).toHaveBeenCalledWith("/group-create");
     expect(screen.queryByRole("button", { name: "发起群聊" })).toBeNull();
+  });
+
+  it("右上角“+”→“添加好友”进入添加好友页", async () => {
+    listConversations.mockResolvedValue([group()]);
+    await render(<MessagesTab />);
+    await screen.findByLabelText("项目组，1 条未读");
+    await fireEvent.press(screen.getByRole("button", { name: "新建" }));
+    await fireEvent.press(screen.getByRole("button", { name: "添加好友" }));
+    expect(mockPush).toHaveBeenCalledWith("/add-friend");
+  });
+
+  it("没有会话时空状态里的“添加好友”进入添加好友页", async () => {
+    listConversations.mockResolvedValue([]);
+    await render(<MessagesTab />);
+    await fireEvent.press(await screen.findByRole("button", { name: "添加好友" }));
+    expect(mockPush).toHaveBeenCalledWith("/add-friend");
   });
 
   it("群名变化（conversation.updated）实时反映；自己退群后这个群从列表消失", async () => {
@@ -89,30 +107,105 @@ describe("发起群聊入口与群变化", () => {
   });
 });
 
-describe("顶部通知栏", () => {
+describe("连接与加载状态", () => {
   afterEach(() => useSocketStore.setState({ status: "idle", disconnected: false }));
 
-  it("首次连接中显示“连接中…”（超过 2 秒也不说“已断开”），连上后消失", async () => {
+  it("首次连接中标题旁显示“收取中”（超过 2 秒也不说“未连接”），连上后消失", async () => {
     listConversations.mockResolvedValue([group()]);
     useSocketStore.setState({ status: "connecting", disconnected: true });
     await render(<MessagesTab />);
-    expect(screen.getByText("连接中…")).toBeTruthy();
+    expect(screen.getByText("收取中")).toBeTruthy();
+    expect(screen.queryByText("未连接")).toBeNull();
     await act(async () => useSocketStore.setState({ status: "connected", disconnected: false }));
-    expect(screen.queryByText("连接中…")).toBeNull();
+    expect(screen.queryByText("收取中")).toBeNull();
   });
 
-  it("首次加载列表时只在通知栏提示“加载中…”", async () => {
+  it("首次加载列表时显示占位行和“收取中”，不显示空状态", async () => {
     listConversations.mockReturnValue(new Promise(() => {}));
     useSocketStore.setState({ status: "connected" });
     await render(<MessagesTab />);
-    expect(screen.getByText("加载中…")).toBeTruthy();
+    expect(screen.getByLabelText("会话加载中")).toBeTruthy();
+    expect(screen.getByText("收取中")).toBeTruthy();
     expect(screen.queryByText("还没有会话")).toBeNull();
   });
 
-  it("连接失败超过 2 秒显示“连接已断开”", async () => {
+  it("连接失败超过 2 秒显示“未连接”和断线横幅，点“重试”重新连接", async () => {
     listConversations.mockResolvedValue([group()]);
-    useSocketStore.setState({ status: "reconnecting", disconnected: true });
+    const connect = jest.fn();
+    const disconnect = jest.fn();
+    useSocketStore.setState({ status: "reconnecting", disconnected: true, connect, disconnect });
     await render(<MessagesTab />);
-    expect(screen.getByText("连接已断开，正在重连…")).toBeTruthy();
+    expect(screen.getByText("未连接")).toBeTruthy();
+    expect(screen.getByText("网络连接已断开，正在重连…")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "重试连接" }));
+    expect(disconnect).toHaveBeenCalled();
+    expect(connect).toHaveBeenCalled();
+  });
+});
+
+describe("加载失败", () => {
+  it("首次加载失败：显示“会话加载失败”，点“重试”再加载", async () => {
+    listConversations.mockRejectedValueOnce(new Error("boom")).mockResolvedValue([group()]);
+    await render(<MessagesTab />);
+    expect(await screen.findByText("会话加载失败")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "重试" }));
+    expect(await screen.findByLabelText("项目组，1 条未读")).toBeTruthy();
+  });
+});
+
+describe("会话行", () => {
+  it("群聊显示成员数；有草稿时摘要换成红色“[草稿]”；有发送失败的消息时显示失败标记", async () => {
+    listConversations.mockResolvedValue([group({ mentionedMe: false }), group({ id: "g2", title: "闲聊", mentionedMe: false })]);
+    useDraftsStore.setState({ userId: "me", items: { g1: { text: "明天见", at: Date.now() } } });
+    useMessagesStore.setState({
+      byConversation: {
+        g2: {
+          status: "ready",
+          messages: [],
+          pending: [{ clientMessageId: "c1", content: "hi", mentions: [], attachment: null, createdAt: "2026-02-01T00:00:00Z", state: "failed", error: null }],
+          hasMoreBefore: false,
+          loadingBefore: false,
+          readOnly: false,
+        },
+      },
+    });
+    await render(<MessagesTab />);
+    await screen.findByLabelText("项目组，1 条未读");
+    expect(screen.getAllByText("(3)")).toHaveLength(2);
+    expect(screen.getByText("[草稿]", { exact: false })).toBeTruthy();
+    expect(screen.getByText("明天见", { exact: false })).toBeTruthy();
+    expect(screen.getAllByLabelText("发送失败")).toHaveLength(1);
+  });
+
+  it("搜索按名称过滤，没有结果时提示，清空后恢复", async () => {
+    listConversations.mockResolvedValue([group(), group({ id: "g2", title: "闲聊" })]);
+    await render(<MessagesTab />);
+    await screen.findByLabelText("项目组，1 条未读");
+    await fireEvent.changeText(screen.getByLabelText("搜索会话"), "闲");
+    expect(screen.queryByLabelText("项目组，1 条未读")).toBeNull();
+    expect(screen.getByLabelText("闲聊，1 条未读")).toBeTruthy();
+    await fireEvent.changeText(screen.getByLabelText("搜索会话"), "不存在");
+    expect(screen.getByText("没有名称包含“不存在”的会话")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "清空搜索" }));
+    expect(screen.getByLabelText("项目组，1 条未读")).toBeTruthy();
+  });
+});
+
+describe("长按会话", () => {
+  it("有未读：弹出面板，“标为已读”清掉未读数", async () => {
+    listConversations.mockResolvedValue([group()]);
+    jest.mocked(api.markRead).mockResolvedValue(null as never);
+    await render(<MessagesTab />);
+    await fireEvent(await screen.findByLabelText("项目组，1 条未读"), "longPress");
+    await fireEvent.press(screen.getByRole("button", { name: "标为已读" }));
+    expect(await screen.findByLabelText("项目组，0 条未读")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "标为已读" })).toBeNull();
+  });
+
+  it("没有可用操作（已经没有未读）：不弹出面板", async () => {
+    listConversations.mockResolvedValue([group({ unreadCount: 0, mentionedMe: false })]);
+    await render(<MessagesTab />);
+    await fireEvent(await screen.findByLabelText("项目组，0 条未读"), "longPress");
+    expect(screen.queryByRole("button", { name: "取消" })).toBeNull();
   });
 });

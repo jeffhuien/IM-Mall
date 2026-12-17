@@ -3,6 +3,7 @@ import { ApiError, ErrorCode, type Favorite, type FavoritePage } from "@im-mall/
 import * as api from "@im-mall/api-client";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import * as Clipboard from "expo-clipboard";
+import { StatusBar } from "expo-status-bar";
 import { Linking } from "react-native";
 import FavoritesTab from "../../app/(tabs)/favorites";
 
@@ -84,7 +85,7 @@ const summary = {
   countLimit: 5000,
 };
 /** 列表参数：默认是“全部”、无标签、无关键词的第一页。 */
-const params = (extra: object = {}) => ({ type: undefined, tagId: undefined, q: undefined, cursor: null, limit: 20, ...extra });
+const params = (extra: object = {}) => ({ type: undefined, tagId: undefined, q: undefined, sort: "saved", cursor: null, limit: 20, ...extra });
 
 beforeEach(() => {
   mockFocusEffects.clear();
@@ -141,7 +142,7 @@ describe("收藏列表", () => {
     listFavorites.mockResolvedValue(page([]));
     await fireEvent.changeText(screen.getByLabelText("搜索收藏"), "帐");
     await fireEvent.changeText(screen.getByLabelText("搜索收藏"), " 帐篷 ");
-    expect(await screen.findByText("没有找到“帐篷”")).toBeTruthy();
+    expect(await screen.findByText("没有找到与“帐篷”相关的收藏")).toBeTruthy();
     expect(listFavorites.mock.calls).toEqual([[params()], [params({ q: "帐篷" })]]);
   });
 
@@ -178,7 +179,7 @@ describe("收藏列表", () => {
   it("没有收藏时显示空状态", async () => {
     listFavorites.mockResolvedValue(page([]));
     await render(<FavoritesTab />);
-    expect(await screen.findByText("这里还没有收藏")).toBeTruthy();
+    expect(await screen.findByText("还没有收藏")).toBeTruthy();
   });
 
   it("加载失败显示原因，点“重试”再次请求", async () => {
@@ -192,7 +193,7 @@ describe("收藏列表", () => {
   it("每次回到这个标签都重新加载", async () => {
     listFavorites.mockResolvedValueOnce(page([]));
     await render(<FavoritesTab />);
-    await screen.findByText("这里还没有收藏");
+    await screen.findByText("还没有收藏");
     await refocus();
     expect(await screen.findByText("周六八点出发")).toBeTruthy();
     expect(getFavoriteSummary).toHaveBeenCalledTimes(2);
@@ -203,8 +204,8 @@ describe("收藏详情", () => {
   it("文字：打开时记录使用并刷新，复制正文后提示“已复制”", async () => {
     await render(<FavoritesTab />);
     await open("标题 t");
-    expect(screen.getByText("文字详情")).toBeTruthy();
-    expect(screen.getByText("来源：周末爬山 · Bob")).toBeTruthy();
+    expect(screen.getByText("收藏详情")).toBeTruthy();
+    expect(screen.getByText("周末爬山 · Bob")).toBeTruthy();
     expect(markFavoriteUsed).toHaveBeenCalledWith("t");
     expect(getFavorite).toHaveBeenCalledWith("t");
 
@@ -214,13 +215,14 @@ describe("收藏详情", () => {
     expect(markFavoriteUsed).toHaveBeenCalledTimes(2);
 
     await press("返回");
-    expect(screen.queryByText("文字详情")).toBeNull();
+    expect(screen.queryByText("收藏详情")).toBeNull();
   });
 
   it("复制失败时提示", async () => {
     setClipboard.mockRejectedValue(new Error("denied"));
     await render(<FavoritesTab />);
     await open("装备清单");
+    await press("更多操作");
     await press("复制");
     expect(setClipboard).toHaveBeenCalledWith("水、帽子");
     expect(await screen.findByText("复制失败")).toBeTruthy();
@@ -229,7 +231,7 @@ describe("收藏详情", () => {
   it("链接：用浏览器打开", async () => {
     await render(<FavoritesTab />);
     await open("example.com/a");
-    await press("打开链接");
+    await press("在浏览器中打开");
     expect(openURL).toHaveBeenCalledWith("https://example.com/a");
     expect(markFavoriteUsed).toHaveBeenCalledTimes(2);
   });
@@ -240,7 +242,7 @@ describe("收藏详情", () => {
     getFavorite.mockResolvedValue(bad);
     await render(<FavoritesTab />);
     await open("坏链接");
-    expect(screen.queryByRole("button", { name: "打开链接" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "在浏览器中打开" })).toBeNull();
   });
 
   it("图片：用刷新后的地址显示，点击全屏看原图", async () => {
@@ -279,7 +281,7 @@ describe("收藏详情", () => {
     await render(<FavoritesTab />);
     await open("标题 t");
     expect(await screen.findByText("收藏不存在")).toBeTruthy();
-    expect(screen.queryByText("文字详情")).toBeNull();
+    expect(screen.queryByText("收藏详情")).toBeNull();
     expect(screen.queryByText("周六八点出发")).toBeNull();
     expect(getFavoriteSummary).toHaveBeenCalledTimes(2);
   });
@@ -291,8 +293,8 @@ describe("原消息已撤回", () => {
     await render(<FavoritesTab />);
     expect(await screen.findByText("原消息已撤回")).toBeTruthy();
     await open("原消息已撤回");
-    expect(screen.getByText("原消息已撤回，内容不再可见。")).toBeTruthy();
-    for (const name of ["复制", "打开链接", "下载"]) expect(screen.queryByRole("button", { name })).toBeNull();
+    expect(screen.getByText("内容已不能查看，可以删除这条收藏")).toBeTruthy();
+    for (const name of ["复制", "在浏览器中打开", "下载"]) expect(screen.queryByRole("button", { name })).toBeNull();
     expect(markFavoriteUsed).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "删除收藏" })).toBeTruthy();
   });
@@ -302,7 +304,7 @@ describe("原消息已撤回", () => {
     getFavorite.mockResolvedValue({ ...text, title: "", content: null, recalled: true });
     await render(<FavoritesTab />);
     await open("标题 t");
-    expect(await screen.findByText("原消息已撤回，内容不再可见。")).toBeTruthy();
+    expect(await screen.findByText("内容已不能查看，可以删除这条收藏")).toBeTruthy();
     expect(screen.queryByText("周六八点出发")).toBeNull();
     expect(screen.queryByRole("button", { name: "复制" })).toBeNull();
     await press("返回");
@@ -314,7 +316,7 @@ describe("原消息已撤回", () => {
     await open("路线.pdf");
     getFavorite.mockResolvedValue({ ...doc, title: "", content: null, file: null, recalled: true });
     await press("下载");
-    expect(await screen.findByText("原消息已撤回，内容不再可见。")).toBeTruthy();
+    expect(await screen.findByText("内容已不能查看，可以删除这条收藏")).toBeTruthy();
     expect(openURL).not.toHaveBeenCalled();
   });
 
@@ -362,14 +364,14 @@ describe("删除收藏", () => {
     await press("删除收藏");
     await press("删除");
     expect(deleteFavorites).toHaveBeenCalledWith(["t"]);
-    await waitFor(() => expect(screen.queryByText("文字详情")).toBeNull());
+    await waitFor(() => expect(screen.queryByText("收藏详情")).toBeNull());
     expect(screen.queryByText("周六八点出发")).toBeNull();
   });
 
   it("多选删除：勾选几条，二次确认后批量删除", async () => {
     await render(<FavoritesTab />);
     await screen.findByText("周六八点出发");
-    await press("多选");
+    await press("选择");
     expect(screen.getByRole("button", { name: "删除所选" }).props.accessibilityState).toMatchObject({ disabled: true });
 
     await fireEvent.press(screen.getByRole("checkbox", { name: "选择收藏：标题 t" }));
@@ -387,19 +389,29 @@ describe("删除收藏", () => {
     expect(screen.queryByText("周六八点出发")).toBeNull();
     expect(screen.queryByText("路线.pdf")).toBeNull();
     expect(screen.getByText("装备清单")).toBeTruthy();
-    expect(screen.getByText("已选 0 项")).toBeTruthy();
-
-    await press("完成");
+    // 删除成功后自动退出选择模式。
     expect(screen.queryByText("已选 0 项")).toBeNull();
+    expect(screen.getByRole("button", { name: "选择" })).toBeTruthy();
+  });
+
+  it("选择模式：点左侧圆圈也能选中、取消选中", async () => {
+    await render(<FavoritesTab />);
+    await screen.findByText("周六八点出发");
+    await press("选择");
+    await fireEvent.press(screen.getByTestId("favorite-check-t"));
+    await fireEvent.press(screen.getByTestId("favorite-check-f"));
+    expect(screen.getByText("已选 2 项")).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("favorite-check-t"));
+    expect(screen.getByText("已选 1 项")).toBeTruthy();
   });
 
   it("全选、取消全选；换分类时清空已选", async () => {
     await render(<FavoritesTab />);
     await screen.findByText("周六八点出发");
-    await press("多选");
+    await press("选择");
     await press("全选");
     expect(screen.getByText("已选 6 项")).toBeTruthy();
-    await press("取消全选");
+    await press("全不选");
     expect(screen.getByText("已选 0 项")).toBeTruthy();
 
     await press("全选");
@@ -411,7 +423,7 @@ describe("删除收藏", () => {
     listFavorites.mockResolvedValueOnce(page([text], "c1")).mockResolvedValue(page([link]));
     await render(<FavoritesTab />);
     await screen.findByText("周六八点出发");
-    await press("多选");
+    await press("选择");
     await press("全选");
     await press("删除所选");
     await press("删除");
@@ -462,8 +474,11 @@ function fakeTagServer(rows: Favorite[], names: string[] = []) {
   };
 }
 const tab = (name: string) => screen.getByRole("tab", { name });
+/** 标签筛选条上的一个标签。 */
+const chip = (name: string, count: number) => screen.getByRole("button", { name: `标签 ${name} ${count}` });
 const type = (label: string, value: string) => fireEvent.changeText(screen.getByLabelText(label), value);
 const longPress = async (content: string) => fireEvent(await screen.findByText(content), "longPress");
+const radio = (name: string) => screen.getByRole("radio", { name });
 
 describe("设置标签", () => {
   it("输入新名字：先创建标签再设置到收藏；列表显示标签，筛选栏显示数量", async () => {
@@ -471,72 +486,79 @@ describe("设置标签", () => {
     await render(<FavoritesTab />);
     await longPress("周六八点出发");
     await press("设置标签");
-    expect(screen.getByText("用标签整理收藏，方便查找")).toBeTruthy();
-    await type("标签名称", " 出行 ");
-    await press("保存");
+    expect(radio("不设标签").props.accessibilityState).toEqual({ checked: true });
+    await type("新建标签", " 出行 ");
+    await press("添加");
+    expect(radio("出行").props.accessibilityState).toEqual({ checked: true });
+    await press("完成");
 
     expect(createFavoriteTag).toHaveBeenCalledWith("出行");
     expect(setFavoriteTag).toHaveBeenCalledWith(["t"], "tag-出行");
     expect(await screen.findByText("标签已更新")).toBeTruthy();
-    expect(screen.getByText("#出行")).toBeTruthy();
-    expect(await screen.findByRole("tab", { name: "#出行 1" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "标签 出行 1" })).toBeTruthy();
+    // 筛选栏一处，卡片上一处。
+    expect(screen.getAllByText("出行")).toHaveLength(2);
     expect(screen.queryByText("设置标签")).toBeNull();
   });
 
-  it("已有同名标签（不区分大小写）直接使用，不重复创建", async () => {
+  it("重名的标签不能再添加，选已有的直接使用，不重复创建", async () => {
     fakeTagServer([text], ["Trip"]);
     await render(<FavoritesTab />);
     await longPress("周六八点出发");
     await press("设置标签");
-    await type("标签名称", "trip");
-    await press("保存");
+    await type("新建标签", "trip");
+    await press("添加");
+    expect(screen.getByText("已有同名标签")).toBeTruthy();
+    await fireEvent.press(radio("Trip"));
+    await press("完成");
     expect(setFavoriteTag).toHaveBeenCalledWith(["t"], "tag-Trip");
     expect(createFavoriteTag).not.toHaveBeenCalled();
   });
 
-  it("详情：点已有标签设置，更换时带出当前标签，“清除”后变为无标签", async () => {
+  it("详情：添加标签，更换时带出当前标签，“清除标签”后变为无标签", async () => {
     fakeTagServer([text], ["出行", "工作"]);
     await render(<FavoritesTab />);
     await open("标题 t");
-    expect(screen.getByText("标签：无")).toBeTruthy();
     await press("添加标签");
-    await press("选择标签 工作");
-    await press("保存");
+    await fireEvent.press(radio("工作"));
+    await press("完成");
     expect(setFavoriteTag).toHaveBeenLastCalledWith(["t"], "tag-工作");
-    expect(await screen.findByText("标签：#工作")).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "清除标签" })).toBeTruthy();
 
-    await press("更换标签");
-    expect(screen.getByLabelText("标签名称").props.value).toBe("工作");
+    await press("标签");
+    expect(radio("工作").props.accessibilityState).toEqual({ checked: true });
     await press("取消");
 
     await press("清除标签");
     expect(setFavoriteTag).toHaveBeenLastCalledWith(["t"], null);
-    expect(await screen.findByText("标签：无")).toBeTruthy();
-    expect(await screen.findByRole("tab", { name: "#工作 0" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "添加标签" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "标签 工作 0" })).toBeTruthy();
   });
 
-  it("名称不合法时显示服务端原因，弹窗保持打开", async () => {
+  it("名称不合法时显示服务端原因，面板保持打开", async () => {
     createFavoriteTag.mockRejectedValue(new ApiError(422, ErrorCode.VALIDATION_FAILED, "参数错误", { fields: [{ msg: "标签名最多 20 个字符" }] }, ""));
     await render(<FavoritesTab />);
     await longPress("周六八点出发");
     await press("设置标签");
-    await type("标签名称", "很长".repeat(11));
-    await press("保存");
+    await type("新建标签", "很长".repeat(11));
+    await press("添加");
+    await press("完成");
     expect(await screen.findByText("标签名最多 20 个字符")).toBeTruthy();
-    expect(screen.getByLabelText("标签名称")).toBeTruthy();
+    expect(screen.getByLabelText("新建标签")).toBeTruthy();
     expect(setFavoriteTag).not.toHaveBeenCalled();
   });
 
-  it("标签已创建但设置失败：再点“保存”直接使用它", async () => {
+  it("标签已创建但设置失败：再点“完成”直接使用它", async () => {
     fakeTagServer([text]);
     setFavoriteTag.mockRejectedValueOnce(new Error("offline"));
     await render(<FavoritesTab />);
     await longPress("周六八点出发");
     await press("设置标签");
-    await type("标签名称", "出行");
-    await press("保存");
+    await type("新建标签", "出行");
+    await press("添加");
+    await press("完成");
     expect(await screen.findByText("无法连接服务器，请稍后重试")).toBeTruthy();
-    await press("保存");
+    await press("完成");
     expect(await screen.findByText("标签已更新")).toBeTruthy();
     expect(createFavoriteTag).toHaveBeenCalledTimes(1);
   });
@@ -549,27 +571,34 @@ describe("设置标签", () => {
     await open("标题 t");
     await press("清除标签");
     expect(await screen.findByText("无法连接服务器，请稍后重试")).toBeTruthy();
-    expect(screen.getByText("标签：#出行")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "清除标签" })).toBeTruthy();
   });
 
   it("多选 3 条批量设置标签，完成后退出多选", async () => {
     fakeTagServer([text, link, doc, note], ["出行"]);
     await render(<FavoritesTab />);
     await screen.findByText("周六八点出发");
-    await press("多选");
+    await press("选择");
     expect(screen.getByRole("button", { name: "设置标签" }).props.accessibilityState).toMatchObject({ disabled: true });
     for (const title of ["标题 t", "路线.pdf", "装备清单"]) await fireEvent.press(screen.getByRole("checkbox", { name: `选择收藏：${title}` }));
     await press("设置标签");
     expect(screen.getByText("将覆盖选中 3 项收藏的标签")).toBeTruthy();
-    expect(screen.getByLabelText("标签名称").props.value).toBe("");
-    await press("选择标签 出行");
-    await press("保存");
+    expect(radio("不设标签").props.accessibilityState).toEqual({ checked: true });
+    await fireEvent.press(radio("出行"));
+    await press("完成");
 
     expect(setFavoriteTag).toHaveBeenCalledWith(["t", "f", "n"], "tag-出行");
     expect(await screen.findByText("标签已更新")).toBeTruthy();
-    expect(screen.getAllByText("#出行")).toHaveLength(3);
-    expect(await screen.findByRole("tab", { name: "#出行 3" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "标签 出行 3" })).toBeTruthy();
     expect(screen.queryByText("已选 3 项")).toBeNull();
+  });
+
+  it("长按菜单的“多选”：从这一条开始选", async () => {
+    await render(<FavoritesTab />);
+    await longPress("周六八点出发");
+    await press("多选");
+    expect(screen.getByText("已选 1 项")).toBeTruthy();
+    expect(screen.getByRole("checkbox", { name: "选择收藏：标题 t" }).props.accessibilityState).toEqual({ checked: true });
   });
 });
 
@@ -578,66 +607,119 @@ async function renderTagged() {
   const server = fakeTagServer([], ["出行", "工作"]);
   server.seed([server.tagged(text, "出行"), server.tagged(link, "出行"), server.tagged(doc, "工作"), note]);
   await render(<FavoritesTab />);
-  await screen.findByRole("tab", { name: "#出行 2" });
+  await screen.findByRole("button", { name: "标签 出行 2" });
 }
 
-describe("按标签筛选与删除标签", () => {
-  it("点标签按 tagId 请求，只显示带这个标签的收藏；点分类取消标签筛选", async () => {
+describe("按标签筛选", () => {
+  it("点标签按 tagId 请求，只显示带这个标签的收藏；再点一次取消，分类不受影响", async () => {
     await renderTagged();
-    expect(tab("#工作 1")).toBeTruthy();
-    await fireEvent.press(tab("#出行 2"));
+    expect(chip("工作", 1)).toBeTruthy();
+    await fireEvent.press(chip("出行", 2));
     expect(listFavorites).toHaveBeenLastCalledWith(params({ tagId: "tag-出行" }));
     await waitFor(() => expect(screen.queryByText("装备清单")).toBeNull());
     expect(screen.getByText("周六八点出发")).toBeTruthy();
     expect(screen.queryByText("路线.pdf")).toBeNull();
-    expect(tab("#出行 2").props.accessibilityState).toEqual({ selected: true });
-    expect(tab("全部 6").props.accessibilityState).toEqual({ selected: false });
+    expect(chip("出行", 2).props.accessibilityState).toEqual({ selected: true });
+    expect(tab("全部 6").props.accessibilityState).toEqual({ selected: true });
 
-    await fireEvent.press(tab("全部 6"));
+    await fireEvent.press(chip("出行", 2));
     expect(listFavorites).toHaveBeenLastCalledWith(params());
     expect(await screen.findByText("装备清单")).toBeTruthy();
   });
 
+  it("分类和标签一起筛选", async () => {
+    await renderTagged();
+    await fireEvent.press(chip("出行", 2));
+    await fireEvent.press(tab("文字 2"));
+    expect(listFavorites).toHaveBeenLastCalledWith(params({ type: "text", tagId: "tag-出行" }));
+  });
+
   it("筛选中清除标签：这条收藏从结果中消失，详情仍然开着", async () => {
     await renderTagged();
-    await fireEvent.press(tab("#出行 2"));
+    await fireEvent.press(chip("出行", 2));
     await open("标题 t");
     await press("清除标签");
-    expect(await screen.findByText("标签：无")).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "添加标签" })).toBeTruthy();
     await press("返回");
     expect(screen.queryByRole("button", { name: "查看收藏：标题 t" })).toBeNull();
     expect(screen.getByRole("button", { name: "查看收藏：example.com/a" })).toBeTruthy();
-    expect(await screen.findByRole("tab", { name: "#出行 1" })).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "标签 出行 1" })).toBeTruthy();
+  });
+});
+
+describe("管理标签", () => {
+  it("新建标签：不用先设给收藏", async () => {
+    fakeTagServer([], ["出行"]);
+    await render(<FavoritesTab />);
+    await press("管理标签");
+    await type("新建标签", "学习");
+    await press("添加");
+    expect(createFavoriteTag).toHaveBeenCalledWith("学习");
+    expect(await screen.findByText("已新建标签“学习”")).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "标签 学习 0" })).toBeTruthy();
+    expect(screen.getByLabelText("新建标签").props.value).toBe("");
+  });
+
+  it("重名的标签不能新建", async () => {
+    fakeTagServer([], ["出行"]);
+    await render(<FavoritesTab />);
+    await press("管理标签");
+    await type("新建标签", "出行");
+    await press("添加");
+    expect(screen.getByText("已有同名标签")).toBeTruthy();
+    expect(createFavoriteTag).not.toHaveBeenCalled();
   });
 
   it("删除标签：二次确认后调用接口，原来带它的收藏变为无标签，回到“全部”", async () => {
     await renderTagged();
-    await fireEvent.press(tab("#出行 2"));
+    await fireEvent.press(chip("出行", 2));
     await screen.findByText("周六八点出发");
-    await fireEvent(tab("#出行 2"), "longPress");
+    await press("管理标签");
+    expect(screen.getByText("2 条")).toBeTruthy();
+    await press("删除标签 出行");
     expect(screen.getByText("删除标签“出行”？用到它的收藏变为无标签。")).toBeTruthy();
     await press("取消");
     expect(deleteFavoriteTag).not.toHaveBeenCalled();
 
-    await fireEvent(tab("#出行 2"), "longPress");
+    await press("删除标签 出行");
     await press("删除");
     expect(deleteFavoriteTag).toHaveBeenCalledWith("tag-出行");
     expect(await screen.findByText("标签已删除")).toBeTruthy();
     expect(listFavorites).toHaveBeenLastCalledWith(params());
     expect(await screen.findByText("装备清单")).toBeTruthy();
     expect(screen.getByText("周六八点出发")).toBeTruthy();
-    expect(screen.queryByText("#出行")).toBeNull();
-    expect(screen.queryByRole("tab", { name: /#出行/ })).toBeNull();
-    expect(screen.getByText("#工作")).toBeTruthy();
+    expect(screen.queryByText("出行")).toBeNull();
+    expect(screen.queryByRole("button", { name: /标签 出行/ })).toBeNull();
+    expect(chip("工作", 1)).toBeTruthy();
   });
 
   it("删除标签失败时保留标签并显示原因", async () => {
     await renderTagged();
     deleteFavoriteTag.mockRejectedValue(new Error("offline"));
-    await fireEvent(tab("#工作 1"), "longPress");
+    await press("管理标签");
+    await press("删除标签 工作");
     await press("删除");
     expect(await screen.findByText("无法连接服务器，请稍后重试")).toBeTruthy();
-    expect(tab("#工作 1")).toBeTruthy();
+    expect(chip("工作", 1)).toBeTruthy();
+  });
+
+  it("没有标签时提示", async () => {
+    await render(<FavoritesTab />);
+    await screen.findByText("周六八点出发");
+    expect(screen.getAllByText("还没有标签")).toHaveLength(1);
+    await press("管理标签");
+    expect(screen.getAllByText("还没有标签")).toHaveLength(2);
+  });
+});
+
+describe("排序", () => {
+  it("默认最近收藏；选“最近使用”后按 used 排序重新加载", async () => {
+    await render(<FavoritesTab />);
+    await screen.findByText("周六八点出发");
+    await press("排序：最近收藏");
+    await press("最近使用");
+    expect(listFavorites).toHaveBeenLastCalledWith(params({ sort: "used" }));
+    expect(await screen.findByRole("button", { name: "排序：最近使用" })).toBeTruthy();
   });
 });
 
@@ -662,6 +744,7 @@ describe("笔记", () => {
     await screen.findByText("周六八点出发");
     await press("新建笔记");
     await type("笔记正文", "第一行\n第二行");
+    expect(screen.getByText("7 / 2000")).toBeTruthy();
     await press("保存");
     expect(createNote).toHaveBeenCalledWith({ title: null, content: "第一行\n第二行", tagId: null });
     expect(await screen.findByText("笔记已创建")).toBeTruthy();
@@ -670,24 +753,45 @@ describe("笔记", () => {
     expect(getFavoriteSummary).toHaveBeenCalledTimes(2);
   });
 
+  it("没有收藏时，空状态里也能新建笔记", async () => {
+    listFavorites.mockResolvedValue(page([]));
+    await render(<FavoritesTab />);
+    await screen.findByText("还没有收藏");
+    // 第一个是顶栏的图标按钮，第二个是空状态里的按钮。
+    await fireEvent.press(screen.getAllByRole("button", { name: "新建笔记" })[1]);
+    expect(screen.getByLabelText("笔记正文")).toBeTruthy();
+  });
+
   it("按标签筛选时新建，默认带上这个标签", async () => {
     fakeTagServer([], ["出行"]);
     await render(<FavoritesTab />);
-    await fireEvent.press(await screen.findByRole("tab", { name: "#出行 0" }));
-    // 空列表里的按钮也能新建。
-    await fireEvent.press(await screen.findByRole("button", { name: "新建一条笔记" }));
-    expect(screen.getByLabelText("标签名称").props.value).toBe("出行");
+    await fireEvent.press(await screen.findByRole("button", { name: "标签 出行 0" }));
+    expect(await screen.findByText("这个分类下还没有收藏")).toBeTruthy();
+    await press("新建笔记");
     await type("笔记标题", " 清单 ");
     await type("笔记正文", "帽子");
     await press("保存");
     expect(createNote).toHaveBeenCalledWith({ title: "清单", content: "帽子", tagId: "tag-出行" });
   });
 
+  it("在编辑器里选标签", async () => {
+    fakeTagServer([text], ["出行"]);
+    await render(<FavoritesTab />);
+    await screen.findByText("周六八点出发");
+    await press("新建笔记");
+    await press("笔记标签");
+    await fireEvent.press(radio("出行"));
+    await press("完成");
+    await type("笔记正文", "帽子");
+    await press("保存");
+    expect(createNote).toHaveBeenCalledWith({ title: null, content: "帽子", tagId: "tag-出行" });
+  });
+
   it("编辑笔记：带出原内容，保存后详情和列表显示新内容", async () => {
     updateNote.mockResolvedValue({ ...note, title: "新清单", content: "水、帽子、帐篷" });
     await render(<FavoritesTab />);
     await open("装备清单");
-    await press("编辑笔记");
+    await press("编辑");
     expect(screen.getByLabelText("笔记标题").props.value).toBe("装备清单");
     expect(screen.getByLabelText("笔记正文").props.value).toBe("水、帽子");
     await type("笔记标题", "新清单");
@@ -708,12 +812,14 @@ describe("笔记", () => {
     updateNote.mockResolvedValue(note);
     await render(<FavoritesTab />);
     await longPress("装备清单");
-    await press("编辑笔记");
-    await press("选择标签 出行");
+    await press("编辑");
+    await press("笔记标签");
+    await fireEvent.press(radio("出行"));
+    await press("完成");
     await press("保存");
     expect(updateNote).toHaveBeenCalledWith("n", { title: "装备清单", content: "水、帽子" });
     expect(setFavoriteTag).toHaveBeenCalledWith(["n"], "tag-出行");
-    expect(await screen.findByText("#出行")).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "标签 出行 1" })).toBeTruthy();
   });
 
   it("保存失败：显示原因，保留已输入的内容", async () => {
@@ -730,6 +836,25 @@ describe("笔记", () => {
   it("只有笔记可以编辑", async () => {
     await render(<FavoritesTab />);
     await open("标题 t");
-    expect(screen.queryByRole("button", { name: "编辑笔记" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "编辑" })).toBeNull();
   });
+});
+
+it("收藏详情和笔记编辑是全屏弹层：打开后把状态栏设为深色文字和图标", async () => {
+  const setStyle = jest.spyOn(StatusBar, "setStyle");
+  await render(<FavoritesTab />);
+
+  /** onShow 只挂在 Modal 上，取最上面的那个触发。 */
+  const show = () => fireEvent(screen.container.queryAll(node => node.type === "Modal").at(-1)!, "show");
+
+  await open("装备清单");
+  await show();
+  expect(setStyle).toHaveBeenLastCalledWith("dark");
+
+  setStyle.mockClear();
+  await press("编辑");
+  expect(screen.getByRole("header", { name: "编辑笔记" })).toBeTruthy();
+  await show();
+  expect(setStyle).toHaveBeenLastCalledWith("dark");
+  setStyle.mockRestore();
 });

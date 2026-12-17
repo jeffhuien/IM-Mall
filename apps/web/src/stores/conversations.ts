@@ -240,7 +240,7 @@ export const useConversationsStore = defineStore("conversations", () => {
     }
   }
 
-  /** 不再是好友时，私聊改为不能发送。 */
+  /** 删好友后私聊改为不能发送，重新成为好友后改回。 */
   function setCanSend(conversationId: string, canSend: boolean) {
     const current = conversations.value.find(item => item.id === conversationId);
     if (current) current.canSend = canSend;

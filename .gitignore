@@ -50,3 +50,8 @@ apps/web/src/auto-imports.d.ts
 
 # Turborepo 的本地缓存与日志
 .turbo/
+
+# 移动端签名凭据：不进仓库（eas credentials 下载的 credentials.json 里是明文密码）
+apps/mobile/credentials.json
+apps/mobile/credentials/
+*.jks

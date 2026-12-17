@@ -17,6 +17,8 @@ type ConversationsState = {
   refresh: () => Promise<void>;
   /** 最近一次重新拉取到的会话详情（群名、成员、角色、禁言有变化之后）：群资料页据此刷新成员列表。 */
   freshDetail: ConversationDetail | null;
+  /** 刚打开、还没有消息的私聊：不进会话列表，只让聊天页能打开它；发出第一条消息后由列表接管。 */
+  emptyDirect: ConversationSummary | null;
   /** 创建或获取与某人的私聊。私聊有消息后才出现在列表中；失败时抛错交给调用方。 */
   openDirect: (userId: string) => Promise<ConversationSummary>;
   /** 建群并加入会话列表，返回新群的详情；失败时抛错交给调用方。 */
@@ -48,11 +50,20 @@ type ConversationsState = {
   readElsewhere: (state: ReadState) => void;
   /** 标为已读到最新一条。先清掉本地的未读与“[有人@我]”；请求失败时不提示，下次刷新列表会恢复成服务端的值。 */
   markRead: (conversationId: string) => void;
-  /** 不再是好友时，私聊改为不能发送。 */
+  /** 删好友后私聊改为不能发送，重新成为好友后改回。 */
   setCanSend: (conversationId: string, canSend: boolean) => void;
 };
 
-const initialState = (): Pick<ConversationsState, "status" | "conversations" | "kickedIds" | "freshDetail"> => ({ status: "idle", conversations: [], kickedIds: [], freshDetail: null });
+const initialState = (): Pick<ConversationsState, "status" | "conversations" | "kickedIds" | "freshDetail" | "emptyDirect"> => ({
+  status: "idle",
+  conversations: [],
+  kickedIds: [],
+  freshDetail: null,
+  emptyDirect: null,
+});
+
+/** 聊天页用的会话：列表里有就用列表的，否则是刚打开的空私聊。 */
+export const selectChatConversation = (id: string) => (state: ConversationsState) => state.conversations.find(item => item.id === id) ?? (state.emptyDirect?.id === id ? state.emptyDirect : undefined);
 
 /** “消息”标签上的角标：全部会话的未读数之和。 */
 export const selectTotalUnread = (state: ConversationsState) => state.conversations.reduce((sum, item) => sum + item.unreadCount, 0);
@@ -131,6 +142,7 @@ export const useConversationsStore = create<ConversationsState>()((set, get) => 
       const detail = await api.createDirect(userId);
       const summary = summaryOfDetail(detail);
       if (detail.lastSeq > 0) upsert(summary);
+      else set({ emptyDirect: summary });
       return summary;
     },
 

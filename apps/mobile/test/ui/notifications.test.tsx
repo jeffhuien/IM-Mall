@@ -38,7 +38,8 @@ const notification = (id: string, extra: Partial<Notification> = {}): Notificati
 const mention = notification("n-at", { type: "mention", message: { id: "m7", seq: 7, preview: "@我 几点出发？", recalled: false } });
 const page = (rows: Notification[], nextCursor: string | null = null) => ({ rows, nextCursor, hasMore: nextCursor !== null });
 const INVITED = "Alice 邀请你加入了「周末爬山」";
-const MENTION = "Alice 在「周末爬山」中 @了你：@我 几点出发？";
+const MENTION = "Alice 在「周末爬山」中 @了你";
+const PREVIEW = "@我 几点出发？";
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -79,8 +80,9 @@ describe("通知中心页", () => {
     expect(await screen.findByText(MENTION)).toBeTruthy();
     expect(screen.getByText(INVITED)).toBeTruthy();
     expect(listNotifications).toHaveBeenCalledWith({ limit: 20 });
+    expect(screen.getByText(PREVIEW)).toBeTruthy();
     expect(screen.getAllByTestId("unread-dot")).toHaveLength(1);
-    expect(screen.getByText("没有更早的通知了")).toBeTruthy();
+    expect(screen.getByText("没有更多通知了")).toBeTruthy();
   });
 
   it("被邀请、移出、设为管理员、禁言各显示对应的文字", async () => {
@@ -94,9 +96,17 @@ describe("通知中心页", () => {
     expect(screen.getByText("Alice 在「周末爬山」中将你禁言")).toBeTruthy();
   });
 
+  it("标题显示未读数", async () => {
+    useNotificationsStore.setState({ unreadCount: 3 });
+    listNotifications.mockResolvedValue(page([mention]));
+    await render(<NotificationsScreen />);
+    expect(await screen.findByText("通知 (3)")).toBeTruthy();
+  });
+
   it("没有通知时显示空状态", async () => {
     await render(<NotificationsScreen />);
     expect(await screen.findByText("暂无通知")).toBeTruthy();
+    expect(screen.getByText(/群里有人 @你/)).toBeTruthy();
   });
 
   it("加载失败显示原因，点“重试”再次请求", async () => {
@@ -134,7 +144,7 @@ describe("通知中心页", () => {
     await act(async () => useNotificationsStore.getState().received(mention, 2));
     expect(screen.getByText(MENTION)).toBeTruthy();
     expect(screen.getAllByTestId("unread-dot")).toHaveLength(2);
-    expect(screen.getAllByRole("button", { name: /^未读，/ })[0]?.props.accessibilityLabel).toBe(`未读，${MENTION}`);
+    expect(screen.getAllByRole("button", { name: /^未读，/ })[0]?.props.accessibilityLabel).toBe(`未读，${MENTION}：${PREVIEW}`);
 
     await act(async () => useNotificationsStore.getState().readElsewhere(["n-at"], 1));
     expect(screen.getAllByTestId("unread-dot")).toHaveLength(1);
@@ -183,6 +193,7 @@ describe("通知中心页", () => {
 
     expect(markAllNotificationsRead).toHaveBeenCalledTimes(1);
     expect(useNotificationsStore.getState().unreadCount).toBe(0);
+    expect(screen.getByText("已全部标为已读")).toBeTruthy();
     expect(screen.queryByTestId("unread-dot")).toBeNull();
     await fireEvent.press(screen.getByRole("button", { name: "全部已读" }));
     expect(markAllNotificationsRead).toHaveBeenCalledTimes(1);

@@ -8,7 +8,8 @@ import { useAuthStore } from "../../src/stores/auth";
 import { useFriendsStore } from "../../src/stores/friends";
 
 const mockBack = jest.fn();
-jest.mock("expo-router", () => ({ useRouter: () => ({ back: mockBack }) }));
+const mockPush = jest.fn();
+jest.mock("expo-router", () => ({ useRouter: () => ({ back: mockBack, push: mockPush }) }));
 jest.mock("expo-secure-store", () => ({ getItemAsync: async () => null, setItemAsync: async () => {}, deleteItemAsync: async () => {} }));
 jest.mock("@react-native-async-storage/async-storage", () => require("@react-native-async-storage/async-storage/jest/async-storage-mock"));
 jest.mock("@im-mall/api-client", () => ({
@@ -75,17 +76,34 @@ beforeEach(() => {
   useAuthStore.setState({ status: "authenticated", user: ME });
 });
 
+/** 切到“发出的”标签。 */
+const showSent = () => fireEvent.press(screen.getByRole("tab", { name: "发出的" }));
+
 describe("申请列表", () => {
-  it("收到的和发出的各取第 1 页（每页 20 条），合在一起按时间从新到旧显示对方、附言、说明", async () => {
-    serve([incoming("alice", { createdAt: "2026-02-01T00:00:00Z" })], [outgoing("bob", { createdAt: "2026-03-01T00:00:00Z", message: "交个朋友" })]);
+  it("收到的和发出的各取第 1 页（每页 20 条）；分“收到的”“发出的”两个标签，各自按时间从新到旧显示对方、附言、说明", async () => {
+    serve(
+      [incoming("alice", { createdAt: "2026-02-01T00:00:00Z" }), incoming("amy", { createdAt: "2026-03-01T00:00:00Z" })],
+      [outgoing("bob", { createdAt: "2026-03-01T00:00:00Z", message: "交个朋友" })],
+    );
     await render(<NewFriendsScreen />);
     await screen.findByText("alice");
     expect(listFriendRequests).toHaveBeenCalledWith({ direction: "received", limit: 20 });
     expect(listFriendRequests).toHaveBeenCalledWith({ direction: "sent", limit: 20 });
     expect(screen.getByText("请求添加你为好友：我是alice")).toBeTruthy();
+    expect(screen.queryByText("bob")).toBeNull();
+    const names = screen.getAllByText(/^(alice|amy)$/).map(node => node.props.children);
+    expect(names).toEqual(["amy", "alice"]); // amy 的申请更新，排在前面
+
+    await showSent();
     expect(screen.getByText("你发出的申请：交个朋友")).toBeTruthy();
-    const names = screen.getAllByText(/^(alice|bob)$/).map(node => node.props.children);
-    expect(names).toEqual(["bob", "alice"]); // bob 的申请更新，排在前面
+    expect(screen.queryByText("alice")).toBeNull();
+  });
+
+  it("“收到的”标签上显示待处理的申请数", async () => {
+    serve([incoming("amy"), incoming("ann", { status: "accepted" })], []);
+    await render(<NewFriendsScreen />);
+    await screen.findByText("amy");
+    expect(screen.getByLabelText("1 个待处理")).toBeTruthy();
   });
 
   it("状态文案：收到的待处理显示拒绝 / 同意；发出的待处理“等待验证”；已同意“已同意”；收到的已拒绝“已拒绝”；发出的被拒绝“对方已拒绝”", async () => {
@@ -102,9 +120,12 @@ describe("申请列表", () => {
     expect(screen.getByRole("button", { name: "同意 amy" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "拒绝 amy" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "同意 ann" })).toBeNull();
-    expect(screen.getAllByText("已同意")).toHaveLength(2);
+    expect(screen.getAllByText("已同意")).toHaveLength(1);
     expect(screen.getByText("已拒绝")).toBeTruthy();
+
+    await showSent();
     expect(screen.getByText("等待验证")).toBeTruthy();
+    expect(screen.getAllByText("已同意")).toHaveLength(1);
     expect(screen.getByText("对方已拒绝")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "同意 ben" })).toBeNull(); // 自己发出的没有同意 / 拒绝
   });
@@ -228,6 +249,8 @@ describe("重新申请", () => {
     serve([incoming("amy", { status: "rejected" })], [outgoing("ben", { status: "rejected" }), outgoing("bob")]);
     await render(<NewFriendsScreen />);
     await screen.findByText("amy");
+    expect(screen.queryByRole("button", { name: /^重新申请/ })).toBeNull(); // 收到的申请没有“重新申请”
+    await showSent();
     expect(screen.getAllByRole("button", { name: /^重新申请/ })).toHaveLength(1);
     expect(screen.getByRole("button", { name: "重新申请 ben" })).toBeTruthy();
   });
@@ -236,6 +259,7 @@ describe("重新申请", () => {
     serve([], [outgoing("bob", { status: "rejected" })]);
     sendFriendRequest.mockResolvedValue(outgoing("bob", { id: "out-bob-2" }));
     await render(<NewFriendsScreen />);
+    await showSent();
     await fireEvent.press(await screen.findByRole("button", { name: "重新申请 bob" }));
     expect(screen.getByLabelText("验证消息").props.value).toBe("你好，我是 小明");
 
@@ -253,6 +277,7 @@ describe("重新申请", () => {
     serve([], [outgoing("bob", { status: "rejected" })]);
     sendFriendRequest.mockRejectedValue(apiError(429, ErrorCode.TOO_MANY_REQUESTS, "今天发出的好友申请过多，请稍后再试", { retryAfter: 3600 }));
     await render(<NewFriendsScreen />);
+    await showSent();
     await fireEvent.press(await screen.findByRole("button", { name: "重新申请 bob" }));
     await fireEvent.press(screen.getByRole("button", { name: "发送申请" }));
     expect(await screen.findByText("今天发出的好友申请过多，请稍后再试（约 1 小时后可以再次申请）")).toBeTruthy();
@@ -274,6 +299,7 @@ describe("实时更新", () => {
   it("自己发出的申请被同意（friend.request.accepted）：该行变为“已同意”", async () => {
     serve([], [outgoing("bob")]);
     await render(<NewFriendsScreen />);
+    await showSent();
     await screen.findByText("等待验证");
 
     serve([], [outgoing("bob", { status: "accepted" })]);

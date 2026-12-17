@@ -17,6 +17,8 @@ jest.mock("expo-router", () => ({
 }));
 jest.mock("expo-secure-store", () => ({ getItemAsync: async () => null, setItemAsync: async () => {}, deleteItemAsync: async () => {} }));
 jest.mock("@react-native-async-storage/async-storage", () => require("@react-native-async-storage/async-storage/jest/async-storage-mock"));
+// 标签栏高度要加上安全区，测试里没有 SafeAreaProvider。
+jest.mock("react-native-safe-area-context", () => require("react-native-safe-area-context/jest/mock").default);
 // 不建立真实连接。
 jest.mock("../../src/stores/socket", () => ({ useSocketStore: { getState: () => ({ connect: jest.fn(), appStateChanged: jest.fn() }) } }));
 

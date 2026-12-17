@@ -1,21 +1,24 @@
-// 添加好友弹窗：填写附言并发送申请，对应 apps/web/src/components/AddFriendDialog.vue。添加好友页、新的朋友（重新申请）和聊天页（重新发送好友申请）共用。
+// 添加好友的申请面板（底部弹出）：填写附言并发送申请，对应 apps/web/src/components/AddFriendDialog.vue。添加好友页、新的朋友（重新申请）和聊天页（重新发送好友申请）共用。
 import type { FriendRequest, UserBrief } from "@im-mall/api-client";
 import { useState } from "react";
-import { KeyboardAvoidingView, Modal, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { KeyboardAvoidingView, Modal, Pressable, Text, TextInput, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { describeFriendError } from "../errors";
 import { useAuthStore } from "../stores/auth";
 import { useFriendsStore } from "../stores/friends";
-import { colors } from "../theme";
+import { colors } from "../tokens";
+import { Avatar } from "./ui/Avatar";
+import { Button } from "./ui/Button";
 
 /** 附言最多 200 个字，与服务端一致。 */
 const MAX_MESSAGE = 200;
 
 type Props = {
-  target: Pick<UserBrief, "id" | "username" | "displayName">;
+  target: Pick<UserBrief, "id" | "username" | "displayName"> & { avatarUrl?: string | null };
   onClose: () => void;
   /** 发送成功；status 为 accepted 表示对方也申请过，已直接成为好友。 */
   onSent: (request: FriendRequest) => void;
-  /** 发送失败（弹窗里已显示原因）；409000 时调用方可重新加载列表。 */
+  /** 发送失败（面板里已显示原因）；409000 时调用方可重新加载列表。 */
   onFailed?: (error: unknown) => void;
 };
 
@@ -39,53 +42,49 @@ export function AddFriendDialog({ target, onClose, onSent, onFailed }: Props) {
   }
 
   return (
-    <Modal visible transparent animationType="fade" onRequestClose={onClose}>
-      <KeyboardAvoidingView behavior="padding" style={styles.backdrop}>
-        <View style={styles.dialog} accessibilityViewIsModal>
-          <Text style={styles.title}>添加好友</Text>
-          <Text style={styles.target}>
-            {target.displayName}
-            <Text style={styles.username}>{`  @${target.username}`}</Text>
-          </Text>
-          <TextInput
-            style={styles.input}
-            value={message}
-            onChangeText={setMessage}
-            maxLength={MAX_MESSAGE}
-            multiline
-            placeholder="介绍一下自己"
-            placeholderTextColor={colors.muted}
-            accessibilityLabel="验证消息"
-          />
-          {error !== "" && (
-            <Text style={styles.error} accessibilityRole="alert">
-              {error}
-            </Text>
-          )}
-          <View style={styles.buttons}>
-            <Pressable onPress={onClose} disabled={sending} accessibilityRole="button" accessibilityLabel="取消">
-              <Text style={styles.cancel}>取消</Text>
-            </Pressable>
-            <Pressable onPress={() => void submit()} disabled={sending} accessibilityRole="button" accessibilityLabel="发送申请" accessibilityState={{ disabled: sending }}>
-              <Text style={[styles.cancel, styles.send, sending && styles.sending]}>{sending ? "发送中…" : "发送申请"}</Text>
-            </Pressable>
+    <Modal visible transparent animationType="slide" onRequestClose={onClose}>
+      <KeyboardAvoidingView behavior="padding" className="flex-1 justify-end bg-mask">
+        <Pressable className="flex-1" onPress={onClose} accessibilityLabel="关闭" />
+        <SafeAreaView edges={["bottom"]} className="rounded-t-sheet bg-surface">
+          <View className="px-4 pb-4" accessibilityViewIsModal>
+            <View className="h-14 flex-row items-center justify-between">
+              <Pressable className="-ml-2 h-11 justify-center px-2" onPress={onClose} disabled={sending} accessibilityRole="button" accessibilityLabel="取消">
+                <Text className="text-control text-muted">取消</Text>
+              </Pressable>
+              <Text className="min-w-0 flex-1 px-2 text-center text-navTitle text-ink" accessibilityRole="header" numberOfLines={1}>
+                申请添加 {target.displayName}
+              </Text>
+              <View className="w-11" />
+            </View>
+            <View className="mb-3 flex-row items-center gap-3 rounded-md bg-fillSoft p-3">
+              <Avatar name={target.displayName} url={target.avatarUrl ?? null} size={40} />
+              <View className="min-w-0 flex-1">
+                <Text className="text-control font-semibold text-ink" numberOfLines={1}>
+                  {target.displayName}
+                </Text>
+                <Text className="text-meta text-subtle" numberOfLines={1}>{`@${target.username}`}</Text>
+              </View>
+            </View>
+            <TextInput
+              className="max-h-40 min-h-20 rounded-control border border-field px-3 py-2.5 text-control text-ink focus:border-primary600"
+              value={message}
+              onChangeText={setMessage}
+              maxLength={MAX_MESSAGE}
+              multiline
+              textAlignVertical="top"
+              placeholder="介绍一下自己"
+              placeholderTextColor={colors.placeholder}
+              accessibilityLabel="验证消息"
+            />
+            {error !== "" && (
+              <Text className="mt-2 text-meta text-danger" accessibilityRole="alert">
+                {error}
+              </Text>
+            )}
+            <Button label={sending ? "发送中…" : "发送申请"} accessibilityLabel="发送申请" className="mt-4" loading={sending} onPress={() => void submit()} />
           </View>
-        </View>
+        </SafeAreaView>
       </KeyboardAvoidingView>
     </Modal>
   );
 }
-
-const styles = StyleSheet.create({
-  backdrop: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(15,23,42,0.4)" },
-  dialog: { width: 300, borderRadius: 12, backgroundColor: colors.background, padding: 20, gap: 12 },
-  title: { fontSize: 17, fontWeight: "600", color: colors.text },
-  target: { fontSize: 15, fontWeight: "600", color: colors.text },
-  username: { fontSize: 12, fontWeight: "400", color: colors.muted },
-  input: { minHeight: 80, maxHeight: 160, borderWidth: 1, borderColor: colors.border, borderRadius: 8, padding: 10, fontSize: 15, color: colors.text, textAlignVertical: "top" },
-  error: { fontSize: 13, color: colors.danger },
-  buttons: { flexDirection: "row", justifyContent: "flex-end", gap: 24 },
-  cancel: { fontSize: 15, color: colors.muted },
-  send: { color: colors.primary, fontWeight: "600" },
-  sending: { opacity: 0.5 },
-});

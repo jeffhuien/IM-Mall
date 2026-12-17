@@ -154,6 +154,30 @@ describe("实时事件", () => {
   });
 });
 
+describe("删好友后重新加回", () => {
+  beforeEach(async () => {
+    vi.mocked(api.listFriends).mockResolvedValue([friend("1", "Alice"), friend("2", "Bob")]);
+    await store().refresh();
+    useConversationsStore.setState({ conversations: [direct("d1", "1"), direct("d2", "2")] });
+  });
+
+  it("自己删的：对方同意后（friend.request.accepted）私聊可以发送", async () => {
+    vi.mocked(api.removeFriend).mockResolvedValue(undefined as never);
+    await store().remove("2");
+    expect(canSend("d2")).toBe(false);
+    store().requestAccepted(friend("2", "Bob"));
+    expect(canSend("d2")).toBe(true);
+  });
+
+  it("被对方删的（发送失败后锁住）：对方同意后只解开和他的私聊", () => {
+    useConversationsStore.getState().setCanSend("d1", false);
+    useConversationsStore.getState().setCanSend("d2", false);
+    store().requestAccepted(friend("2", "Bob"));
+    expect(canSend("d2")).toBe(true);
+    expect(canSend("d1")).toBe(false);
+  });
+});
+
 const brief = (id: string, displayName: string) => ({ id, username: id, displayName, avatarUrl: null, isBot: false });
 const request = (status: api.FriendRequest["status"], extra: Partial<api.FriendRequest> = {}): api.FriendRequest => ({
   id: "r1",

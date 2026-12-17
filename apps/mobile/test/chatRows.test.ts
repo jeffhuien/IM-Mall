@@ -78,8 +78,12 @@ describe("buildChatRows", () => {
     const attachment: PendingAttachment = { kind: "image", uri: "file:///cache/a.jpg", name: "a.jpg", mimeType: "image/jpeg", size: 1000, width: 400, height: 300, progress: 40, fileId: null };
     const rows = buildChatRows([], [pending("a", { content: "", attachment }), pending("b", { content: "", attachment: { ...attachment, fileId: "f1", progress: 100 } })], me, NOW);
     const msgs = rows.filter(row => row.kind === "msg");
-    expect(msgs[0]).toMatchObject({ meta: "上传中 40%", file: { kind: "image", info: { id: "p-a", url: "file:///cache/a.jpg", thumbnailUrl: null, width: 400, height: 300, name: "a.jpg" } } });
-    expect(msgs[1]).toMatchObject({ meta: "发送中…" });
+    expect(msgs[0]).toMatchObject({
+      meta: "上传中 40%",
+      progress: 40,
+      file: { kind: "image", info: { id: "p-a", url: "file:///cache/a.jpg", thumbnailUrl: null, width: 400, height: 300, name: "a.jpg" } },
+    });
+    expect(msgs[1]).toMatchObject({ meta: "发送中…", progress: null });
   });
 
   it("@提及：按成员当前昵称切出片段，提及了我的消息 mentionsMe 为 true；已不在群里的成员不高亮", () => {

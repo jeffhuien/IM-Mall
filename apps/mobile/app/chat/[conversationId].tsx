@@ -1,27 +1,36 @@
-// 聊天页（文字、图片、文件消息），对应 apps/web/src/pages/index.vue 的消息区与输入区：界面按手机习惯重新排版，规则与 Web 端相同。
-// 含长按菜单（复制、收藏、撤回）、群聊 @ 提及、AI 助手的流式回复与确认卡片。
+// 聊天页（文字、图片、文件消息），原型 ui-design/mobile/chat.html，对应 apps/web/src/pages/index.vue 的消息区与输入区：界面按手机习惯重新排版，规则与 Web 端相同。
+// 含长按菜单（复制、收藏、撤回）、群聊 @ 提及、表情、AI 助手的流式回复与确认卡片。
 import { ApiError, type ConversationMember, ErrorCode, type Message, favoriteMessage, getConversation } from "@im-mall/api-client";
 import * as Clipboard from "expo-clipboard";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, FlatList, KeyboardAvoidingView, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, FlatList, Keyboard, KeyboardAvoidingView, Linking, Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { type ChatRow, buildChatRows } from "../../src/chatRows";
 import { AddFriendDialog } from "../../src/components/AddFriendDialog";
 import { AiStreamingBubble } from "../../src/components/AiStreaming";
-import { ConfirmDialog, type MenuItem, MessageMenu } from "../../src/components/Dialogs";
-import { MessageRow } from "../../src/components/MessageRow";
+import { EmojiPanel } from "../../src/components/EmojiPanel";
+import { MessageRow, type RunPosition, runPositions } from "../../src/components/MessageRow";
+import { ActionSheet, type MenuItem } from "../../src/components/ui/ActionSheet";
+import { Avatar } from "../../src/components/ui/Avatar";
+import { ConfirmDialog } from "../../src/components/ui/ConfirmDialog";
+import { Icon, type IconName } from "../../src/components/ui/Icon";
+import { IconButton } from "../../src/components/ui/IconButton";
+import { Toast, useToast } from "../../src/components/ui/Toast";
 import { MAX_LENGTH, canRecall, messageLength, titleOf } from "../../src/conversation";
 import { describeError } from "../../src/errors";
 import { mentionCandidates, mentionQuery, mentionedIds } from "../../src/mentions";
 import { type PickResult, pickDocuments, pickFromLibrary, takePhoto } from "../../src/pickAttachments";
 import { useAiStore } from "../../src/stores/ai";
 import { useAuthStore } from "../../src/stores/auth";
-import { useConversationsStore } from "../../src/stores/conversations";
+import { selectChatConversation, useConversationsStore } from "../../src/stores/conversations";
 import { useDraftsStore } from "../../src/stores/drafts";
 import { selectConversationMessages, useMessagesStore } from "../../src/stores/messages";
 import { useNotificationsStore } from "../../src/stores/notifications";
-import { colors } from "../../src/theme";
+import { colors } from "../../src/tokens";
+
+/** 列表里的一项：一行内容，加上它在同一人连续消息里的位置。 */
+type ListItem = { row: ChatRow; position: RunPosition };
 
 /** 离底部不到这个距离算“停在底部”。 */
 const AT_BOTTOM_PX = 80;
@@ -33,13 +42,13 @@ export default function ChatScreen() {
   const { conversationId: id } = useLocalSearchParams<{ conversationId: string }>();
   const me = useAuthStore(state => state.user);
   const listStatus = useConversationsStore(state => state.status);
-  const conversation = useConversationsStore(state => state.conversations.find(item => item.id === id));
+  const conversation = useConversationsStore(selectChatConversation(id));
   const kicked = useConversationsStore(state => state.kickedIds.includes(id));
   const thread = useMessagesStore(selectConversationMessages(id));
   /** AI 助手正在生成的回复；没有时为 undefined。 */
   const aiStreaming = useAiStore(state => state.streaming[id]);
 
-  const list = useRef<FlatList<ChatRow>>(null);
+  const list = useRef<FlatList<ListItem>>(null);
   const atBottom = useRef(true);
   const lastKey = useRef<string | undefined>(undefined);
   const [loadError, setLoadError] = useState("");
@@ -54,7 +63,8 @@ export default function ChatScreen() {
   }
   const [text, setText] = useState("");
   const [draftReady, setDraftReady] = useState(false);
-  const [menuOpen, setMenuOpen] = useState(false);
+  /** 输入框下方展开的面板：表情，或“+”里的相册、拍照、文件。 */
+  const [panel, setPanel] = useState<"emoji" | "more" | null>(null);
   /** 选择图片、文件后没通过检查的提示。 */
   const [pickNotice, setPickNotice] = useState("");
   const [cameraDenied, setCameraDenied] = useState(false);
@@ -65,7 +75,7 @@ export default function ChatScreen() {
   const [menuFor, setMenuFor] = useState<Message | null>(null);
   const [recallFor, setRecallFor] = useState<Message | null>(null);
   /** 复制、收藏、撤回的结果提示。 */
-  const [notice, setNotice] = useState<{ text: string; error: boolean } | null>(null);
+  const toast = useToast();
   /** 已不是好友的私聊：是否正在填写“重新发送好友申请”。 */
   const [reAdding, setReAdding] = useState(false);
   /** 输入框光标位置，用来判断是否正在输入“@关键词”。选中成员后用 forcedSelection 把光标放到插入的文字之后。 */
@@ -100,13 +110,6 @@ export default function ChatScreen() {
     };
   }, [id, isGroup, kicked, membersKey]);
 
-  // 成功提示 2 秒后消失；失败原因保留到下一次操作。
-  useEffect(() => {
-    if (!notice || notice.error) return;
-    const timer = setTimeout(() => setNotice(null), 2000);
-    return () => clearTimeout(timer);
-  }, [notice]);
-
   // 恢复草稿：读取完成之前输入框不可编辑，避免输入被草稿覆盖。
   const myId = me?.id ?? "";
   useEffect(() => {
@@ -117,7 +120,9 @@ export default function ChatScreen() {
       .load(myId)
       .then(() => {
         if (!current) return;
-        setText(useDraftsStore.getState().get(id));
+        const draft = useDraftsStore.getState().get(id);
+        setText(draft);
+        setCursor(draft.length);
         setDraftReady(true);
       });
     return () => {
@@ -250,6 +255,21 @@ export default function ChatScreen() {
     setForcedSelection({ start: end, end });
   }
 
+  /** 在光标处插入表情，光标移到表情之后。 */
+  function insertEmoji(emoji: string) {
+    const at = Math.min(cursor, text.length);
+    onChangeText(text.slice(0, at) + emoji + text.slice(at));
+    const end = at + emoji.length;
+    setCursor(end);
+    setForcedSelection({ start: end, end });
+  }
+
+  /** 展开或收起面板；展开时收起键盘。 */
+  function togglePanel(next: "emoji" | "more") {
+    Keyboard.dismiss();
+    setPanel(current => (current === next ? null : next));
+  }
+
   // ---------- 长按消息：复制、收藏、撤回 ----------
   /** 与 Web 端 canRecallMessage 相同：自己 2 分钟内的消息；群主、管理员可撤回成员的消息；被禁言、被移出时不能。 */
   function canRecallMessage(message: Message): boolean {
@@ -280,8 +300,13 @@ export default function ChatScreen() {
     return items;
   }
 
+  /** 长按面板顶部的说明：谁发的什么。 */
+  function previewOf(message: Message) {
+    const content = message.type === "text" ? message.content : message.type === "image" ? "[图片]" : "[文件]";
+    return `${message.sender.id === myId ? "我" : message.sender.displayName}：${content}`;
+  }
+
   function openMenu(message: Message) {
-    setNotice(null);
     if (menuItems(message).length) setMenuFor(message);
   }
 
@@ -289,9 +314,9 @@ export default function ChatScreen() {
     setMenuFor(null);
     try {
       await Clipboard.setStringAsync(message.content);
-      setNotice({ text: "已复制", error: false });
+      toast.show("已复制");
     } catch {
-      setNotice({ text: "复制失败，请重试", error: true });
+      toast.show("复制失败，请重试");
     }
   }
 
@@ -299,11 +324,11 @@ export default function ChatScreen() {
     setMenuFor(null);
     try {
       await favoriteMessage(message.id);
-      setNotice({ text: "已收藏", error: false });
+      toast.show("已收藏");
     } catch (error) {
       // 重复收藏不算错误（F01 PRD D12）。
-      if (error instanceof ApiError && error.code === ErrorCode.CONFLICT && error.message === "已收藏") setNotice({ text: "已收藏", error: false });
-      else setNotice({ text: describeError(error), error: true });
+      if (error instanceof ApiError && error.code === ErrorCode.CONFLICT && error.message === "已收藏") toast.show("已收藏");
+      else toast.show(describeError(error));
     }
   }
 
@@ -317,13 +342,13 @@ export default function ChatScreen() {
     try {
       await useMessagesStore.getState().recall(id, message);
     } catch (error) {
-      setNotice({ text: describeError(error), error: true });
+      toast.show(describeError(error));
     }
   }
 
   /** 选择图片或文件：通过检查的按选择顺序逐条发送，其余提示原因，不上传。 */
   async function pick(picker: () => Promise<PickResult>) {
-    setMenuOpen(false);
+    setPanel(null);
     setPickNotice("");
     setCameraDenied(false);
     let result: PickResult;
@@ -352,44 +377,48 @@ export default function ChatScreen() {
   // 重新发送好友申请成功；对方也向我申请过时直接成为好友，可以继续聊天。
   function onReAddSent(accepted: boolean) {
     setReAdding(false);
-    if (accepted) useConversationsStore.getState().setCanSend(id, true);
-    setNotice({ text: accepted ? "对方也向你发送过申请，已重新成为好友" : "好友申请已发送，等待对方验证", error: false });
+    toast.show(accepted ? "对方也向你发送过申请，已重新成为好友" : "好友申请已发送，等待对方验证");
   }
 
   const missing = !conversation && !kicked && listStatus === "ready";
+  const items = useMemo(() => {
+    const positions = runPositions(rows);
+    return rows.map((row, index) => ({ row, position: positions[index]! })).toReversed();
+  }, [rows]);
 
   function body() {
-    if (missing) return <Text style={styles.notice}>会话不存在，或你已不在这个会话中</Text>;
+    if (missing) return <Text className="p-6 text-center text-secondary text-subtle">会话不存在，或你已不在这个会话中</Text>;
     if (thread.status === "error")
       return (
-        <View style={styles.center}>
-          <Text style={styles.notice}>{loadError || "消息加载失败"}</Text>
-          <Pressable onPress={enter} accessibilityRole="button" accessibilityLabel="重新加载">
-            <Text style={styles.link}>重新加载</Text>
+        <View className="flex-1 items-center justify-center gap-1">
+          <Text className="px-6 text-center text-secondary text-subtle">{loadError || "消息加载失败"}</Text>
+          <Pressable className="h-11 justify-center px-4" onPress={enter} accessibilityRole="button" accessibilityLabel="重新加载">
+            <Text className="text-control font-semibold text-primary700">重新加载</Text>
           </Pressable>
         </View>
       );
     if (thread.status !== "ready" && !thread.readOnly)
       return (
-        <View style={styles.center}>
-          <ActivityIndicator color={colors.primary} />
+        <View className="flex-1 items-center justify-center">
+          <ActivityIndicator color={colors.primary600} />
         </View>
       );
     return (
-      <View style={styles.flex}>
+      <View className="flex-1">
         <FlatList
           ref={list}
           testID="chat-list"
           // 倒置列表：最新的消息在底部，数据从新到旧排列；停在底部时来了新消息自然可见。
           inverted
-          data={rows.toReversed()}
-          keyExtractor={row => row.key}
+          data={items}
+          keyExtractor={item => item.row.key}
+          contentContainerClassName="py-2"
           renderItem={({ item }) => (
             <MessageRow
-              row={item}
+              row={item.row}
+              position={item.position}
               group={isGroup}
-              myId={myId}
-              flash={item.key === flashId}
+              flash={item.row.key === flashId}
               onLongPress={openMenu}
               onRetry={cid => useMessagesStore.getState().retry(id, cid)}
               onDiscard={cid => useMessagesStore.getState().discard(id, cid)}
@@ -410,169 +439,156 @@ export default function ChatScreen() {
           }}
           scrollEventThrottle={100}
           keyboardShouldPersistTaps="handled"
-          ListEmptyComponent={<Text style={[styles.notice, styles.flipped]}>还没有消息，打个招呼吧</Text>}
+          // 倒置列表里的内容是上下翻转的，空状态文字翻回来。
+          ListEmptyComponent={<Text className="p-6 text-center text-secondary text-subtle -scale-y-100">还没有消息，打个招呼吧</Text>}
           ListFooterComponent={
             thread.hasMoreBefore ? (
-              <Pressable onPress={loadOlder} style={styles.older} accessibilityRole="button" accessibilityLabel="查看更早的消息">
-                <Text style={styles.link}>{thread.loadingBefore ? "加载中…" : "查看更早的消息"}</Text>
-                {olderError ? <Text style={styles.error}>{olderError}</Text> : null}
+              <Pressable className="h-11 items-center justify-center" onPress={loadOlder} accessibilityRole="button" accessibilityLabel="查看更早的消息">
+                <Text className="text-caption text-primary700">{thread.loadingBefore ? "加载中…" : "查看更早的消息"}</Text>
+                {olderError ? <Text className="text-meta text-danger">{olderError}</Text> : null}
               </Pressable>
             ) : undefined
           }
         />
         {newBelow && (
-          <Pressable style={styles.newBelow} onPress={scrollToBottom} accessibilityRole="button" accessibilityLabel="有新消息">
-            <Text style={styles.newBelowText}>有新消息</Text>
+          <Pressable
+            className="absolute bottom-3 right-3 h-9 flex-row items-center gap-1 rounded-full bg-surface px-3 shadow-lg"
+            onPress={scrollToBottom}
+            accessibilityRole="button"
+            accessibilityLabel="有新消息"
+          >
+            <Icon name="arrowDown" size={16} color={colors.primary700} strokeWidth={2.2} />
+            <Text className="text-caption font-semibold text-primary700">有新消息</Text>
           </Pressable>
         )}
       </View>
     );
   }
 
+  /** “+”面板里的三个入口：label 是图标下的文字，name 是读屏读出的名字。 */
+  const tools: { icon: IconName; label: string; name: string; picker: () => Promise<PickResult> }[] = [
+    { icon: "image", label: "相册", name: "从相册选择", picker: pickFromLibrary },
+    { icon: "camera", label: "拍照", name: "拍照", picker: takePhoto },
+    { icon: "file", label: "文件", name: "选择文件", picker: pickDocuments },
+  ];
+
   return (
-    <SafeAreaView style={styles.page}>
-      <View style={styles.header}>
-        <Pressable onPress={() => router.back()} hitSlop={12} accessibilityRole="button" accessibilityLabel="返回">
-          <Text style={styles.back}>‹</Text>
-        </Pressable>
-        <Text style={styles.title} numberOfLines={1}>
-          {conversation ? titleOf(conversation) : "聊天"}
-        </Text>
-        {isGroup && (
-          <Pressable onPress={() => router.push(`/group/${id}`)} hitSlop={12} accessibilityRole="button" accessibilityLabel="群资料">
-            <Text style={styles.more}>⋯</Text>
-          </Pressable>
-        )}
-      </View>
-      {notice && (
-        <View style={styles.banner} accessibilityRole="alert">
-          <Text style={notice.error ? styles.error : styles.noticeOk}>{notice.text}</Text>
+    <SafeAreaView className="flex-1 bg-surface">
+      <View className="h-[52px] flex-row items-center gap-1 border-b border-divider bg-surface px-1">
+        <IconButton icon="back" label="返回" strokeWidth={2.2} onPress={() => router.back()} />
+        <View className="min-w-0 flex-1 items-center px-1">
+          <View className="max-w-full flex-row items-center gap-1">
+            <Text className="shrink text-navTitle text-ink" numberOfLines={1}>
+              {conversation ? titleOf(conversation) : "聊天"}
+            </Text>
+            {isGroup && conversation && <Text className="text-navTitle font-normal text-subtle">{`(${conversation.memberCount})`}</Text>}
+          </View>
+          {isGroup && conversation && <Text className="text-meta text-subtle">{`${conversation.memberCount} 位成员`}</Text>}
         </View>
-      )}
+        {isGroup ? <IconButton icon="more" label="群资料" strokeWidth={3} onPress={() => router.push(`/group/${id}`)} /> : <View className="h-11 w-11" />}
+      </View>
       {reAdding && reAddTarget && <AddFriendDialog target={reAddTarget} onClose={() => setReAdding(false)} onSent={request => onReAddSent(request.status === "accepted")} />}
-      {menuFor && <MessageMenu items={menuItems(menuFor)} onClose={() => setMenuFor(null)} />}
+      {menuFor && <ActionSheet title={previewOf(menuFor)} items={menuItems(menuFor)} onClose={() => setMenuFor(null)} />}
       {recallFor && <ConfirmDialog message="确定撤回这条消息吗？" confirmLabel="确认撤回" onConfirm={() => recall(recallFor)} onCancel={() => setRecallFor(null)} />}
-      <KeyboardAvoidingView behavior="padding" style={styles.flex}>
+      <KeyboardAvoidingView behavior="padding" className="flex-1 bg-canvas">
         {body()}
         {blocked ? (
-          <View style={styles.blocked} accessibilityRole="alert">
-            <Text style={styles.blockedText}>{blocked}</Text>
+          <View className="min-h-[64px] items-center justify-center gap-1.5 border-t border-divider bg-surface px-6 py-3" accessibilityRole="alert">
+            <Text className="text-center text-caption text-subtle">{blocked}</Text>
             {reAddTarget && (
-              <Pressable onPress={() => setReAdding(true)} accessibilityRole="button" accessibilityLabel="重新发送好友申请">
-                <Text style={[styles.link, styles.reAdd]}>重新发送好友申请</Text>
+              <Pressable className="h-11 justify-center px-4" onPress={() => setReAdding(true)} accessibilityRole="button" accessibilityLabel="重新发送好友申请">
+                <Text className="text-secondary font-semibold text-primary700">重新发送好友申请</Text>
               </Pressable>
             )}
           </View>
         ) : (
-          <View>
+          <View className="border-t border-divider bg-surface">
             {candidates.length > 0 && (
-              <ScrollView style={styles.mentions} keyboardShouldPersistTaps="handled" accessibilityLabel="可 @ 的成员">
+              <ScrollView className="max-h-[200px] border-b border-divider" keyboardShouldPersistTaps="handled" accessibilityLabel="可 @ 的成员">
                 {candidates.map(member => (
-                  <Pressable key={member.id} style={styles.mentionItem} onPress={() => pickMention(member)} accessibilityRole="button" accessibilityLabel={`@${member.displayName}`}>
-                    <Text style={styles.mentionName}>{member.displayName}</Text>
-                    <Text style={styles.mentionUser}>{member.username}</Text>
+                  <Pressable
+                    key={member.id}
+                    className="flex-row items-center gap-3 px-4 py-2.5 active:bg-pressed"
+                    onPress={() => pickMention(member)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`@${member.displayName}`}
+                  >
+                    <Avatar name={member.displayName} url={member.avatarUrl ?? null} size={36} />
+                    <Text className="flex-1 text-body text-ink">{member.displayName}</Text>
+                    <Text className="text-meta text-subtle">{member.username}</Text>
                   </Pressable>
                 ))}
               </ScrollView>
             )}
-            {menuOpen && (
-              <View style={styles.menu}>
-                <Pressable onPress={() => pick(pickFromLibrary)} accessibilityRole="button" accessibilityLabel="从相册选择">
-                  <Text style={styles.menuItem}>相册</Text>
-                </Pressable>
-                <Pressable onPress={() => pick(takePhoto)} accessibilityRole="button" accessibilityLabel="拍照">
-                  <Text style={styles.menuItem}>拍照</Text>
-                </Pressable>
-                <Pressable onPress={() => pick(pickDocuments)} accessibilityRole="button" accessibilityLabel="选择文件">
-                  <Text style={styles.menuItem}>文件</Text>
-                </Pressable>
-              </View>
-            )}
             {cameraDenied && (
-              <View style={styles.pickNotice} accessibilityRole="alert">
-                <Text style={styles.error}>没有相机权限，请在系统设置中开启后重试</Text>
-                <Pressable onPress={() => Linking.openSettings()} accessibilityRole="button" accessibilityLabel="去系统设置">
-                  <Text style={styles.link}>去设置</Text>
+              <View className="flex-row items-center gap-3 px-4 py-1.5" accessibilityRole="alert">
+                <Text className="text-meta text-danger">没有相机权限，请在系统设置中开启后重试</Text>
+                <Pressable className="h-11 justify-center" onPress={() => Linking.openSettings()} accessibilityRole="button" accessibilityLabel="去系统设置">
+                  <Text className="text-caption font-semibold text-primary700">去设置</Text>
                 </Pressable>
               </View>
             )}
             {pickNotice ? (
-              <View style={styles.pickNotice} accessibilityRole="alert">
-                <Text style={styles.error}>{pickNotice}</Text>
+              <View className="px-4 py-1.5" accessibilityRole="alert">
+                <Text className="text-meta text-danger">{pickNotice}</Text>
               </View>
             ) : null}
-            <View style={styles.composer}>
-              <Pressable style={styles.attach} onPress={() => setMenuOpen(open => !open)} accessibilityRole="button" accessibilityLabel="添加图片或文件">
-                <Text style={styles.attachText}>+</Text>
-              </Pressable>
-              <TextInput
-                style={styles.input}
-                value={text}
-                onChangeText={onChangeText}
-                onSelectionChange={event => {
-                  setCursor(event.nativeEvent.selection.start);
-                  setForcedSelection(undefined);
-                }}
-                selection={forcedSelection}
-                editable={draftReady}
-                multiline
-                placeholder="输入消息"
-                placeholderTextColor={colors.muted}
-                accessibilityLabel="消息输入框"
-              />
-              {length > 1800 && <Text style={[styles.count, length > MAX_LENGTH && styles.error]}>{`${length} / ${MAX_LENGTH}`}</Text>}
-              <Pressable
-                style={[styles.send, !canSubmit && styles.sendDisabled]}
-                onPress={submit}
-                disabled={!canSubmit}
-                accessibilityRole="button"
-                accessibilityLabel="发送"
-                accessibilityState={{ disabled: !canSubmit }}
-              >
-                <Text style={styles.sendText}>发送</Text>
-              </Pressable>
+            <View className="flex-row items-end gap-1 px-1.5 py-1.5">
+              <View className="min-w-0 flex-1 py-0.5">
+                <View className="rounded-md bg-fill px-3">
+                  <TextInput
+                    className="max-h-[124px] min-h-[40px] py-[9px] text-[16px] leading-[22px] text-ink"
+                    value={text}
+                    onChangeText={onChangeText}
+                    onFocus={() => setPanel(null)}
+                    onSelectionChange={event => {
+                      setCursor(event.nativeEvent.selection.start);
+                      setForcedSelection(undefined);
+                    }}
+                    selection={forcedSelection}
+                    editable={draftReady}
+                    multiline
+                    textAlignVertical="top"
+                    placeholder={isGroup ? "发消息，输入 @ 提及成员" : "发消息"}
+                    placeholderTextColor={colors.placeholder}
+                    accessibilityLabel="消息输入框"
+                  />
+                  {length > 1800 && <Text className={`pb-1 text-right text-meta ${length > MAX_LENGTH ? "text-danger" : "text-subtle"}`}>{`${length} / ${MAX_LENGTH}`}</Text>}
+                </View>
+              </View>
+              <IconButton icon={panel === "emoji" ? "keyboard" : "smile"} label="表情" onPress={() => togglePanel("emoji")} />
+              {text.trim() ? (
+                <Pressable
+                  className="mb-0.5 mr-1 h-10 justify-center rounded-control bg-primary600 px-4 active:bg-primary700 disabled:opacity-50"
+                  onPress={submit}
+                  disabled={!canSubmit}
+                  accessibilityRole="button"
+                  accessibilityLabel="发送"
+                  accessibilityState={{ disabled: !canSubmit }}
+                >
+                  <Text className="text-control font-semibold text-white">发送</Text>
+                </Pressable>
+              ) : (
+                <IconButton icon="plusCircle" label="添加图片或文件" onPress={() => togglePanel("more")} />
+              )}
             </View>
+            {panel === "emoji" && <EmojiPanel onPick={insertEmoji} />}
+            {panel === "more" && (
+              <View className="h-[236px] flex-row border-t border-divider bg-fillSoft px-5 pt-5">
+                {tools.map(tool => (
+                  <Pressable key={tool.label} className="w-1/4 items-center gap-1.5" onPress={() => pick(tool.picker)} accessibilityRole="button" accessibilityLabel={tool.name}>
+                    <View className="h-14 w-14 items-center justify-center rounded-card bg-surface shadow-sm">
+                      <Icon name={tool.icon} size={28} color={colors.ink} strokeWidth={1.6} />
+                    </View>
+                    <Text className="text-meta text-muted">{tool.label}</Text>
+                  </Pressable>
+                ))}
+              </View>
+            )}
           </View>
         )}
       </KeyboardAvoidingView>
+      <Toast text={toast.text} />
     </SafeAreaView>
   );
 }
-
-const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: colors.background },
-  flex: { flex: 1 },
-  header: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.border },
-  back: { fontSize: 32, lineHeight: 32, color: colors.primary },
-  title: { flex: 1, fontSize: 17, fontWeight: "600", color: colors.text },
-  more: { fontSize: 24, lineHeight: 24, color: colors.primary },
-  center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 8 },
-  banner: { borderBottomWidth: 1, borderBottomColor: colors.border, paddingHorizontal: 16, paddingVertical: 8 },
-  noticeOk: { fontSize: 13, color: colors.success },
-  mentions: { maxHeight: 200, borderTopWidth: 1, borderTopColor: colors.border },
-  mentionItem: { flexDirection: "row", alignItems: "baseline", gap: 8, paddingHorizontal: 16, paddingVertical: 10 },
-  mentionName: { fontSize: 15, color: colors.text },
-  mentionUser: { fontSize: 12, color: colors.muted },
-  notice: { padding: 24, textAlign: "center", fontSize: 14, color: colors.muted },
-  // 倒置列表里的内容是上下翻转的，空状态文字翻回来。
-  flipped: { transform: [{ scaleY: -1 }] },
-  link: { fontSize: 14, color: colors.primary },
-  error: { fontSize: 12, color: colors.danger },
-  older: { alignItems: "center", gap: 4, padding: 12 },
-  newBelow: { position: "absolute", bottom: 12, alignSelf: "center", borderRadius: 16, backgroundColor: colors.primary, paddingHorizontal: 14, paddingVertical: 6 },
-  newBelowText: { fontSize: 13, color: "#ffffff" },
-  blocked: { borderTopWidth: 1, borderTopColor: colors.border, padding: 16 },
-  reAdd: { textAlign: "center", marginTop: 8 },
-  blockedText: { textAlign: "center", fontSize: 14, color: colors.muted },
-  composer: { flexDirection: "row", alignItems: "flex-end", gap: 8, borderTopWidth: 1, borderTopColor: colors.border, paddingHorizontal: 12, paddingVertical: 8 },
-  input: { flex: 1, maxHeight: 120, borderRadius: 18, backgroundColor: colors.bubbleOther, paddingHorizontal: 14, paddingVertical: 8, fontSize: 15, color: colors.text },
-  menu: { flexDirection: "row", gap: 24, borderTopWidth: 1, borderTopColor: colors.border, paddingHorizontal: 16, paddingVertical: 12 },
-  menuItem: { fontSize: 15, color: colors.primary },
-  pickNotice: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingVertical: 6 },
-  attach: { width: 36, height: 36, alignItems: "center", justifyContent: "center", borderRadius: 18, backgroundColor: colors.bubbleOther },
-  attachText: { fontSize: 22, lineHeight: 24, color: colors.muted },
-  count: { fontSize: 11, color: colors.muted },
-  send: { borderRadius: 18, backgroundColor: colors.primary, paddingHorizontal: 16, paddingVertical: 9 },
-  sendDisabled: { opacity: 0.4 },
-  sendText: { fontSize: 15, fontWeight: "600", color: "#ffffff" },
-});

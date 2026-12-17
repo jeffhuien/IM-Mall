@@ -2,12 +2,16 @@
 import { ApiError, type DemoAccounts, ErrorCode, listDemoAccounts } from "@im-mall/api-client";
 import { useRouter } from "expo-router";
 import { type ComponentRef, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, type TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Avatar } from "../src/components/Avatar";
+import { CaptchaImage } from "../src/components/CaptchaImage";
+import { Avatar } from "../src/components/ui/Avatar";
+import { Button } from "../src/components/ui/Button";
+import { Icon } from "../src/components/ui/Icon";
+import { TextField } from "../src/components/ui/TextField";
 import { describeLoginError } from "../src/errors";
 import { useAuthStore } from "../src/stores/auth";
-import { colors } from "../src/theme";
+import { colors } from "../src/tokens";
 import { captchaRequired, useCaptcha } from "../src/useCaptcha";
 
 export default function LoginScreen() {
@@ -61,46 +65,37 @@ export default function LoginScreen() {
   }
 
   return (
-    <SafeAreaView style={styles.page}>
-      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={styles.page}>
-        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-          <Text style={styles.brand}>IM Mall</Text>
-          <Text style={styles.title}>登录</Text>
-          <Text style={styles.hint}>使用用户名或邮箱登录，或从下方选择演示账号</Text>
+    <SafeAreaView className="flex-1 bg-surface">
+      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} className="flex-1">
+        <ScrollView contentContainerClassName="px-6 pb-8 pt-8" keyboardShouldPersistTaps="handled">
+          <View className="flex-row items-center gap-2.5">
+            <View className="h-10 w-10 items-center justify-center rounded-md bg-primary600">
+              <Icon name="chat" size={22} color={colors.surface} strokeWidth={2.2} />
+            </View>
+            <Text className="text-brand text-ink">IM Mall</Text>
+          </View>
+          <Text className="mt-8 text-authTitle text-ink" accessibilityRole="header">
+            登录
+          </Text>
+          <Text className="mt-1.5 text-control text-muted">用用户名或邮箱登录，或选择下面的演示账号</Text>
 
-          {error ? (
-            <Text style={styles.alert} accessibilityRole="alert">
-              {error}
-              {notFound ? (
-                <Text style={styles.link} onPress={() => router.push("/register")}>
-                  ，或注册新账号
-                </Text>
-              ) : null}
-            </Text>
-          ) : null}
-
-          <Text style={styles.label}>用户名或邮箱</Text>
-          <TextInput
-            style={styles.input}
-            value={username}
-            onChangeText={text => {
-              setUsername(text);
-              setPicked(null);
-            }}
-            placeholder="例如 alice 或 name@example.com"
-            autoCapitalize="none"
-            autoCorrect={false}
-            autoComplete="username"
-          />
-
-          <Text style={styles.label}>密码</Text>
-          <TextInput style={styles.input} value={password} onChangeText={setPassword} placeholder="请输入密码" secureTextEntry autoCapitalize="none" autoComplete="current-password" />
-
-          <Text style={styles.label}>图形验证码</Text>
-          <View style={styles.captchaRow}>
-            <TextInput
+          <View className="mt-6 gap-4">
+            <TextField
+              label="用户名或邮箱"
+              value={username}
+              onChangeText={text => {
+                setUsername(text);
+                setPicked(null);
+              }}
+              placeholder="例如 alice 或 name@example.com"
+              autoCapitalize="none"
+              autoCorrect={false}
+              autoComplete="username"
+            />
+            <TextField label="密码" value={password} onChangeText={setPassword} placeholder="请输入密码" secureTextEntry autoCapitalize="none" autoComplete="current-password" />
+            <TextField
               ref={captchaInput}
-              style={[styles.input, styles.captchaInput]}
+              label="图形验证码"
               value={captcha.code}
               onChangeText={text => captcha.setCode(text.toUpperCase())}
               placeholder="4 位字符"
@@ -108,97 +103,65 @@ export default function LoginScreen() {
               autoCapitalize="characters"
               autoCorrect={false}
               onSubmitEditing={() => void submit()}
+              right={<CaptchaImage captcha={captcha} onRefresh={captcha.refresh} />}
             />
-            <Pressable
-              style={styles.captchaImage}
-              onPress={captcha.refresh}
-              accessibilityRole="button"
-              accessibilityLabel={captcha.state === "failed" ? "图形验证码加载失败，点击重试" : "看不清，换一张"}
-            >
-              {captcha.state === "ready" && captcha.captcha ? (
-                <Image source={{ uri: captcha.captcha.image }} style={styles.captchaPicture} resizeMode="cover" />
-              ) : captcha.state === "loading" ? (
-                <ActivityIndicator />
-              ) : (
-                <Text style={styles.captchaFailed}>{captcha.failure || "加载失败"}，点击重试</Text>
-              )}
-            </Pressable>
+
+            {error ? (
+              <Text className="rounded-control border border-dangerBorder bg-dangerBg px-3 py-2.5 text-secondary text-dangerText" accessibilityRole="alert">
+                {error}
+                {notFound ? (
+                  <Text className="font-semibold text-primary700" onPress={() => router.push("/register")}>
+                    ，或注册新账号
+                  </Text>
+                ) : null}
+              </Text>
+            ) : null}
+
+            <Button label={loading ? "登录中…" : "登录"} onPress={() => void submit()} loading={loading} />
           </View>
 
-          <Pressable style={[styles.submit, loading && styles.disabled]} onPress={() => void submit()} disabled={loading} accessibilityRole="button">
-            <Text style={styles.submitText}>{loading ? "登录中…" : "登录"}</Text>
-          </Pressable>
-
-          <Pressable style={styles.switchRow} onPress={() => router.push("/register")} accessibilityRole="link">
-            <Text style={styles.hint}>
-              还没有账号？<Text style={styles.link}>注册</Text>
+          <Pressable className="mt-2 min-h-11 items-center justify-center" onPress={() => router.push("/register")} accessibilityRole="link">
+            <Text className="text-secondary text-muted">
+              还没有账号？<Text className="font-semibold text-primary700">注册</Text>
             </Text>
           </Pressable>
 
           {demo?.rows.length ? (
-            <View style={styles.demo}>
-              <Text style={styles.demoTitle}>演示账号 · 点击填入</Text>
-              <View style={styles.demoGrid}>
+            <View className="mt-6">
+              <View className="flex-row items-center gap-3">
+                <View className="h-px flex-1 bg-line" />
+                <Text className="text-caption font-medium text-subtle">演示账号 · 点击填入</Text>
+                <View className="h-px flex-1 bg-line" />
+              </View>
+              <View className="mt-4 flex-row flex-wrap gap-2.5">
                 {demo.rows.map(row => (
                   <Pressable
                     key={row.username}
-                    style={[styles.demoItem, picked === row.username && styles.demoPicked]}
+                    className={`min-h-[60px] w-[48%] flex-row items-center gap-2.5 rounded-md border p-3 active:bg-fillSoft ${picked === row.username ? "border-primary600 bg-primary50" : "border-line"}`}
                     onPress={() => pickDemo(row.username)}
                     disabled={loading}
                     accessibilityRole="button"
+                    accessibilityState={{ selected: picked === row.username }}
                   >
                     <Avatar name={row.displayName} url={null} size={36} />
-                    <View style={styles.demoText}>
-                      <Text style={styles.demoName}>{row.displayName}</Text>
-                      <Text style={styles.demoUser}>{row.username}</Text>
+                    <View className="min-w-0 flex-1">
+                      <Text className="text-control font-semibold text-ink" numberOfLines={1}>
+                        {row.displayName}
+                      </Text>
+                      <Text className="text-meta text-subtle" numberOfLines={1}>
+                        {row.username}
+                      </Text>
                     </View>
                   </Pressable>
                 ))}
               </View>
-              <Text style={styles.hint}>演示账号初始密码均为 {demo.password}，填入后输入图形验证码即可登录。</Text>
+              <Text className="mt-3 text-caption text-subtle">演示账号初始密码均为 {demo.password}，填入后输入图形验证码即可登录。</Text>
             </View>
           ) : null}
+
+          <Text className="mt-8 text-center text-meta text-subtle">学习型演示项目。演示数据对所有访客可见，{"\n"}请勿填写真实敏感信息。</Text>
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
-
-const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: colors.background },
-  content: { padding: 24, gap: 8 },
-  brand: { fontSize: 20, fontWeight: "700", color: colors.primaryDark, marginBottom: 16 },
-  title: { fontSize: 28, fontWeight: "700", color: colors.text },
-  hint: { fontSize: 14, color: colors.muted, marginBottom: 8 },
-  alert: { padding: 12, borderRadius: 10, backgroundColor: colors.dangerLight, color: colors.danger, fontSize: 14 },
-  label: { marginTop: 8, fontSize: 14, fontWeight: "600", color: colors.text },
-  input: { height: 48, paddingHorizontal: 12, borderWidth: 1, borderColor: colors.border, borderRadius: 10, fontSize: 16, color: colors.text },
-  captchaRow: { flexDirection: "row", gap: 10 },
-  captchaInput: { flex: 1, letterSpacing: 2 },
-  captchaImage: {
-    width: 128,
-    height: 48,
-    alignItems: "center",
-    justifyContent: "center",
-    overflow: "hidden",
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 10,
-    backgroundColor: colors.primaryLight,
-  },
-  captchaPicture: { width: "100%", height: "100%" },
-  captchaFailed: { padding: 4, fontSize: 11, color: colors.muted, textAlign: "center" },
-  submit: { height: 48, marginTop: 16, alignItems: "center", justifyContent: "center", borderRadius: 10, backgroundColor: colors.primary },
-  link: { fontWeight: "600", color: colors.primary },
-  switchRow: { marginTop: 16, alignItems: "center" },
-  disabled: { opacity: 0.6 },
-  submitText: { fontSize: 16, fontWeight: "600", color: "#fff" },
-  demo: { marginTop: 24, gap: 12 },
-  demoTitle: { fontSize: 13, fontWeight: "500", color: colors.muted, textAlign: "center" },
-  demoGrid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
-  demoItem: { width: "48%", flexDirection: "row", alignItems: "center", gap: 10, padding: 10, borderWidth: 1, borderColor: colors.border, borderRadius: 12 },
-  demoPicked: { borderColor: colors.primary, backgroundColor: "#eff6ff" },
-  demoText: { flex: 1 },
-  demoName: { fontSize: 14, fontWeight: "600", color: colors.text },
-  demoUser: { fontSize: 12, color: colors.muted },
-});

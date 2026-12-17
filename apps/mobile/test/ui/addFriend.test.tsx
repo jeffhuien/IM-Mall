@@ -1,6 +1,7 @@
 // 添加好友页：可能认识的人、按关键词查找（分页）、关系显示、发送申请（附言、错误处理）、同意对方的申请。
 import { ApiError, ErrorCode, type FriendRequest, type UserSearchResult } from "@im-mall/api-client";
 import * as api from "@im-mall/api-client";
+import * as Clipboard from "expo-clipboard";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import AddFriendScreen from "../../app/add-friend";
 import { resetAllStores } from "../../src/platform";
@@ -8,7 +9,9 @@ import { useAuthStore } from "../../src/stores/auth";
 import { useFriendsStore } from "../../src/stores/friends";
 
 const mockBack = jest.fn();
-jest.mock("expo-router", () => ({ useRouter: () => ({ back: mockBack }) }));
+const mockPush = jest.fn();
+jest.mock("expo-router", () => ({ useRouter: () => ({ back: mockBack, push: mockPush }) }));
+jest.mock("expo-clipboard", () => ({ setStringAsync: jest.fn() }));
 jest.mock("expo-secure-store", () => ({ getItemAsync: async () => null, setItemAsync: async () => {}, deleteItemAsync: async () => {} }));
 jest.mock("@react-native-async-storage/async-storage", () => require("@react-native-async-storage/async-storage/jest/async-storage-mock"));
 jest.mock("@im-mall/api-client", () => ({
@@ -66,6 +69,27 @@ beforeEach(() => {
   listFriends.mockReset().mockResolvedValue([]);
   jest.mocked(api.pendingRequestCount).mockReset().mockResolvedValue(0);
   useAuthStore.setState({ status: "authenticated", user: ME });
+});
+
+describe("我的用户名与入口", () => {
+  it("显示我的用户名，点“复制”复制到剪贴板；搜索时不显示", async () => {
+    await render(<AddFriendScreen />);
+    expect(screen.getByText("我的用户名")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "复制用户名" }));
+    expect(Clipboard.setStringAsync).toHaveBeenCalledWith("me");
+    expect(await screen.findByText("已复制用户名")).toBeTruthy();
+
+    searchUsers.mockResolvedValue(page([user("alice")]));
+    await search("alice");
+    await screen.findByText("ALICE");
+    expect(screen.queryByText("我的用户名")).toBeNull();
+  });
+
+  it("右上角“新的朋友”进入申请列表", async () => {
+    await render(<AddFriendScreen />);
+    await fireEvent.press(screen.getByRole("button", { name: "新的朋友" }));
+    expect(mockPush).toHaveBeenCalledWith("/new-friends");
+  });
 });
 
 describe("可能认识的人", () => {
@@ -252,6 +276,19 @@ describe("发送好友申请", () => {
     expect(sendFriendRequest).toHaveBeenCalledWith("id-alice", "我是同学");
     expect(screen.getByText("已申请")).toBeTruthy();
     expect(screen.getByText("好友申请已发送，等待对方验证")).toBeTruthy();
+  });
+
+  it("对方通过申请成为好友后，“等待对方验证”的提示不再显示", async () => {
+    sendFriendRequest.mockResolvedValue(sentRequest(user("alice")));
+    await openDialog();
+    await fireEvent.press(screen.getByRole("button", { name: "发送申请" }));
+    expect(await screen.findByText("好友申请已发送，等待对方验证")).toBeTruthy();
+
+    await act(async () =>
+      useFriendsStore.getState().requestAccepted({ id: "id-alice", username: "alice", displayName: "ALICE", avatarUrl: null, isBot: false, online: false, friendSince: "2026-02-01T00:00:00Z" }),
+    );
+    expect(screen.queryByText("好友申请已发送，等待对方验证")).toBeNull();
+    expect(screen.getByText("已是好友")).toBeTruthy();
   });
 
   it("附言可以为空", async () => {

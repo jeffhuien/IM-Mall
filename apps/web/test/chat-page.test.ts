@@ -338,6 +338,19 @@ describe("聊天页", () => {
     expect(document.querySelector("#composer")).not.toBeNull();
   });
 
+  it("对方同意好友申请（friend.request.accepted）：和他的私聊恢复输入框，其他锁着的私聊不变", async () => {
+    const other = summary({ id: "c3", type: "direct", title: null, peer: BOB, memberCount: 2, lastSeq: 1, lastMessageAt: iso(1), lastMessage: DIRECT.lastMessage, canSend: false });
+    setup([{ ...DIRECT, canSend: false }, other]);
+    await mountPage("?c=c2");
+    expect(document.querySelector("#composer")).toBeNull();
+
+    useFriendsStore().requestAccepted({ ...CAROL, friendSince: iso(0), online: false });
+    await flushPromises();
+
+    expect(document.querySelector("#composer")).not.toBeNull();
+    expect(useConversationsStore().conversations.find(c => c.id === "c3")!.canSend).toBe(false);
+  });
+
   it("无权限（404000）显示提示并刷新会话列表", async () => {
     setup([GROUP]);
     mocks.api.getConversation.mockRejectedValue(new ApiError(404, ErrorCode.NOT_FOUND, "会话不存在"));

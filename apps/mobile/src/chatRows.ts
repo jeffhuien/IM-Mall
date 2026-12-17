@@ -27,6 +27,8 @@ export type ChatRow =
       message: Message | null;
       /** 图片、文件消息的文件信息；发送中的显示本地文件（id 以 p- 开头，没有下载地址可刷新）。 */
       file: { kind: "image" | "file"; info: MessageFile } | null;
+      /** 附件上传进度 0～100；不在上传中（已上传、文字消息、已发送的消息）为 null。 */
+      progress: number | null;
       /** 气泡下方的小字：时间、“发送中…”或失败原因。 */
       meta: string;
       status: "sent" | "sending" | "failed";
@@ -93,6 +95,7 @@ export function buildChatRows(
       mentionsMe: m.mentions.includes(me.id),
       message: m,
       file: m.file && (m.type === "image" || m.type === "file") ? { kind: m.type, info: m.file } : null,
+      progress: null,
       meta: formatClock(m.createdAt),
       status: "sent",
       clientMessageId: null,
@@ -113,6 +116,7 @@ export function buildChatRows(
       mentionsMe: false,
       message: null,
       file: p.attachment ? { kind: p.attachment.kind, info: pendingFile(p.clientMessageId, p.attachment) } : null,
+      progress: p.state === "sending" && p.attachment && !p.attachment.fileId ? p.attachment.progress : null,
       meta: p.state === "failed" ? (p.error ?? "发送失败") : p.attachment && !p.attachment.fileId ? `上传中 ${p.attachment.progress}%` : "发送中…",
       status: p.state,
       clientMessageId: p.clientMessageId,

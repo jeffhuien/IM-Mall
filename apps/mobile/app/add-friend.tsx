@@ -1,16 +1,21 @@
-// 添加好友页，对应 apps/web/src/pages/friends.vue 的“添加好友”：按昵称或用户名查找、可能认识的人、发送申请。
+// 添加好友页，对应 apps/web/src/pages/friends.vue 的“添加好友”：按昵称或用户名查找、可能认识的人、发送申请。原型：ui-design/mobile/add-friend.html。
 import { listDemoAccounts, searchUsers, type UserSearchResult } from "@im-mall/api-client";
+import * as Clipboard from "expo-clipboard";
 import { useRouter } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { FlatList, Pressable, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { AddFriendDialog } from "../src/components/AddFriendDialog";
-import { Avatar } from "../src/components/Avatar";
+import { Avatar } from "../src/components/ui/Avatar";
+import { Button } from "../src/components/ui/Button";
+import { Icon } from "../src/components/ui/Icon";
+import { PushHeader } from "../src/components/ui/PushHeader";
+import { Toast, useToast } from "../src/components/ui/Toast";
 import { describeError, describeFriendError, isConflict } from "../src/errors";
 import { type RelationView, relationOf } from "../src/friendRequests";
 import { useAuthStore } from "../src/stores/auth";
 import { useFriendsStore } from "../src/stores/friends";
-import { colors } from "../src/theme";
+import { colors } from "../src/tokens";
 
 const PAGE_SIZE = 20;
 
@@ -38,6 +43,9 @@ export default function AddFriendScreen() {
   const [overrides, setOverrides] = useState<Record<string, RelationView>>({});
   const [adding, setAdding] = useState<UserSearchResult | null>(null);
   const [notice, setNotice] = useState("");
+  /** 刚发出申请、还在等对方验证的用户：对方通过成为好友后，“等待对方验证”的提示不再显示。 */
+  const [waitingFor, setWaitingFor] = useState("");
+  const toast = useToast();
   const [actionError, setActionError] = useState("");
   /** 最近一次加载的序号：关键词变了、重新加载了，旧请求返回后丢弃。 */
   const recommendId = useRef(0);
@@ -111,6 +119,7 @@ export default function AddFriendScreen() {
     }
     setInputError("");
     setNotice("");
+    setWaitingFor("");
     setActionError("");
     setQuery(keyword);
     void search(keyword, 1);
@@ -135,16 +144,24 @@ export default function AddFriendScreen() {
     else void loadRecommends();
   }
 
+  async function copyMine() {
+    if (!myUsername) return;
+    await Clipboard.setStringAsync(myUsername);
+    toast.show("已复制用户名");
+  }
+
   function onSent(user: UserSearchResult, accepted: boolean) {
     setAdding(null);
     setActionError("");
     setOverrides(prev => ({ ...prev, [user.id]: accepted ? "friend" : "sent" }));
     setNotice(accepted ? "对方也向你发送过申请，已直接成为好友" : "好友申请已发送，等待对方验证");
+    setWaitingFor(accepted ? "" : user.id);
   }
 
   async function accept(user: UserSearchResult) {
     if (!user.pendingRequestId) return;
     setNotice("");
+    setWaitingFor("");
     setActionError("");
     try {
       await useFriendsStore.getState().handle(user.pendingRequestId, "accepted");
@@ -156,140 +173,146 @@ export default function AddFriendScreen() {
     }
   }
 
-  function action(user: UserSearchResult) {
-    const relation = relationOf(user, friendIds, overrides);
-    if (relation === "friend") return <Text style={styles.state}>已是好友</Text>;
-    if (relation === "sent") return <Text style={styles.state}>已申请</Text>;
-    if (relation === "incoming")
-      return (
-        <Pressable style={styles.button} onPress={() => void accept(user)} accessibilityRole="button" accessibilityLabel={`同意 ${user.displayName} 的申请`}>
-          <Text style={styles.buttonText}>同意</Text>
-        </Pressable>
-      );
-    return (
-      <Pressable style={styles.button} onPress={() => setAdding(user)} accessibilityRole="button" accessibilityLabel={`添加 ${user.displayName}`}>
-        <Text style={styles.buttonText}>添加</Text>
-      </Pressable>
-    );
-  }
-
   const searching = query !== "";
   const rows = searching ? results : recommends;
   const status = searching ? searchStatus : recommendStatus;
-  const failed = searching ? searchError : "推荐加载失败";
+
+  function action(user: UserSearchResult) {
+    const relation = relationOf(user, friendIds, overrides);
+    if (relation === "friend") return <Text className="text-caption text-subtle">已是好友</Text>;
+    if (relation === "sent") return <Text className="text-caption text-subtle">已申请</Text>;
+    if (relation === "incoming") return <Button label="同意" compact accessibilityLabel={`同意 ${user.displayName} 的申请`} onPress={() => void accept(user)} />;
+    return <Button label="添加" compact accessibilityLabel={`添加 ${user.displayName}`} onPress={() => setAdding(user)} />;
+  }
 
   function listEmpty() {
     if (status === "loading")
       return (
-        <View style={styles.center}>
-          <ActivityIndicator size="large" color={colors.primary} />
+        <View className="bg-surface" accessibilityLabel="加载中" accessibilityState={{ busy: true }}>
+          {Array.from({ length: 5 }, (_, index) => (
+            <View key={index} className="flex-row items-center gap-3 px-4 py-3">
+              <View className="h-11 w-11 animate-pulse rounded-full bg-fill" />
+              <View className="flex-1 gap-2">
+                <View className="h-3.5 w-1/3 animate-pulse rounded bg-fill" />
+                <View className="h-3 w-1/2 animate-pulse rounded bg-fill" />
+              </View>
+            </View>
+          ))}
         </View>
       );
     if (status === "error")
       return (
-        <View style={styles.center}>
-          <Text style={styles.emptyTitle}>{searching ? "查找失败" : failed}</Text>
-          {searching && <Text style={styles.emptyText}>{searchError}</Text>}
-          <Pressable style={styles.retry} onPress={reload} accessibilityRole="button" accessibilityLabel="重试">
-            <Text style={styles.retryText}>重试</Text>
-          </Pressable>
+        <View className="items-center gap-2 px-6 py-14">
+          <Text className="text-body font-semibold text-ink">{searching ? "查找失败" : "推荐加载失败"}</Text>
+          {searching && <Text className="text-center text-caption text-subtle">{searchError}</Text>}
+          <Button label="重试" className="mt-2 px-8" onPress={reload} />
         </View>
       );
     return (
-      <View style={styles.center}>
-        <Text style={styles.emptyTitle}>{searching ? "没有找到相关用户" : "暂无推荐"}</Text>
-        {searching && <Text style={styles.emptyText}>换个昵称或用户名试试</Text>}
+      <View className="items-center px-8 py-16">
+        <View className="h-16 w-16 items-center justify-center rounded-full bg-fill">
+          <Icon name="search" size={32} color={colors.placeholder} />
+        </View>
+        <Text className="mt-4 text-control font-semibold text-ink">{searching ? "没有找到相关用户" : "暂无推荐"}</Text>
+        {searching && <Text className="mt-1 text-center text-caption text-subtle">换个昵称或用户名试试</Text>}
       </View>
     );
   }
 
-  return (
-    <SafeAreaView style={styles.page}>
-      <View style={styles.header}>
-        <Pressable onPress={() => router.back()} hitSlop={12} accessibilityRole="button" accessibilityLabel="返回">
-          <Text style={styles.back}>‹</Text>
-        </Pressable>
-        <Text style={styles.title}>添加好友</Text>
-      </View>
-      <View style={styles.searchBar}>
-        <TextInput
-          style={styles.input}
-          value={text}
-          onChangeText={changeText}
-          onSubmitEditing={submitSearch}
-          returnKeyType="search"
-          autoCapitalize="none"
-          autoCorrect={false}
-          placeholder="输入昵称或用户名"
-          placeholderTextColor={colors.muted}
-          accessibilityLabel="搜索关键词"
-        />
-        <Pressable style={styles.button} onPress={submitSearch} accessibilityRole="button" accessibilityLabel="搜索">
-          <Text style={styles.buttonText}>搜索</Text>
-        </Pressable>
-      </View>
-      {inputError !== "" && <Text style={styles.error}>{inputError}</Text>}
-      {actionError !== "" && <Text style={styles.error}>{actionError}</Text>}
-      {notice !== "" && <Text style={styles.notice}>{notice}</Text>}
-      <FlatList
-        data={status === "ready" ? rows : []}
-        keyExtractor={item => item.id}
-        keyboardShouldPersistTaps="handled"
-        renderItem={({ item }) => (
-          <View style={styles.row}>
-            <Avatar name={item.displayName} url={item.avatarUrl} size={44} />
-            <View style={styles.names}>
-              <Text style={styles.name} numberOfLines={1}>
-                {item.displayName}
-              </Text>
-              <Text style={styles.username} numberOfLines={1}>
-                @{item.username}
-              </Text>
-            </View>
-            {action(item)}
+  const header = (
+    <>
+      {inputError !== "" && <Text className="bg-dangerBg px-4 py-2 text-caption text-danger">{inputError}</Text>}
+      {actionError !== "" && <Text className="bg-dangerBg px-4 py-2 text-caption text-danger">{actionError}</Text>}
+      {notice !== "" && !friendIds.has(waitingFor) && <Text className="px-4 py-2 text-caption text-success">{notice}</Text>}
+      {!searching && (
+        <View className="mx-4 mt-3 flex-row items-center gap-3 rounded-card bg-surface p-4">
+          <Avatar name={myUsername ?? ""} url={null} size={44} />
+          <View className="min-w-0 flex-1">
+            <Text className="text-caption text-subtle">我的用户名</Text>
+            <Text className="text-body font-semibold text-ink" numberOfLines={1}>
+              {myUsername}
+            </Text>
           </View>
-        )}
-        contentContainerStyle={rows.length && status === "ready" ? undefined : styles.emptyList}
-        ListHeaderComponent={!searching && status === "ready" && rows.length ? <Text style={styles.section}>可能认识的人</Text> : undefined}
-        ListEmptyComponent={listEmpty()}
-        ListFooterComponent={
-          searching && status === "ready" && results.length < total ? (
-            <Pressable style={styles.more} onPress={() => void search(query, page + 1)} disabled={loadingMore} accessibilityRole="button" accessibilityLabel="加载更多">
-              <Text style={styles.moreText}>{loadingMore ? "加载中…" : "加载更多"}</Text>
-              {searchError !== "" && <Text style={styles.footerError}>{searchError}</Text>}
+          <Pressable className="h-9 justify-center rounded-full bg-fill px-3.5 active:bg-pressed" onPress={() => void copyMine()} accessibilityRole="button" accessibilityLabel="复制用户名">
+            <Text className="text-caption font-semibold text-muted">复制</Text>
+          </Pressable>
+        </View>
+      )}
+      {!searching && <Text className="px-6 pt-2 text-meta text-subtle">把用户名告诉朋友，对方搜索后可以向你发送好友申请。</Text>}
+      {!searching && status === "ready" && rows.length > 0 && <Text className="px-4 pb-2 pt-6 text-caption text-subtle">可能认识的人</Text>}
+      {searching && status === "ready" && rows.length > 0 && <Text className="px-4 pb-2 pt-3 text-caption text-subtle">找到 {total} 位用户</Text>}
+    </>
+  );
+
+  return (
+    <SafeAreaView className="flex-1 bg-canvas">
+      <View className="flex-1">
+        <PushHeader
+          title="添加好友"
+          right={
+            <Pressable className="h-11 justify-center px-3" onPress={() => router.push("/new-friends")} accessibilityRole="button" accessibilityLabel="新的朋友">
+              <Text className="text-control text-primary700">新的朋友</Text>
             </Pressable>
-          ) : undefined
-        }
-      />
+          }
+        />
+        <View className="flex-row items-center gap-2 bg-surface px-4 pb-3">
+          <View className="h-10 min-w-0 flex-1 flex-row items-center gap-2 rounded-md bg-fill px-3">
+            <Icon name="search" size={18} color={colors.subtle} strokeWidth={2} />
+            <TextInput
+              className="min-w-0 flex-1 text-body text-ink"
+              value={text}
+              onChangeText={changeText}
+              onSubmitEditing={submitSearch}
+              returnKeyType="search"
+              autoCapitalize="none"
+              autoCorrect={false}
+              placeholder="用户名或昵称"
+              placeholderTextColor={colors.placeholder}
+              accessibilityLabel="搜索关键词"
+            />
+            {text !== "" && (
+              <Pressable className="-mr-3 h-10 w-10 items-center justify-center" onPress={() => changeText("")} accessibilityRole="button" accessibilityLabel="清空">
+                <Icon name="close" size={16} color={colors.subtle} strokeWidth={2} />
+              </Pressable>
+            )}
+          </View>
+          <Pressable className="h-10 justify-center rounded-control px-2 active:bg-primary50" onPress={submitSearch} accessibilityRole="button" accessibilityLabel="搜索">
+            <Text className="text-control font-semibold text-primary700">搜索</Text>
+          </Pressable>
+        </View>
+        <FlatList
+          className="flex-1"
+          data={status === "ready" ? rows : []}
+          keyExtractor={item => item.id}
+          keyboardShouldPersistTaps="handled"
+          renderItem={({ item }) => (
+            <View className="flex-row items-center gap-3 border-b border-divider bg-surface px-4 py-2.5">
+              <Avatar name={item.displayName} url={item.avatarUrl} size={44} bot={item.isBot} />
+              <View className="min-w-0 flex-1">
+                <Text className="text-body text-ink" numberOfLines={1}>
+                  {item.displayName}
+                </Text>
+                <Text className="text-caption text-subtle" numberOfLines={1}>
+                  @{item.username}
+                </Text>
+              </View>
+              {action(item)}
+            </View>
+          )}
+          ListHeaderComponent={header}
+          ListEmptyComponent={listEmpty()}
+          ListFooterComponent={
+            searching && status === "ready" && results.length < total ? (
+              <Pressable className="items-center gap-1 py-4" onPress={() => void search(query, page + 1)} disabled={loadingMore} accessibilityRole="button" accessibilityLabel="加载更多">
+                <Text className="text-secondary font-semibold text-primary700">{loadingMore ? "加载中…" : "加载更多"}</Text>
+                {searchError !== "" && <Text className="text-meta text-danger">{searchError}</Text>}
+              </Pressable>
+            ) : undefined
+          }
+        />
+      </View>
       {adding && <AddFriendDialog target={adding} onClose={() => setAdding(null)} onSent={request => onSent(adding, request.status === "accepted")} onFailed={e => isConflict(e) && reload()} />}
+      <Toast text={toast.text} />
     </SafeAreaView>
   );
 }
-
-const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: colors.background },
-  header: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.border },
-  back: { fontSize: 32, lineHeight: 32, color: colors.primary },
-  title: { flex: 1, fontSize: 17, fontWeight: "600", color: colors.text },
-  searchBar: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 16, paddingVertical: 10 },
-  input: { flex: 1, borderWidth: 1, borderColor: colors.border, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8, fontSize: 15, color: colors.text },
-  button: { backgroundColor: colors.primary, borderRadius: 8, paddingHorizontal: 16, paddingVertical: 8 },
-  buttonText: { color: "#ffffff", fontSize: 14, fontWeight: "600" },
-  error: { fontSize: 13, color: colors.danger, backgroundColor: colors.dangerLight, paddingHorizontal: 16, paddingVertical: 8 },
-  notice: { fontSize: 13, color: colors.success, paddingHorizontal: 16, paddingVertical: 8 },
-  section: { fontSize: 13, color: colors.muted, paddingHorizontal: 16, paddingVertical: 8 },
-  row: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingVertical: 10 },
-  names: { flex: 1 },
-  name: { fontSize: 15, color: colors.text },
-  username: { fontSize: 12, color: colors.muted },
-  state: { fontSize: 13, color: colors.muted },
-  center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 8, padding: 24 },
-  emptyList: { flexGrow: 1 },
-  emptyTitle: { fontSize: 15, fontWeight: "600", color: colors.text },
-  emptyText: { fontSize: 13, color: colors.muted, textAlign: "center" },
-  retry: { marginTop: 8, backgroundColor: colors.primary, borderRadius: 8, paddingHorizontal: 24, paddingVertical: 10 },
-  retryText: { color: "#ffffff", fontSize: 15, fontWeight: "600" },
-  more: { alignItems: "center", paddingVertical: 14, gap: 4 },
-  moreText: { fontSize: 14, color: colors.primary },
-  footerError: { fontSize: 12, color: colors.danger },
-});

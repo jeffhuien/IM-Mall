@@ -3,12 +3,17 @@
 import { sendEmailCode } from "@im-mall/api-client";
 import { useRouter } from "expo-router";
 import { type ComponentRef, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { KeyboardAvoidingView, Platform, ScrollView, Text, type TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { CaptchaImage } from "../src/components/CaptchaImage";
+import { Button } from "../src/components/ui/Button";
+import { Icon } from "../src/components/ui/Icon";
+import { IconButton } from "../src/components/ui/IconButton";
+import { TextField } from "../src/components/ui/TextField";
 import { describeError } from "../src/errors";
 import { type RegisterField, fieldErrorsOf, normalize, passwordRuleOk, retryAfterOf, validators } from "../src/register";
 import { useAuthStore } from "../src/stores/auth";
-import { colors } from "../src/theme";
+import { colors } from "../src/tokens";
 import { useCaptcha } from "../src/useCaptcha";
 
 type Errors = Partial<Record<RegisterField, string>>;
@@ -108,190 +113,129 @@ export default function RegisterScreen() {
   const sendLabel = sending ? "发送中…" : countdown > 0 ? `${countdown} 秒后重发` : sentOnce ? "重新发送" : "发送验证码";
 
   return (
-    <SafeAreaView style={styles.page}>
-      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={styles.page}>
-        <ScrollView ref={scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-          <Text style={styles.brand}>IM Mall</Text>
-          <Text style={styles.title}>创建账号</Text>
-          <Text style={styles.hint}>
-            已有账号？
-            <Text style={styles.link} onPress={backToLogin}>
-              去登录
-            </Text>
+    <SafeAreaView className="flex-1 bg-surface">
+      <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} className="flex-1">
+        <View className="h-[52px] flex-row items-center px-1">
+          <IconButton icon="back" label="返回登录" onPress={backToLogin} strokeWidth={2.2} />
+        </View>
+        <ScrollView ref={scroll} contentContainerClassName="px-6 pb-10 pt-2" keyboardShouldPersistTaps="handled">
+          <Text className="text-authTitle text-ink" accessibilityRole="header">
+            注册账号
           </Text>
+          <Text className="mt-1.5 text-control text-muted">注册成功后自动登录</Text>
 
-          {error ? (
-            <Text style={styles.alert} accessibilityRole="alert">
-              {error}
-            </Text>
-          ) : null}
+          <View className="mt-6 gap-4">
+            {error ? (
+              <Text className="rounded-control border border-dangerBorder bg-dangerBg px-3 py-2.5 text-secondary text-dangerText" accessibilityRole="alert">
+                {error}
+              </Text>
+            ) : null}
 
-          <Text style={styles.label}>用户名</Text>
-          <TextInput
-            style={[styles.input, errors.username && styles.inputError]}
-            value={username}
-            onChangeText={text => {
-              setUsername(normalize.username(text));
-              clearFieldError("username");
-            }}
-            onBlur={() => validate(["username"])}
-            placeholder="例如 alice_2026"
-            maxLength={32}
-            autoCapitalize="none"
-            autoCorrect={false}
-            autoComplete="username"
-          />
-          <FieldMessage error={errors.username} help="3–32 位小写字母、数字或下划线，输入大写会自动转为小写" />
-
-          <Text style={styles.label}>邮箱</Text>
-          <TextInput
-            style={[styles.input, errors.email && styles.inputError]}
-            value={email}
-            onChangeText={text => {
-              setEmail(text);
-              clearFieldError("email");
-            }}
-            onBlur={() => validate(["email"])}
-            placeholder="name@example.com"
-            keyboardType="email-address"
-            autoCapitalize="none"
-            autoCorrect={false}
-            autoComplete="email"
-          />
-          <FieldMessage error={errors.email} />
-
-          <Text style={styles.label}>图形验证码</Text>
-          <View style={styles.row}>
-            <TextInput
-              style={[styles.input, styles.rowInput, styles.captchaInput, errors.captcha && styles.inputError]}
+            <TextField
+              label="用户名"
+              value={username}
+              onChangeText={text => {
+                setUsername(normalize.username(text));
+                clearFieldError("username");
+              }}
+              onBlur={() => validate(["username"])}
+              error={errors.username}
+              help="3–32 位小写字母、数字或下划线，输入大写会自动转为小写"
+              placeholder="例如 alice_2026"
+              maxLength={32}
+              autoCapitalize="none"
+              autoCorrect={false}
+              autoComplete="username"
+            />
+            <TextField
+              label="邮箱"
+              value={email}
+              onChangeText={text => {
+                setEmail(text);
+                clearFieldError("email");
+              }}
+              onBlur={() => validate(["email"])}
+              error={errors.email}
+              placeholder="name@example.com"
+              keyboardType="email-address"
+              autoCapitalize="none"
+              autoCorrect={false}
+              autoComplete="email"
+            />
+            <TextField
+              label="图形验证码"
               value={captcha.code}
               onChangeText={text => {
                 captcha.setCode(normalize.captcha(text));
                 clearFieldError("captcha");
               }}
               onBlur={() => validate(["captcha"])}
+              error={errors.captcha}
+              help="发送邮箱验证码前需要先填写"
               placeholder="4 位字符"
               maxLength={4}
               autoCapitalize="characters"
               autoCorrect={false}
+              right={
+                <CaptchaImage
+                  captcha={captcha}
+                  onRefresh={() => {
+                    captcha.refresh();
+                    clearFieldError("captcha");
+                  }}
+                />
+              }
             />
-            <Pressable
-              style={styles.captchaImage}
-              onPress={() => {
-                captcha.refresh();
-                clearFieldError("captcha");
-              }}
-              accessibilityRole="button"
-              accessibilityLabel={captcha.state === "failed" ? "图形验证码加载失败，点击重试" : "看不清，换一张"}
-            >
-              {captcha.state === "ready" && captcha.captcha ? (
-                <Image source={{ uri: captcha.captcha.image }} style={styles.captchaPicture} resizeMode="cover" />
-              ) : captcha.state === "loading" ? (
-                <ActivityIndicator />
-              ) : (
-                <Text style={styles.captchaFailed}>{captcha.failure || "加载失败"}，点击重试</Text>
-              )}
-            </Pressable>
-          </View>
-          <FieldMessage error={errors.captcha} help="发送邮箱验证码前需要先填写" />
-
-          <Text style={styles.label}>邮箱验证码</Text>
-          <View style={styles.row}>
-            <TextInput
+            <TextField
               ref={codeInput}
-              style={[styles.input, styles.rowInput, styles.codeInput, errors.code && styles.inputError]}
+              label="邮箱验证码"
               value={code}
               onChangeText={text => {
                 setCode(normalize.code(text));
                 clearFieldError("code");
               }}
               onBlur={() => validate(["code"])}
+              error={errors.code}
+              help={countdown > 0 && sentOnce ? "验证码已发送，请查收邮件（也请看看垃圾箱）" : undefined}
               placeholder="6 位数字"
               maxLength={6}
               keyboardType="number-pad"
               autoComplete="sms-otp"
+              right={<Button label={sendLabel} variant="secondary" onPress={() => void sendCode()} disabled={countdown > 0} loading={sending} className="w-28 flex-none" />}
             />
-            <Pressable style={[styles.sendButton, (countdown > 0 || sending) && styles.sendDisabled]} onPress={() => void sendCode()} disabled={countdown > 0 || sending} accessibilityRole="button">
-              <Text style={[styles.sendText, (countdown > 0 || sending) && styles.sendTextDisabled]}>{sendLabel}</Text>
-            </Pressable>
+            <View className="gap-1.5">
+              <TextField
+                label="密码"
+                value={password}
+                onChangeText={text => {
+                  setPassword(text);
+                  clearFieldError("password");
+                }}
+                onBlur={() => validate(["password"])}
+                error={errors.password}
+                placeholder="设置登录密码"
+                maxLength={64}
+                secureTextEntry
+                autoCapitalize="none"
+                autoComplete="new-password"
+              />
+              <View className="flex-row items-center gap-1.5" accessibilityLabel={`5–20 位${passwordRuleOk(password) ? "（已满足）" : "（未满足）"}`}>
+                {passwordRuleOk(password) ? <Icon name="check" size={14} color={colors.success} strokeWidth={2.4} /> : <View className="h-3 w-3 rounded-full border-2 border-subtle" />}
+                <Text className={`text-caption ${passwordRuleOk(password) ? "text-success" : "text-subtle"}`}>5–20 位</Text>
+              </View>
+            </View>
+
+            <Button label={submitting ? "注册中…" : "注册并登录"} onPress={() => void submit()} loading={submitting} className="mt-1" />
           </View>
-          <FieldMessage error={errors.code} help={countdown > 0 && sentOnce ? "验证码已发送，请查收邮件（也请看看垃圾箱）" : undefined} />
 
-          <Text style={styles.label}>密码</Text>
-          <TextInput
-            style={[styles.input, errors.password && styles.inputError]}
-            value={password}
-            onChangeText={text => {
-              setPassword(text);
-              clearFieldError("password");
-            }}
-            onBlur={() => validate(["password"])}
-            placeholder="设置登录密码"
-            maxLength={64}
-            secureTextEntry
-            autoCapitalize="none"
-            autoComplete="new-password"
-          />
-          <FieldMessage error={errors.password} />
-          <Text style={[styles.rule, passwordRuleOk(password) && styles.ruleOk]}>{passwordRuleOk(password) ? "✓" : "○"} 5–20 位</Text>
-
-          <Pressable style={[styles.submit, submitting && styles.disabled]} onPress={() => void submit()} disabled={submitting} accessibilityRole="button">
-            <Text style={styles.submitText}>{submitting ? "注册中…" : "注册并登录"}</Text>
-          </Pressable>
+          <Text className="mt-4 text-center text-secondary text-muted">
+            已有账号？
+            <Text className="font-semibold text-primary700" onPress={backToLogin}>
+              去登录
+            </Text>
+          </Text>
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
-
-/** 输入框下方：有错误显示错误（红色），否则显示辅助说明（灰色）。 */
-function FieldMessage({ error, help }: { error?: string; help?: string }) {
-  if (error)
-    return (
-      <Text style={styles.fieldError} accessibilityRole="alert">
-        {error}
-      </Text>
-    );
-  return help ? <Text style={styles.help}>{help}</Text> : null;
-}
-
-const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: colors.background },
-  content: { padding: 24, gap: 8 },
-  brand: { fontSize: 20, fontWeight: "700", color: colors.primaryDark, marginBottom: 16 },
-  title: { fontSize: 28, fontWeight: "700", color: colors.text },
-  hint: { fontSize: 14, color: colors.muted, marginBottom: 8 },
-  link: { fontWeight: "600", color: colors.primary },
-  alert: { padding: 12, borderRadius: 10, backgroundColor: colors.dangerLight, color: colors.danger, fontSize: 14 },
-  label: { marginTop: 8, fontSize: 14, fontWeight: "600", color: colors.text },
-  input: { height: 48, paddingHorizontal: 12, borderWidth: 1, borderColor: colors.border, borderRadius: 10, fontSize: 16, color: colors.text },
-  inputError: { borderColor: colors.danger },
-  help: { fontSize: 12, color: colors.muted },
-  fieldError: { fontSize: 13, color: colors.danger },
-  row: { flexDirection: "row", gap: 10 },
-  rowInput: { flex: 1 },
-  captchaInput: { letterSpacing: 2 },
-  codeInput: { letterSpacing: 4 },
-  captchaImage: {
-    width: 128,
-    height: 48,
-    alignItems: "center",
-    justifyContent: "center",
-    overflow: "hidden",
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: 10,
-    backgroundColor: colors.primaryLight,
-  },
-  captchaPicture: { width: "100%", height: "100%" },
-  captchaFailed: { padding: 4, fontSize: 11, color: colors.muted, textAlign: "center" },
-  sendButton: { width: 128, height: 48, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: colors.primary, borderRadius: 10 },
-  sendDisabled: { borderColor: colors.border },
-  sendText: { fontSize: 14, fontWeight: "600", color: colors.primary },
-  sendTextDisabled: { color: colors.muted },
-  rule: { fontSize: 13, color: colors.muted },
-  ruleOk: { color: colors.success },
-  submit: { height: 48, marginTop: 16, alignItems: "center", justifyContent: "center", borderRadius: 10, backgroundColor: colors.primary },
-  disabled: { opacity: 0.6 },
-  submitText: { fontSize: 16, fontWeight: "600", color: "#fff" },
-});
