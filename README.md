@@ -127,7 +127,7 @@ infra/local/mysql-init/    容器首次初始化时执行的 SQL（创建测试�
 
 桌面端安装包（Windows NSIS、macOS dmg（Intel 和 Apple Silicon 通用）、Linux AppImage x64）连接线上后端（https://im.512800.xyz），由 GitHub Actions 构建并发布到同一个 GitHub Release；Web 登录页的“下载安装包”链接指向仓库的 [Releases 页面](https://github.com/jeffhuien/IM-Mall/releases/latest)。不做自动更新和代码签名，第一次打开的放行方法写在 Release 说明里。应用版本号取自 tag（`desktop-v1.2.3` → `1.2.3`），可在托盘菜单里看到。
 
-1. 发布：推送 `desktop-v*` tag（与部署用的 `v*` tag 分开），如 `git tag desktop-v0.1.0 && git push origin desktop-v0.1.0`。[desktop-release.yml](.github/workflows/desktop-release.yml) 分别在三个系统上构建 `IM-Mall-v{版本}-x64-Setup.exe`、`IM-Mall-{版本}-universal.dmg`、`IM-Mall_{版本}_x64.AppImage`，全部成功后创建 Release；Release 说明里有安装包表格（文件、平台、架构、说明）和首次打开说明。Actions 页面手动运行只上传构建产物，不发布。
+1. 发布：推送 `desktop-v*` tag（与部署用的 `v*` tag 分开），如 `git tag desktop-v0.1.0 && git push origin desktop-v0.1.0`。[desktop-release.yml](.github/workflows/desktop-release.yml) 分别在三个系统上构建 `IM-Mall-v{版本}-x64-Setup.exe`、`IM-Mall-{版本}-universal.dmg`、`IM-Mall_{版本}_x64.AppImage`，全部成功后创建 Release；Release 说明里有安装包表格（文件、平台、架构、说明）和首次打开说明。Actions 页面手动运行时不发布，安装包留在 R2 的 `tmp/<run id>/`（见下面的“安装包中转（R2）”）。
 2. 后端放行安装版的来源：安装版经 `app://im-mall/` 加载页面（`apps/desktop/src/main/appProtocol.ts`），生产 `infra/prod/.env` 要有 `CORS_ALLOWED_ORIGINS=app://im-mall`，改完后重新部署或重启 api。
 3. 本地打包：在仓库根目录运行下表的命令，产物都输出到 `apps/desktop/release/`（配置见 `apps/desktop/electron-builder.yml`）。每个命令只能在对应系统上运行，macOS 的包只能在 macOS 上打；跨系统（如 Linux 上打 Windows 包）需要 Wine，一般交给 CI。版本号默认取 apps/desktop/package.json，要指定就在命令后加 `--config.extraMetadata.version=X.Y.Z`；商城地址默认是本地的，要和线上一致时设置 `VITE_MALL_URL`。
 
@@ -138,6 +138,18 @@ infra/local/mysql-init/    容器首次初始化时执行的 SQL（创建测试�
    | `pnpm dist:desktop:linux` | Linux | `IM-Mall_{版本}_x64.AppImage` |
 
 4. 仓库是私有的时，只有有权限的账号能打开 Release 页面；要让演示站的访客下载，仓库（或至少这个 Release）需要公开。
+
+### 安装包中转（R2）
+
+桌面端和移动端的安装包发布在 GitHub Release。构建 job 与发布 job 之间经 Cloudflare R2 中转（[infra/release/r2.sh](infra/release/r2.sh)），不用 GitHub 的构建产物存储：它的免费额度只有 500 MB，按整月平均占用计算，发几个版本就用完。工作流不删除中转文件，也不覆盖已有文件。
+
+第一次配置：
+
+1. Cloudflare 控制台 → R2 新建存储桶 `im-mall-releases`，保持私有，不绑定域名。用别的桶名时设置仓库变量 `R2_BUCKET`。
+2. 存储桶 Settings → Object lifecycle rules：前缀 `tmp/`，创建 7 天后删除。没有这条规则时文件会一直累积（免费额度 10 GB，桌面端加移动端一个版本约 0.5 GB）；桶上有锁定规则（Bucket lock rules）时，锁定期内不会被过期规则删除。
+3. R2 → Manage API tokens 新建令牌：权限 Object Read & Write，只授权这个存储桶。把 S3 凭证写进 GitHub environment `DEPLOY` 的 secrets：`R2_ENDPOINT`（`https://<账户 ID>.r2.cloudflarestorage.com`）、`R2_ACCESS_KEY_ID`、`R2_SECRET_ACCESS_KEY`。
+
+手动运行的安装包在 R2 控制台的 `tmp/<run id>/` 下载，run id 是运行页面网址末尾的数字。
 
 ### 移动端
 
@@ -219,7 +231,7 @@ infra/local/mysql-init/    容器首次初始化时执行的 SQL（创建测试�
 
    - 连接线上后端 https://im.512800.xyz（写在工作流的 env 里）；商城线上未启用，没有设置 `EXPO_PUBLIC_MALL_URL`，启用后加到同一处。
    - Release 标题是 `IM Mall Android X.Y.Z`（登录页的“Android 版下载”按 Android 筛选），并且不标记为 latest（登录页的桌面端下载链接指向 `releases/latest`）。
-   - Actions 页面手动运行（Run workflow）只上传构建产物，不发布；没有配置签名 secrets 时用 debug 签名，只能用来试装。
+   - Actions 页面手动运行（Run workflow）时不发布，安装包留在 R2 的 `tmp/<run id>/`（见“安装包中转（R2）”）；没有配置签名 secrets 时用 debug 签名，只能用来试装。
    - 仓库是私有的，只有能访问仓库的 GitHub 账号能打开下载页（桌面端下载链接相同）。
 
    发新版本：先改 `apps/mobile/app.config.ts` 的 `version`，并把 `android.versionCode` 加 1，合并到 main 后打 tag。真机验收按 [P7 真机验收清单](docs/PRD/P7-真机验收清单.md)。

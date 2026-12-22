@@ -4,6 +4,7 @@
 # Web 登录页的“下载安装包”链接指向仓库的 Releases 页面。与 ci.yml 的 v* 发版 tag（镜像、部署）互不影响。
 #   git tag desktop-v0.1.0 && git push origin desktop-v0.1.0
 # 不做代码签名和自动更新。
+# job 之间经 Cloudflare R2 中转安装包，secrets 配在 environment DEPLOY 里（README“安装包中转（R2）”）。
 name: desktop-release
 
 on:
@@ -13,6 +14,11 @@ on:
 
 permissions:
   contents: write
+
+env:
+  # 构建 job 把安装包传到 R2 的 <R2_PREFIX>/<第几次运行>/，发布 job 再取出来；不用 actions/upload-artifact（免费额度只有 500 MB）。
+  R2_BUCKET: ${{ vars.R2_BUCKET || 'im-mall-releases' }}
+  R2_PREFIX: tmp/${{ github.run_id }}
 
 jobs:
   build:
@@ -26,8 +32,19 @@ jobs:
           - { name: Linux, os: ubuntu-latest, script: "dist:desktop:linux", file: "IM-Mall_*_x64.AppImage" }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
+    # R2 的 secrets 配在这个 environment 里，不声明就读不到（读到空值）。
+    environment: DEPLOY
     steps:
       - uses: actions/checkout@v7
+      # 先检查 R2 凭证，免得构建完才发现传不上去。
+      - name: 检查 R2
+        shell: bash
+        env:
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+        run: bash infra/release/r2.sh check
+
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
@@ -48,23 +65,29 @@ jobs:
           if [ "$GITHUB_REF_TYPE" = tag ]; then VERSION="${GITHUB_REF_NAME#desktop-v}"; fi
           pnpm ${{ matrix.script }} --config.extraMetadata.version="$VERSION"
 
-      - uses: actions/upload-artifact@v7
-        with:
-          name: desktop-${{ matrix.name }}
-          path: apps/desktop/release/${{ matrix.file }}
-          if-no-files-found: error
+      - name: 上传到 R2
+        shell: bash
+        env:
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+        run: bash infra/release/r2.sh upload "$R2_PREFIX/$GITHUB_RUN_ATTEMPT" apps/desktop/release/${{ matrix.file }}
 
-  # 三个平台都构建成功后才创建 Release，避免只发出一部分安装包。手动触发（workflow_dispatch）时不发布，只保留构建产物。
+  # 三个平台都构建成功后才创建 Release，避免只发出一部分安装包。手动触发（workflow_dispatch）时不发布，安装包留在 R2 的 tmp/<run id>/。
   release:
     name: 发布 GitHub Release
     needs: build
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
+    environment: DEPLOY
     steps:
-      - uses: actions/download-artifact@v7
-        with:
-          path: dist
-          merge-multiple: true
+      - uses: actions/checkout@v7
+      - name: 从 R2 取回安装包
+        env:
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+        run: bash infra/release/r2.sh download "$R2_PREFIX" dist
       - name: 创建 Release
         env:
           GH_TOKEN: ${{ github.token }}

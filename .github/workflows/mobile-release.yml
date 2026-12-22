@@ -11,7 +11,8 @@
 #   ANDROID_KEYSTORE_PASSWORD keystore 密码
 #   ANDROID_KEY_ALIAS         密钥别名
 #   ANDROID_KEY_PASSWORD      密钥密码
-# tag 构建缺少这些 secrets 时失败；Actions 页面手动运行时缺少则用 debug 签名（只用于试装），且只上传构建产物，不发布。
+# tag 构建缺少这些 secrets 时失败；Actions 页面手动运行时缺少则用 debug 签名（只用于试装），且只传到 R2，不发布。
+# job 之间经 Cloudflare R2 中转安装包，secrets 也在 environment DEPLOY 里（README“安装包中转（R2）”）。
 # 与 ci.yml 的 v* 发版 tag（镜像、部署）、desktop-release.yml 的 desktop-v* 互不影响。
 name: mobile-release
 
@@ -22,6 +23,11 @@ on:
 
 permissions:
   contents: write
+
+env:
+  # 构建 job 把安装包传到 R2 的 <R2_PREFIX>/<第几次运行>/，发布 job 再取出来；不用 actions/upload-artifact（免费额度只有 500 MB）。
+  R2_BUCKET: ${{ vars.R2_BUCKET || 'im-mall-releases' }}
+  R2_PREFIX: tmp/${{ github.run_id }}
 
 jobs:
   build:
@@ -39,6 +45,15 @@ jobs:
       EXPO_PUBLIC_API_URL: https://im.512800.xyz
     steps:
       - uses: actions/checkout@v7
+      # 先检查 R2 凭证，免得构建完才发现传不上去。
+      - name: 检查 R2
+        shell: bash
+        env:
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+        run: bash infra/release/r2.sh check
+
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
@@ -111,23 +126,29 @@ jobs:
           APKSIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
           "$APKSIGNER" verify --print-certs dist/*.apk | grep -E "SHA-256|DN"
 
-      - uses: actions/upload-artifact@v7
-        with:
-          name: android-${{ matrix.abi }}
-          path: dist/*.apk
-          if-no-files-found: error
+      - name: 上传到 R2
+        shell: bash
+        env:
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+        run: bash infra/release/r2.sh upload "$R2_PREFIX/$GITHUB_RUN_ATTEMPT" dist/*.apk
 
-  # 两个架构都构建成功后才创建 Release。手动运行时不发布，只保留构建产物。
+  # 两个架构都构建成功后才创建 Release。手动运行时不发布，安装包留在 R2 的 tmp/<run id>/。
   release:
     name: 发布 GitHub Release
     needs: build
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
+    environment: DEPLOY
     steps:
-      - uses: actions/download-artifact@v7
-        with:
-          path: dist
-          merge-multiple: true
+      - uses: actions/checkout@v7
+      - name: 从 R2 取回安装包
+        env:
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+        run: bash infra/release/r2.sh download "$R2_PREFIX" dist
       # 标题要带 Android：登录页的“Android 版下载”按它筛选 Release。
       # --latest=false 不能省：登录页的桌面端下载链接指向 releases/latest。
       - name: 创建 Release
