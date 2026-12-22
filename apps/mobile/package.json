@@ -1,6 +1,6 @@
 {
   "name": "@im-mall/mobile",
-  "version": "26.1217.01",
+  "version": "26.1222.01",
   "private": true,
   "description": "IM-Mall 移动端（Expo + React Native，Android）",
   "main": "expo-router/entry",
