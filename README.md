@@ -1,16 +1,4 @@
-# IM + 商城后端学习项目
-
-这份仓库用于在三周内按自己的节奏学习并规划一个 FastAPI + Vue IM 项目，商城部分以 iframe 接入外部 MKSaas。
-
-- 文档总入口：[docs/README.md](docs/README.md)
-- 项目简介、背景与目标：[docs/PRD/00-项目简介.md](docs/PRD/00-项目简介.md)
-- 第一阶段开发范围与验收：[docs/PRD/P1-在线演示版.md](docs/PRD/P1-在线演示版.md)
-- PRD 与规划索引（阶段路线、多端规划、各阶段 PRD）：[docs/PRD/README.md](docs/PRD/README.md)
-- 学习资料：[docs/learning/README.md](docs/learning/README.md)
-- 按 docs 知识点组织的 IM + MKSaas 案例：[examples/README.md](examples/README.md)
-
-正式应用在 apps/server（FastAPI，uv 管理）和 apps/web（Vue 3，pnpm workspace 成员），商城 MKSaas 的源码在 apps/mksaas（Next.js 15 + PostgreSQL）。已完成项目基座（配置校验、日志与请求 ID、统一响应结构与错误码、数据库会话、Alembic、健康检查、前端路由）、演示登录与认证（[技术方案](docs/design/P1-01-演示登录与认证.md)）、邮箱注册（[技术方案](docs/design/P1-02-邮箱注册.md)）、好友（[技术方案](docs/design/P1-03-好友.md)）、会话消息与实时通信（[技术方案](docs/design/P1-04-会话消息与实时通信.md)）、MKSaas 用户表同步（[技术方案](docs/design/P1-05-MKSaas用户同步.md)）和商城入口与 iframe SSO（[技术方案](docs/design/P1-06-商城入口与SSO.md)）；examples/ 仍是独立学习案例，不作为正式应用模板。
-
+# IM + 商城后端
 ## 目录
 
 ~~~text
